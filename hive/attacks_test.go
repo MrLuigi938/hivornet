@@ -243,3 +243,53 @@ func TestStripThinning(t *testing.T) {
 		t.Fatalf("nur seltene: Länge %d", len(b.Strip))
 	}
 }
+
+// Live-Check 0.9.7-beta.2: Telnet-Bot mit Hunderten Sitzungen (connect, login, command, tty;
+// disconnect kommt nicht in den Streifen). Bei 399 seltenen und einem häufigen Strich hing
+// addStrip für immer und blockierte den Schnappschuss der Angriffe.
+func TestStripManyRareWithCommon(t *testing.T) {
+	done := make(chan *Attack, 1)
+	go func() {
+		a := &Attack{}
+		ms := int64(0)
+		for s := 0; s < 2000; s++ {
+			for _, typ := range []string{"connect", "login", "command", "tty"} {
+				ms++
+				a.addStrip(ms, typ)
+			}
+		}
+		done <- a
+	}()
+	select {
+	case a := <-done:
+		if len(a.Strip) >= stripMax || len(a.Strip) < stripMax/4 {
+			t.Fatalf("Länge %d", len(a.Strip))
+		}
+		if last := a.Strip[len(a.Strip)-1].T; last < 7900 {
+			t.Fatalf("Streifen endet bei %d", last)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("addStrip hängt (399 seltene und ein häufiger Strich)")
+	}
+	// genau der Grenzfall: ein häufiger, dann nur noch seltene
+	b := &Attack{}
+	b.addStrip(1, "connect")
+	for i := 0; i < 5000; i++ {
+		b.addStrip(int64(i+2), "command")
+	}
+	if len(b.Strip) >= stripMax {
+		t.Fatalf("Grenzfall: Länge %d", len(b.Strip))
+	}
+	// sehr lange Angriffe: Schrittweite läuft nicht auf 0 über
+	c := &Attack{}
+	for i := 0; i < 200000; i++ {
+		typ := "command"
+		if i%50 == 0 {
+			typ = "login"
+		}
+		c.addStrip(int64(i), typ)
+	}
+	if c.stripStride <= 0 {
+		t.Fatalf("Schrittweite %d", c.stripStride)
+	}
+}

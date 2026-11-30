@@ -121,25 +121,37 @@ func (a *Attack) addStrip(ms int64, typ string) {
 		}
 	}
 	a.Strip = append(a.Strip, stripEvent{ms, typ})
-	for len(a.Strip) >= stripMax {
-		kept := a.Strip[:0]
-		n, common := 0, 0
-		for _, x := range a.Strip {
-			if !stripRare[x.Type] {
-				common++
-			}
+	if len(a.Strip) < stripMax {
+		return
+	}
+	common := 0
+	for _, x := range a.Strip {
+		if !stripRare[x.Type] {
+			common++
 		}
-		for _, x := range a.Strip {
-			if stripRare[x.Type] && common > 0 { // nur seltene übrig: dann auch diese ausdünnen
-				kept = append(kept, x)
-				continue
-			}
-			if n%2 == 0 {
-				kept = append(kept, x)
-			}
-			n++
+	}
+	// Seltene bleiben nur, wenn das Halbieren der häufigen allein genug Platz schafft; sonst
+	// wird alles halbiert. Live-Check 0.9.7-beta.2: Vorher blieb die Schleife bei 399 seltenen
+	// und einem häufigen Strich für immer stehen (der eine häufige bleibt beim Halbieren übrig),
+	// z. B. bei einem Telnet-Bot mit Hunderten Sitzungen aus Login, Befehl und Mitschnitt. Das
+	// belegte je Aufruf einen CPU-Kern und einen Platz in heavySem bis zum Neustart; der
+	// Schnappschuss der Angriffe wurde nie fertig, Seite Angriffe, „Gerade aktiv“ und Top-Listen
+	// bekamen nur noch „zu viele aufwendige Abfragen“. Jetzt genügt immer ein Durchgang.
+	spareRare := common > 0 && len(a.Strip)-common/2 < stripMax
+	kept := a.Strip[:0]
+	n := 0
+	for _, x := range a.Strip {
+		if spareRare && stripRare[x.Type] {
+			kept = append(kept, x)
+			continue
 		}
-		a.Strip = kept
+		if n%2 == 0 {
+			kept = append(kept, x)
+		}
+		n++
+	}
+	a.Strip = kept
+	if a.stripStride < 1<<30 { // kein Überlauf auf 0 bei sehr langen Angriffen (Teilung durch null)
 		a.stripStride *= 2
 	}
 }

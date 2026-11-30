@@ -2,6 +2,13 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.9.7-beta.3] – 2026-11-30
+
+**Update:** Raspberry Pi per Knopf (Kanal Vorabversionen). Docker: `./update.sh`.
+
+### Behoben
+- **Dashboard langsam, Seite Angriffe, „Gerade aktiv“, Funde und Top-Listen ohne Antwort, ständig „zu viele aufwendige Abfragen“** – die eigentliche Ursache hinter 0.9.7-beta.1 und beta.2: Der Zeitstreifen eines Angriffs (höchstens 400 Striche) blieb in einer Endlosschleife hängen, sobald ein Angriff 399 seltene Striche (Befehle, Mitschnitte, Downloads, KI-Antworten) und einen häufigen hatte, z. B. ein Telnet-Bot mit Hunderten Sitzungen aus Login, Befehl und Mitschnitt. Jeder Aufbau, der diesen Angriff enthielt, belegte danach bis zum Neustart einen CPU-Kern und einen der beiden Plätze für aufwendige Abfragen; der Schnappschuss der Angriffe wurde nie fertig, und der Pi rechnete mit zwei Kernen im Leerlauf. Kein Problem der Datenbank: SQLite antwortet auch unter dieser Last in Millisekunden. Jetzt genügt immer ein Durchgang zum Ausdünnen.
+
 ## [0.9.7-beta.2] – 2026-11-28
 
 **Update:** Raspberry Pi per Knopf (Kanal Vorabversionen). Docker: `./update.sh`.
