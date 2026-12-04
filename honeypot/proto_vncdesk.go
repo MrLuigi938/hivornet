@@ -87,6 +87,16 @@ type deskLimiter struct {
 	all        deskBucket
 	ip         map[string]*deskIP
 	fast, slow int
+	gen        int // erhöht reset; Freigaben aus einer älteren Generation zählen nicht
+}
+
+// reset leert alle Zähler und Guthaben (für Tests). Der Zeiger desk bleibt derselbe, damit
+// noch laufende Sitzungen ihn ohne Datenwettlauf lesen.
+func (l *deskLimiter) reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.all, l.ip, l.fast, l.slow = deskBucket{}, map[string]*deskIP{}, 0, 0
+	l.gen++
 }
 
 type deskIP struct {
@@ -96,7 +106,7 @@ type deskIP struct {
 
 var desk = &deskLimiter{ip: map[string]*deskIP{}}
 
-func (l *deskLimiter) acquire(ip string, slow bool) bool {
+func (l *deskLimiter) acquire(ip string, slow bool) (gen int, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	k := limitKey(ip)
@@ -106,13 +116,13 @@ func (l *deskLimiter) acquire(ip string, slow bool) bool {
 			l.prune(time.Now())
 		}
 		if len(l.ip) >= deskMaxIPs {
-			return false
+			return 0, false
 		}
 		e = &deskIP{}
 		l.ip[k] = e
 	}
 	if e.n >= deskMaxPerIP || slow && l.slow >= deskMaxTarpits || !slow && l.fast >= deskMaxSessions {
-		return false
+		return 0, false
 	}
 	e.n++
 	if slow {
@@ -120,12 +130,15 @@ func (l *deskLimiter) acquire(ip string, slow bool) bool {
 	} else {
 		l.fast++
 	}
-	return true
+	return l.gen, true
 }
 
-func (l *deskLimiter) release(ip string, slow bool) {
+func (l *deskLimiter) release(ip string, slow bool, gen int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if gen != l.gen {
+		return
+	}
 	if e := l.ip[limitKey(ip)]; e != nil && e.n > 0 {
 		e.n--
 	}
@@ -181,24 +194,25 @@ type rfbMsg struct {
 // acquireDesktop belegt vor der Antwort auf die Anmeldung einen Platz. Ohne Platz
 // (oder ohne Bilder) wird die Anmeldung abgelehnt; nur mit Platz gilt sie als
 // angenommen. release gibt alles wieder frei.
-func acquireDesktop(s *Session, slow bool) (release func(), ok bool) {
+func acquireDesktop(s *Session, slow bool) (l *deskLimiter, release func(), ok bool) {
 	if vncdesk.Load() != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	s.ReadDeadline(20 * time.Second) // das erste Laden der Bilder kann auf dem Pi dauern
-	l := desk
-	if !l.acquire(s.SrcIP, slow) {
-		return nil, false
+	l = desk
+	gen, ok := l.acquire(s.SrcIP, slow)
+	if !ok {
+		return nil, nil, false
 	}
 	if !slow {
-		return func() { l.release(s.SrcIP, false) }, true
+		return l, func() { l.release(s.SrcIP, false, gen) }, true
 	}
 	leave, ok := s.enterTarpit()
 	if !ok {
-		l.release(s.SrcIP, true)
-		return nil, false
+		l.release(s.SrcIP, true, gen)
+		return nil, nil, false
 	}
-	return func() { leave(); l.release(s.SrcIP, true) }, true
+	return l, func() { leave(); l.release(s.SrcIP, true, gen) }, true
 }
 
 // preloadDesktop lädt die Bilder im Hintergrund, sobald ein Desktop-Modus konfiguriert ist.
@@ -216,7 +230,7 @@ func preloadDesktop(c Config) {
 }
 
 // runDesktop übernimmt nach der angenommenen Anmeldung (Platz per acquireDesktop).
-func runDesktop(s *Session, br *bufio.Reader, slow bool) {
+func runDesktop(s *Session, br *bufio.Reader, slow bool, l *deskLimiter) {
 	if s.Write([]byte{0, 0, 0, 0}) != nil { // SecurityResult: OK
 		return
 	}
@@ -279,7 +293,7 @@ func runDesktop(s *Session, br *bufio.Reader, slow bool) {
 			if sent+n > deskBudget {
 				return false // Budget der Sitzung verbraucht: Verbindung beenden
 			}
-			if !desk.take(s.SrcIP, n) {
+			if !l.take(s.SrcIP, n) {
 				d.Invalidate(r)
 				break
 			}

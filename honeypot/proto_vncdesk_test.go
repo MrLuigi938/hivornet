@@ -151,7 +151,7 @@ func TestVNCDesktop(t *testing.T) {
 }
 
 // resetDesk: frische Grenzen für jeden Test (alle Pipe-Verbindungen haben dieselbe „IP“).
-func resetDesk() { desk = &deskLimiter{ip: map[string]*deskIP{}} }
+func resetDesk() { desk.reset() }
 
 // bytesWithin zählt, was in d ankommt.
 func bytesWithin(c net.Conn, br *bufio.Reader, d time.Duration) int64 {

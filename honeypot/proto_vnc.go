@@ -70,11 +70,14 @@ func handleVNC(s *Session) {
 	login := map[string]any{
 		"password_hashed": true, "challenge": hex.EncodeToString(challenge), "response": hex.EncodeToString(resp),
 	}
-	var release func()
+	var (
+		release func()
+		limiter *deskLimiter
+	)
 	if desktopMode(s.Mode) {
 		// Platz vor dem Login-Ereignis belegen: "accepted" nur, wenn der Desktop wirklich startet
-		if rel, ok := acquireDesktop(s, s.Mode == "desktop-tarpit"); ok {
-			release = rel
+		if l, rel, ok := acquireDesktop(s, s.Mode == "desktop-tarpit"); ok {
+			release, limiter = rel, l
 			login["accepted"] = true // jedes Passwort öffnet den falschen Desktop
 		}
 	}
@@ -85,7 +88,7 @@ func handleVNC(s *Session) {
 		return
 	case release != nil:
 		defer release()
-		runDesktop(s, br, s.Mode == "desktop-tarpit")
+		runDesktop(s, br, s.Mode == "desktop-tarpit", limiter)
 		return
 	}
 	vncAuthFailed(s, old)

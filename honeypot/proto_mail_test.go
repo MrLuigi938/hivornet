@@ -12,11 +12,11 @@ import (
 
 // Tests für POP3 und IMAP (proto_mail.go). Start über runDirect (proto_proxy_test.go).
 
-func noMailDelay(t *testing.T) {
-	old := mailFailDelay
-	mailFailDelay = func() time.Duration { return 0 }
-	t.Cleanup(func() { mailFailDelay = old })
-}
+// Einmal vor allen Tests: Handler laufen nach dem Ende eines Tests teils noch weiter;
+// ein Zurücksetzen der Variablen in Cleanup wäre ein Datenwettlauf (Race-Detector).
+func init() { mailFailDelay = func() time.Duration { return 0 } }
+
+func noMailDelay(t *testing.T) {}
 
 func logins(m *Manager) []Event {
 	var out []Event
