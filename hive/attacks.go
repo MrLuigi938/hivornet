@@ -79,7 +79,9 @@ type Attack struct {
 	Condensed     int            `json:"condensed,omitempty"` // davon in Sammelzeilen verdichtete Ereignisse
 	userAgents    []string
 	Profile       string       `json:"profile"`
-	TarpitMs      int64        `json:"tarpit_ms,omitempty"`
+	TarpitMs      int64        `json:"tarpit_ms,omitempty"`     // Summe über alle festgehaltenen Verbindungen (können gleichzeitig laufen)
+	TarpitConns   int          `json:"tarpit_conns,omitempty"`  // so viele Verbindungen wurden festgehalten
+	TarpitMaxMs   int64        `json:"tarpit_max_ms,omitempty"` // längste einzelne Haltezeit
 	Sessions      []string     `json:"sessions,omitempty"`
 	Strip         []stripEvent `json:"strip,omitempty"` // Zeitstreifen: höchstens stripMax Ereignisse
 	// nur zum Aufbau
@@ -104,7 +106,7 @@ const stripMax = 400
 
 // stripRare: Arten, die im Zeitstreifen immer einen Strich bekommen (sonst gehen die
 // wenigen Befehle zwischen Hunderten Logins unter).
-var stripRare = map[string]bool{"command": true, "download": true, "tty": true, "ai_reply": true, "payload": true}
+var stripRare = map[string]bool{"command": true, "download": true, "tty": true, "ai_reply": true, "payload": true, "click": true}
 
 // addStrip: Der Streifen hält höchstens stripMax Striche. Ist er voll, wird jeder zweite
 // häufige Strich gestrichen und von da an nur noch jedes zweite (vierte, achte …) häufige
@@ -233,6 +235,10 @@ func (a *Attack) add(e *Event) {
 		a.Sessions = append(a.Sessions, e.Session)
 	}
 	a.TarpitMs += e.TarpitMs
+	if e.TarpitMs > 0 {
+		a.TarpitConns++
+		a.TarpitMaxMs = max(a.TarpitMaxMs, e.TarpitMs)
+	}
 	if e.Type != "disconnect" {
 		a.addStrip(ms, e.Type)
 	}

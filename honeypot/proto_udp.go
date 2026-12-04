@@ -30,6 +30,11 @@ var udpHandlers = map[string]func(p []byte) Event{
 	"sip":  sipEvent,
 	"snmp": snmpEvent,
 	"dns":  dnsEvent,
+	// Reflexionsdienste, Parser in proto_udp_reflect.go
+	"ntp":       ntpEvent,
+	"ssdp":      ssdpEvent,
+	"memcached": memcachedEvent,
+	"cldap":     cldapEvent,
 }
 
 func isUDP(service string) bool { return udpHandlers[service] != nil }

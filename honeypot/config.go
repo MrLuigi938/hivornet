@@ -11,7 +11,10 @@ import (
 // Welche Dienste es gibt, steht nur an einer Stelle: in der Tabelle "handlers"
 // (manager.go). TestServiceListsInSync prüft, dass Hive und UI dieselben kennen.
 
-var knownModes = map[string]bool{"emulate": true, "tarpit": true, "hybrid": true}
+var knownModes = map[string]bool{"emulate": true, "tarpit": true, "hybrid": true, "desktop": true, "desktop-tarpit": true}
+
+// desktopMode: falscher VNC-Desktop (proto_vncdesk.go); gibt es nur bei VNC.
+func desktopMode(m string) bool { return m == "desktop" || m == "desktop-tarpit" }
 
 // Obergrenze für gleichzeitig festgehaltene Verbindungen. Jede kostet grob
 // 10–20 KB (Goroutine, Puffer, Dateideskriptor); 8000 passen ins Speicherlimit.
@@ -66,6 +69,20 @@ func DefaultConfig() Config {
 			{"ollama", 11434, "emulate", false},
 			{"kubernetes", 6443, "emulate", false},
 			{"kubernetes", 10250, "emulate", false},
+			// seit 0.9.8: offener Proxy (ein Dienst für HTTP-Proxy und SOCKS) und Mail-Abruf, zunächst aus
+			{"proxy", 1080, "emulate", false},
+			{"proxy", 3128, "emulate", false},
+			{"pop3", 110, "emulate", false},
+			{"imap", 143, "emulate", false},
+			// seit 0.9.8: Microsoft SQL Server sowie Modbus/TCP und Siemens S7 (Industrieanlagen), zunächst aus
+			{"mssql", 1433, "emulate", false},
+			{"modbus", 502, "emulate", false},
+			{"s7", 102, "emulate", false},
+			// seit 0.9.8: Reflexions-Dienste über UDP, nur aufzeichnen, nie antworten; zunächst aus
+			{"ntp", 123, "emulate", false},
+			{"ssdp", 1900, "emulate", false},
+			{"memcached", 11211, "emulate", false},
+			{"cldap", 389, "emulate", false},
 		},
 		Tarpit: TarpitConfig{IntervalMs: 10000, MaxConns: 4096, MaxPerIP: 32, MaxDurationMin: 1440},
 	}
@@ -166,6 +183,11 @@ func (c *Config) Normalize(lowOffset int) []string {
 		case !knownModes[l.Mode]:
 			warn = append(warn, fmt.Sprintf("unbekannter Modus %q bei Port %d ignoriert", l.Mode, l.Port))
 			continue
+		case desktopMode(l.Mode) && l.Service != "vnc":
+			warn = append(warn, fmt.Sprintf("Modus %q gibt es nur bei VNC, Port %d zeichnet stattdessen auf", l.Mode, l.Port))
+			l.Mode = "emulate"
+		}
+		switch {
 		case l.Port < 1 || l.Port > 65535 || bp > 65535:
 			warn = append(warn, fmt.Sprintf("ungültiger Port %d ignoriert", l.Port))
 			continue

@@ -35,16 +35,29 @@ Geo-Felder (`country`, `city`, `lat`, `lon`, `asn`, `as_org`) ergänzt der Hive 
 |---|---|
 | `connect` | `mode` |
 | `disconnect` | `bytes_out` |
-| `login` | `success` (Cowrie), `path` (HTTP), `password_hashed`, `auth_hex`, `database`, `plugin` (MySQL); `accepted` (Telnet und FTP des Honeypots: Login wurde zum Schein angenommen); `bait` (Köder-Zugangsdaten benutzt, bei MySQL am Hash erkannt); `password_hashed`, `challenge`, `response` (VNC, Hex); `cookie`, `protocols` (RDP: nur Benutzername aus dem Cookie); `client_id`, `protocol` (MQTT); `database`, `application`, `success` (PostgreSQL) |
-| `command` | `input`, optional `truncated`; bei FTP nach dem Login `cwd` und bei `STOR`/`APPE` `upload: true`; bei ADB `channel` (`shell`, `sync` für Datei-Ablagen, `service`); bei PostgreSQL `extended` (Abfrage im erweiterten Protokoll) |
+| `login` | `success` (Cowrie), `path` (HTTP), `password_hashed`, `auth_hex`, `database`, `plugin` (MySQL); `accepted` (Telnet und FTP des Honeypots: Login wurde zum Schein angenommen); `bait` (Köder-Zugangsdaten benutzt, bei MySQL am Hash erkannt); `password_hashed`, `challenge`, `response` (VNC, Hex; in den Desktop-Modi zusätzlich `accepted`); `cookie`, `protocols` (RDP: nur Benutzername aus dem Cookie); `client_id`, `protocol` (MQTT); `database`, `application`, `success` (PostgreSQL) |
+| `command` | `input`, optional `truncated`; bei FTP nach dem Login `cwd` und bei `STOR`/`APPE` `upload: true`; bei ADB `channel` (`shell`, `sync` für Datei-Ablagen, `service`); bei PostgreSQL `extended` (Abfrage im erweiterten Protokoll); beim VNC-Desktop `desktop: "terminal"` |
 | `request` | `method`, `path`, `host`, `user_agent`, `version`, `headers`, `body`, `body_truncated`, `header_order` (Namen der Kopfzeilen in gesendeter Reihenfolge, ab 0.5.3); bei Cowrie `forward_to` |
 | `download` | `url`, `sha256`, `failed`, bzw. `filename`, `upload` |
 | `client_version` | `version`; bei RDP zusätzlich `client_name`, `keyboard_layout` |
 | `fingerprint` | `hassh`, `hassh_algorithms` (Cowrie) |
-| `payload` | `text` (nicht druckbare Bytes als `\xNN`), `bytes`; bei SMTP `mail: true` (Anfang einer Mail, `bytes` = gelesene Größe) |
+| `payload` | `text` (nicht druckbare Bytes als `\xNN`), `bytes`; bei SMTP `mail: true` (Anfang einer Mail, `bytes` = gelesene Größe); beim VNC-Desktop `clipboard: true` (eingefügter Text, höchstens 1.024 Bytes aufgezeichnet, `bytes` = volle Länge) |
 | `tls` | `sni`; ab 0.5.3 bei HTTPS auch `client_hello` (für JA3/JA4); TLS-Handshake an einem Klartext-Port (Honeypot ab 0.5.3): `plain: true`, `client_hello` (erster TLS-Record als Hex, höchstens 3.072 Bytes), `bytes` (Länge des Records), `truncated` |
 | `tty` | `shasum`, `size`, `duration_s`: Cowrie hat einen Terminal-Mitschnitt geschrieben. Entsteht nur im Hive (Cowrie-Leser), nie über die Sensor-API |
+| `fingerprint` (Modbus, S7) | `protocol` (`modbus`/`s7`), `sequence` (Folge der ersten Anfragen), `requests`; Modbus `units`, `unit_count`; S7 `tsap_src`, `tsap_dst`, `pdu_size` |
+| `click` | `target` (worauf geklickt wurde, z. B. `Terminal` oder `Settings: Firewall`), `x`, `y`: Mausklick auf dem falschen VNC-Desktop (Modi `desktop` und `desktop-tarpit`) |
 | `ai_reply` | `kind` (`shell`/`web`), `input`, `output`, `status` (nur Web), `cached`: Der Honeypot hat eine Antwort des Sprachmodells ausgeliefert (Einstellungen → Antworten mit Sprachmodell). Der Text des Modells wird nicht als Befehl ausgewertet; Suche `ki:ja` |
+
+
+### Neue Dienste (seit 0.9.8)
+
+| Dienst | Ereignisse und Felder in `data` |
+|---|---|
+| `proxy` (HTTP-Proxy und SOCKS 4/4a/5, nie weitergeleitet) | `request`: `proxy` (`http`, `socks4`, `socks4a`, `socks5`), `method`, `host`, `port`, `path` (Ziel `host:port` bzw. volle URL), bei SOCKS4 `user`, bei HTTP die üblichen Kopf-Felder. `login`: `accepted: true`, `proxy` (SOCKS5-Anmeldung, `Proxy-Authorization`). `tls`: `tunnel: true`, `target`, `sni`, `client_hello`. `payload`: `tunnel: true`, `target`, `text`, `bytes` |
+| `pop3`, `imap` | `login`: `accepted: false`, `mech` (`user`, `apop`, `plain`, `login`), bei APOP `password_hashed`, `response`. `command`: unbekannte Befehle, STLS/STARTTLS, IMAP ID |
+| `mssql` | `client_version`: `version`, `prelogin_version`, `encryption`, `instance`, `tds_version`, `library`, `tls_attempt`. `login`: `success: false`, `tds_version`, `client_name`, `application`, `server`, `library`, `database`, `language`, optional `sspi`, `malformed` |
+| `modbus`, `s7` | `command`: Modbus `function`, `function_name`, `unit`, `address`, `quantity`, `values`, `write`, `read_device_id` …; S7 `rosctr`, `function`, `szl_id`, `szl_index`, `items`, `write` …, `hex` (höchstens 256 Bytes). S7 `login`: `protocol: "s7"` (Passwort der Schutzstufe). Am Ende `fingerprint` |
+| `ntp`, `ssdp`, `memcached`, `cldap` (UDP, antworten nie) | `request`: `method` (z. B. `NTP monlist`, `SSDP M-SEARCH ssdp:all`, `memcached stats`, `CLDAP rootDSE`), `reflection` (sieht nach Reflexions-Scan aus), `bytes`, `hex` (erste 64 Bytes); dazu je Dienst `ntp_mode`, `reqcode`, `st`, `man`, `framed`, `filter`, `attributes` u. a. Unbekanntes als `payload` |
 
 ## Kompatibilität
 

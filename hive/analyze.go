@@ -299,7 +299,8 @@ type Report struct {
 	CVEs      []Count      `json:"cves"`       // bekannte Lücken (cve.go)
 	Rules     []ExploitHit `json:"rules"`      // Produkte und Lücken mit Art (Probe, Ausnutzung)
 	AIReplies []AIReply    `json:"ai_replies"` // Antworten des Sprachmodells an den Angreifer
-	TarpitMs  int64        `json:"tarpit_ms"`
+	TarpitMs  int64        `json:"tarpit_ms"`  // Summe über alle festgehaltenen Verbindungen
+	TarpitN   int          `json:"tarpit_conns,omitempty"`
 	Severity  string       `json:"severity"` // niedrig | mittel | hoch
 	Summary   []string     `json:"summary"`
 	Truncated bool         `json:"truncated"`           // es gab mehr Ereignisse als ausgewertet
@@ -386,6 +387,8 @@ func timelineLine(e *Event, kind evKind, text string, revealed []string, loc *ti
 		}
 	case "tty":
 		d = "Terminal-Mitschnitt vorhanden"
+	case "click":
+		d = "Klick auf dem VNC-Desktop: " + clip(dataString(e.Data, "target"), 120)
 	case "ai_reply":
 		d = "Antwort der KI (vom Honeypot ausgeliefert) auf „" + clip(dataString(e.Data, "input"), 200) + "“: " + clip(strings.Join(strings.Fields(dataString(e.Data, "output")), " "), 300)
 	default:
@@ -496,6 +499,9 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 		}
 		sessions.add(e.Session)
 		r.TarpitMs += e.TarpitMs
+		if e.TarpitMs > 0 {
+			r.TarpitN++
+		}
 		if d, ok := readCondensed(e); ok { // Sammelzeile eines Dauer-Brute-Force (bruteforce.go)
 			if f := time.UnixMilli(d.From); d.From > 0 && f.Before(r.First) {
 				r.First = f
@@ -755,7 +761,12 @@ func (r *Report) summarize() []string {
 		s = append(s, fmt.Sprintf("Nachlade-Adressen: %d (siehe Liste).", len(r.URLs)))
 	}
 	if r.TarpitMs > 0 {
-		s = append(s, fmt.Sprintf("Im Tarpit festgehalten: %s.", (time.Duration(r.TarpitMs)*time.Millisecond).Round(time.Second)))
+		d := (time.Duration(r.TarpitMs) * time.Millisecond).Round(time.Second)
+		if r.TarpitN > 1 {
+			s = append(s, fmt.Sprintf("Im Tarpit festgehalten: %d Verbindungen, zusammen %s (teils gleichzeitig).", r.TarpitN, d))
+		} else {
+			s = append(s, fmt.Sprintf("Im Tarpit festgehalten: %s.", d))
+		}
 	}
 	switch r.Severity {
 	case "hoch":

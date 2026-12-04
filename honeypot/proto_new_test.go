@@ -293,7 +293,7 @@ func TestNewProtocolsSizeBudget(t *testing.T) {
 		bin[i] = byte(i*7 + 3)
 	}
 	telnetDelay = func() time.Duration { return 0 }
-	for _, svc := range []string{"telnet", "smtp", "vnc", "rdp"} {
+	for _, svc := range []string{"telnet", "smtp", "vnc", "rdp", "proxy", "pop3", "imap"} {
 		m := testManager()
 		c, done := run(t, m, svc, "emulate")
 		go io.Copy(io.Discard, c)

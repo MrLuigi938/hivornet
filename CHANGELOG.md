@@ -2,6 +2,22 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.9.8-beta] – 2026-12-04
+
+**Update:** Raspberry Pi per Knopf (Kanal Vorabversionen); das Update trägt die neuen Cowrie-Anpassungen ohne neues Image nach. Docker: `./update.sh`. Die neuen Dienste sind zunächst aus; wer sie einschaltet, gibt ihre Ports im Router frei (Docker: Variablen `PORT_…` in `.env`, Vorgaben in `.env.example`).
+
+### Neu
+- **Neue Dienste (zunächst aus, unter Einstellungen → Ports und Modi einschaltbar):** offener Proxy (HTTP-Proxy und SOCKS 4/4a/5 auf 1080 und 3128; zeichnet Ziel, Zugangsdaten und den Anfang des getunnelten Verkehrs auf, leitet nie weiter), POP3 (110) und IMAP (143) im Stil von Dovecot, Microsoft SQL Server (1433, Passwort aus LOGIN7 lesbar), Modbus/TCP (502) als Schneider Modicon M340 und Siemens S7 (102) als CPU 315-2 PN/DP. Über UDP, nur aufzeichnen und nie antworten: NTP (123), SSDP (1900), memcached (11211) und CLDAP (389) mit Erkennung von Reflexions-Scans. IPs, die nur über UDP kamen, werden weiterhin nie gemeldet und nicht in die Blockliste übernommen.
+- **Export für MISP und STIX 2.1** auf der Seite Funde (`/api/export/misp`, `/api/export/stix`) mit Zeitraum, Mindeststufe, Obergrenze und TLP. Der bisherige STIX-Export ist ersetzt: stabile IDs (UUIDv5), dieselben Ausschlüsse wie die Blockliste, keine eigene Abfrage über alle Ereignisse mehr. Der Knopf „STIX“ auf der Seite Ereignisse liefert dadurch nur noch Angreifer ab Stufe „Versuche“ und höchstens 1.000 Einträge je Art.
+- **VNC-Desktop:** zwei neue Modi für VNC. **Desktop** nimmt jedes VNC-Passwort an und zeigt einen nachgebauten Linux-Desktop im Ubuntu-Stil mit Terminal, Dateimanager, Einstellungen, Browser, Papierkorb, Software-Updater und Bildbetrachter voller Memes. Dahinter läuft nichts; Klicks, Terminal-Eingaben und die Zwischenablage erscheinen in der Fallakte (neuer Ereignistyp „Klick“), `passwords_FINAL_v3.txt` enthält die Köder-Zugangsdaten. **Desktop-Tarpit** zeigt denselben Desktop, aber jedes Bild kommt nur in schmalen Streifen im Takt des Tarpits an.
+- Eigene Memes und Hintergrundbilder in `honeypot/vncdesk/memes/` und `honeypot/vncdesk/hintergrund/` (jede Sitzung bekommt zufällig einen der Hintergründe), mitgeliefert sind 14 Memes und 4 Hintergründe. Vorschau im Browser mit `go run ./cmd/vncpreview`.
+- Fingerabdrücke von Modbus und S7 (Ablauf der ersten Anfragen) erscheinen in der Fallakte.
+
+### Geändert
+- **Cowrie besteht die Shell-Prüfung von Bots:** `! befehl` kehrt den Exit-Status um, statt „!: command not found“ zu melden, und `/usr/bin/sh`, `/usr/bin/bash`, `dash`, `/bin/dash`, `/usr/bin/uname` und weitere laufen wie sh und uname, statt „Exec format error“ zu melden. Neu sind return, shift, local, command -v, type, hash und sort; which zeigt wie auf Debian nur den ersten Treffer. Shell-Funktionen sind auf 1000 Ebenen begrenzt (`f() { f; }` hielt Cowrie bisher an). Läuft die Shell als sh oder dash, meldet Cowrie Fehler wie dash („sh: 1: x: not found“). `sh -c 'skript' name a b` setzt `$0` und `$1 …`, `env … BEFEHL` führt den Befehl aus, `local` gilt je Funktionsaufruf, `type` zeigt Funktionskörper, und `return` wirkt auch in `$(…)` innerhalb einer Funktion. Programme des Systems ohne eigenen Befehl laufen still statt mit „Exec format error“, `seq` ist neu, und jede Eingabezeile endet nach höchstens 50.000 Schritten, damit verschachtelte Schleifen Cowrie nicht anhalten. Ein Update über die UI trägt die Anpassungen auf fertigen Installationen nach.
+- **Tarpit-Zeit eines Angriffs:** Bei mehreren festgehaltenen Verbindungen steht jetzt z. B. „44× festgehalten, zusammen 5 Std 34 Min“ (vorher nur die Summe, die bei gleichzeitigen Verbindungen länger war als der ganze Angriff); die längste einzelne Haltezeit im Tooltip. Auf der Angreiferseite heißt der Wert „Tarpit-Zeit (summiert)“.
+- **Seite Angriffe:** Während die Liste lädt, steht bei „Aktiv“ „Lade …“ statt „Gerade niemand.“
+
 ## [0.9.7-beta.3] – 2026-11-30
 
 **Update:** Raspberry Pi per Knopf (Kanal Vorabversionen). Docker: `./update.sh`.

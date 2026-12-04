@@ -108,6 +108,11 @@ func FuzzUDPParsers(f *testing.F) {
 	f.Add(snmpGet("public"))
 	f.Add(dnsQuery("a.b", 1))
 	f.Add(crlf("REGISTER sip:x SIP/2.0\n\n"))
+	f.Add(ntpMonlist)
+	f.Add(ntpReadvar)
+	f.Add(ssdpSearch)
+	f.Add(memcachedStats)
+	f.Add(cldapRootDSE)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		for _, p := range udpHandlers {
 			if out, _ := marshalEvent(p(b)); len(out) > maxEventBytes {

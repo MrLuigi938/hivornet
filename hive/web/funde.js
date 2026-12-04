@@ -51,9 +51,34 @@ export async function viewFunde(el, ctx, query) {
     funnel(d, (tab, filter) => { V.tab = tab; V.filter = filter; renderReg(); reg.scrollIntoView({ behavior: "smooth", block: "start" }); }),
     providers(d),
     reg,
-    akte));
+    akte,
+    exportBox(rng)));
   if (V.sel) fileCase(akte, V.sel, ctx);
   else akte.hidden = true;
+}
+
+// ---------- Export für andere Werkzeuge (hive/export.go) ----------
+const EXPORT_STUFEN = ["Abtasten (alle)", "Versuche", "Login angenommen", "Befehle ausgeführt", "Datei nachgeladen"];
+function exportBox(rng) {
+  const def = ["24h", "7d", "30d"].includes(rng) ? rng : "7d";
+  const range = h("select", { "aria-label": "Zeitraum für den Export" },
+    [["24h", "24 Std"], ["7d", "7 Tage"], ["30d", "30 Tage"]].map(([v, l]) => h("option", { value: v, selected: v === def }, l)));
+  const stufe = h("select", { "aria-label": "Angreifer ab Stufe" },
+    EXPORT_STUFEN.map((l, i) => h("option", { value: String(i), selected: i === 1 }, l)));
+  const qs = () => new URLSearchParams({ range: range.value, stufe: stufe.value }).toString();
+  // Download über den angemeldeten Browser (wie der Export auf der Seite Ereignisse)
+  const download = (path) => { const a = h("a", { href: path, download: "" }); document.body.append(a); a.click(); a.remove(); };
+  return h("section", { class: "card" },
+    h("div", { class: "head" }, h("h2", null, "Export für andere Werkzeuge")),
+    h("p", { class: "muted" }, "Angreifer-IPs ab der gewählten Stufe (mit Land, ASN, Stufe und Diensten), zulässige Nachlade-Adressen und SHA-256 der nachgeladenen Dateien, ",
+      "als MISP-Event (in MISP: Import from… → MISP JSON) oder als STIX-2.1-Bundle (z. B. für OpenCTI). ",
+      "Eigene Adressen, eigene Tests, nicht vertrauenswürdige Sensoren, Forschungsscanner und „Nie sperren“ bleiben draußen; höchstens 1.000 Einträge je Art, markiert als TLP:GREEN. ",
+      "IP-Adressen sind personenbezogene Daten: vor der Weitergabe an Dritte README → Recht und Datenschutz beachten."),
+    h("div", { class: "filters" },
+      h("span", { class: "muted" }, "Zeitraum:"), range,
+      h("span", { class: "muted" }, "Angreifer ab Stufe:"), stufe,
+      h("button", { class: "btn small", title: "MISP core format (JSON), ein Event mit Attributen ip-src, url, sha256 und filename|sha256", onclick: () => download(`api/export/misp?${qs()}`) }, "Als MISP-Event herunterladen"),
+      h("button", { class: "btn small", title: "STIX-2.1-Bundle mit Indikatoren; gleiche Werte behalten bei jedem Export dieselbe ID", onclick: () => download(`api/export/stix?${qs()}`) }, "Als STIX 2.1 herunterladen")));
 }
 
 // ---------- Trichter ----------

@@ -71,6 +71,17 @@ services:
       PORT_OLLAMA: ${PORT_OLLAMA:-21434}
       PORT_K8S: ${PORT_K8S:-16443}
       PORT_KUBELET: ${PORT_KUBELET:-20250}
+      PORT_SOCKS: ${PORT_SOCKS:-11080}
+      PORT_PROXY: ${PORT_PROXY:-13128}
+      PORT_POP3: ${PORT_POP3:-10110}
+      PORT_IMAP: ${PORT_IMAP:-10143}
+      PORT_NTP: ${PORT_NTP:-10123}
+      PORT_SSDP: ${PORT_SSDP:-11900}
+      PORT_MEMCACHED: ${PORT_MEMCACHED:-21211}
+      PORT_CLDAP: ${PORT_CLDAP:-10389}
+      PORT_MSSQL: ${PORT_MSSQL:-11433}
+      PORT_MODBUS: ${PORT_MODBUS:-10502}
+      PORT_S7: ${PORT_S7:-10102}
     volumes:
       - hive-data:/data
       - cowrie-log:/cowrie-log:ro
@@ -123,6 +134,18 @@ services:
       - "${PORT_POSTGRES:-15432}:5432"
       - "${PORT_ELASTIC:-19200}:9200"
       - "${PORT_OLLAMA:-21434}:11434"
+      # seit 0.9.8, im Honeypot zunächst aus
+      - "${PORT_SOCKS:-11080}:1080"
+      - "${PORT_PROXY:-13128}:3128"
+      - "${PORT_POP3:-10110}:10110"
+      - "${PORT_IMAP:-10143}:10143"
+      - "${PORT_NTP:-10123}:10123/udp"
+      - "${PORT_SSDP:-11900}:1900/udp"
+      - "${PORT_MEMCACHED:-21211}:11211/udp"
+      - "${PORT_CLDAP:-10389}:10389/udp"
+      - "${PORT_MSSQL:-11433}:1433"
+      - "${PORT_MODBUS:-10502}:10502"
+      - "${PORT_S7:-10102}:10102"
       - "${PORT_K8S:-16443}:6443"
       - "${PORT_KUBELET:-20250}:10250"
     networks: [honeynet, ingest]

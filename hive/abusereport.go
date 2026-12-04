@@ -74,7 +74,9 @@ const (
 	catEmailSpam = 11
 )
 
-var udpServices = map[string]bool{"sip": true, "snmp": true, "dns": true}
+// udpServices: Dienste über UDP. Der Absender ist fälschbar (bei Reflexions-Diensten ist er
+// meist das Opfer selbst), daher nie melden und nicht in die Blockliste.
+var udpServices = map[string]bool{"sip": true, "snmp": true, "dns": true, "ntp": true, "ssdp": true, "memcached": true, "cldap": true}
 
 // webExploitTags: Muster, die bei Web-Anfragen als Angriff gelten (nicht nur Erkundung).
 var webExploitTags = map[string]bool{"web_rce": true, "log4shell": true, "java4shell": true, "iot_exploit": true, "traversal": true, "sqli": true}

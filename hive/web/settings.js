@@ -242,11 +242,20 @@ function portsCard(s, saved, saveCfg, byPort = new Map()) {
   };
   const refreshHints = () => { for (const l of ls) mount(meta.get(l).hint, hintFor(l)); };
 
+  // Modi zur Auswahl: die Desktop-Modi nur bei VNC (bzw. wenn eine Zeile sie schon hat)
+  function modeOptions(l) {
+    return s.modes.filter((v) => !v.startsWith("desktop") || l.service === "vnc" || v === l.mode)
+      .map((v) => h("option", { value: v, selected: v === l.mode }, MODE_NAME[v] || v));
+  }
+
   function pickService(l, v) {
     const m = meta.get(l);
     l.service = v;
     // SSH-Tarpit hält nur fest: in neuen Zeilen den Modus mitnehmen, solange er nicht von Hand gewählt wurde
-    if (m.isNew && !m.modeTouched) { l.mode = v === "ssh-tarpit" ? "tarpit" : "emulate"; m.modeSel.value = l.mode; }
+    if (m.isNew && !m.modeTouched) l.mode = v === "ssh-tarpit" ? "tarpit" : "emulate";
+    // Desktop-Modi gibt es nur bei VNC
+    if (v !== "vnc" && l.mode.startsWith("desktop")) l.mode = "emulate";
+    m.modeSel.replaceChildren(...modeOptions(l));
     const def = defs[v];
     m.note = "";
     if (m.auto && def) {
@@ -285,8 +294,7 @@ function portsCard(s, saved, saveCfg, byPort = new Map()) {
       m.hint = h("td", { class: "hint", "data-label": "Hinweis" });
       m.portIn = h("input", { type: "number", "aria-label": "Port", min: 1, max: 65535, value: l.port || "", placeholder: "Port", class: "port-in",
         oninput: (e) => { m.auto = false; m.note = ""; l.port = Number(e.target.value) || 0; refreshHints(); } });
-      m.modeSel = h("select", { "aria-label": "Modus", onchange: (e) => { l.mode = e.target.value; m.modeTouched = true; } },
-        s.modes.map((v) => h("option", { value: v, selected: v === l.mode }, MODE_NAME[v] || v)));
+      m.modeSel = h("select", { "aria-label": "Modus", onchange: (e) => { l.mode = e.target.value; m.modeTouched = true; } }, modeOptions(l));
       return h("tr", null,
         h("td", { class: "on", "data-label": "Aktiv" }, h("input", { type: "checkbox", checked: l.enabled, "aria-label": "aktiv", onchange: (e) => { l.enabled = e.target.checked; } })),
         h("td", { class: "svc", "data-label": "Dienst" }, h("select", { "aria-label": "Dienst", onchange: (e) => pickService(l, e.target.value) },
@@ -347,7 +355,9 @@ function portsCard(s, saved, saveCfg, byPort = new Map()) {
   panels([{ label: "Was die Modi bedeuten", body: h("dl", { class: "modes" },
       h("dt", null, "Aufzeichnen"), h("dd", null, "Spielt den Dienst nach, zeichnet Logins, Befehle und Anfragen auf und antwortet normal."),
       h("dt", null, "Tarpit"), h("dd", null, "Hält die Verbindung sofort fest und sendet endlos winzige Datenstücke. Bremst Scanner aus, zeichnet aber kaum etwas auf."),
-      h("dt", null, "Hybrid"), h("dd", null, "Zeichnet erst den Login oder die erste Anfrage auf und hält die Verbindung dann fest. Daten und Ausbremsen zugleich.")) }]));
+      h("dt", null, "Hybrid"), h("dd", null, "Zeichnet erst den Login oder die erste Anfrage auf und hält die Verbindung dann fest. Daten und Ausbremsen zugleich."),
+      h("dt", null, "Desktop (nur VNC)"), h("dd", null, "Nimmt jedes VNC-Passwort an und zeigt einen nachgebauten Linux-Desktop mit Fenstern, Terminal und Memes. Dahinter läuft nichts; Klicks, Eingaben im Terminal und die Zwischenablage werden aufgezeichnet."),
+      h("dt", null, "Desktop-Tarpit (nur VNC)"), h("dd", null, "Derselbe Desktop, aber jedes Bild kommt nur in schmalen Streifen im Takt des Tarpits an. Die Verbindung zählt als festgehalten.")) }]));
   sec.reset = reset;
   reset();
   return sec;

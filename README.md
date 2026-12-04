@@ -12,7 +12,7 @@
 
 Hivornet ist ein leichtgewichtiges Honeypot-System für zu Hause und kleine Netze. Es lockt Angreifer aus dem Internet auf gefälschte Dienste, zeichnet auf, was sie versuchen, und bremst sie auf Wunsch aus. Alles läuft mit **unter 512 MB RAM** auf einer NAS, einem Raspberry Pi oder einem kleinen Server.
 
-- **Viele Dienste:** SSH und Telnet mit gefälschter Shell (Cowrie), FTP, HTTP/HTTPS, Docker-API, MySQL, Redis, SMTP, RDP, VNC, dazu zuschaltbar ADB, MQTT, PostgreSQL, Elasticsearch, Ollama/KI-API und Kubernetes. SIP, SNMP und DNS laufen über UDP und zeichnen nur auf.
+- **Viele Dienste:** SSH und Telnet mit gefälschter Shell (Cowrie), FTP, HTTP/HTTPS, Docker-API, MySQL, Redis, SMTP, RDP, VNC, dazu zuschaltbar ADB, MQTT, PostgreSQL, Elasticsearch, Ollama/KI-API, Kubernetes, offener Proxy (HTTP und SOCKS), POP3, IMAP, Microsoft SQL Server sowie Modbus/TCP und Siemens S7 (Industrieanlagen). SIP, SNMP, DNS, NTP, SSDP, memcached und CLDAP laufen über UDP und zeichnen nur auf; sie antworten nie, damit der Honeypot nicht selbst zum Verstärker für DDoS wird. Wer nur über UDP kam, wird nie gemeldet (Absender fälschbar).
 - **Ausbremsen (Tarpit):** Pro Port wählbar: Angreifer bekommen endlos winzige Datenstücke, und ihr Scanner hängt fest.
 - **Auswertung im Browser:**
   - Dashboard mit Kennzahlen, zoombarer Weltkarte und den gerade aktiven Angreifern;
@@ -201,6 +201,11 @@ Die Oberfläche ist standardmäßig dunkel. Unter **Einstellungen → Darstellun
   - Jede gehaltene Verbindung kostet etwa 10–20 KB RAM; höchstens 8.000 gleichzeitig.
   - Standardmäßig wird nach 24 h losgelassen.
 - **Hybrid**: zeichnet erst den Login oder die erste Anfrage auf und hält die Verbindung dann fest.
+- **Desktop** (nur VNC): nimmt jedes VNC-Passwort an und zeigt einen nachgebauten Linux-Desktop im Ubuntu-Stil (800 × 600) mit Terminal, Dateimanager, Einstellungen, Browser, Papierkorb und Bildbetrachter voller Memes. Dahinter läuft nichts: Fenster öffnen und schließen sich, das Terminal antwortet mit erfundenen Texten, nichts wird ausgeführt oder nachgeladen. Aufgezeichnet werden Klicks (Typ „Klick“), Eingaben im Terminal (Befehle) und eingefügter Text aus der Zwischenablage. In `passwords_FINAL_v3.txt` stehen die Köder-Zugangsdaten dieser Installation.
+  - Grenzen: höchstens 64 gleichzeitige Sitzungen (Desktop-Tarpit: 256) und 4 je IP, Bandbreite 512 KB/s je IP und 2 MB/s für alle zusammen (gilt auch über Neuverbindungen hinweg), 20 Klicks und 100 Tasten pro Sekunde, 48 MB je Sitzung, Ende nach 5 Minuten ohne Eingabe.
+- **Desktop-Tarpit** (nur VNC): derselbe Desktop, aber jede Änderung kommt nur in Streifen von 8 Zeilen im Takt des Tarpits (ein Fünftel des Intervalls) an; die Verbindung zählt als festgehalten.
+
+Eigene Memes und Hintergrundbilder (jede Sitzung bekommt zufällig eines) für den Desktop gehören nach `honeypot/vncdesk/memes/` und `honeypot/vncdesk/hintergrund/` (Hinweise in den README-Dateien dort). Sie werden beim Bauen eingebettet. Ansehen ohne VNC-Programm: `go run ./cmd/vncpreview` im Ordner `honeypot`, dann http://127.0.0.1:8790.
 
 Im Docker-Betrieb muss ein neu angelegter Port zusätzlich in `docker-compose.yml` unter `honeypot.ports` freigegeben sein. Die Spalte „Öffentlich“ in den Einstellungen zeigt das an.
 
@@ -249,6 +254,10 @@ Unter **Einstellungen → Antworten vom Sprachmodell** lässt sich einschalten, 
 ### Erkenntnisse und Suche
 
 Die Seite **Erkenntnisse** gruppiert Angriffe mit ähnlicher Befehlsfolge zu Familien und hebt neue hervor, zeigt, was im Zeitraum zum ersten Mal auftauchte, wer wiederkommt und wo ein Scanner und ein Angreifer offenbar zusammenarbeiten. Auf der Seite **Angriffe** versteht die Suche Felder wie `service:ssh stufe>=3 country:CN cmd:*wget* -scanner:ja` (Hilfe unter „Suchsprache“); Suchen lassen sich speichern. Unter **System → Wie Shodan dich sieht** steht auf Knopfdruck, was Shodan über den Anschluss weiß und ob es das Gerät als Honeypot führt.
+
+### Export für MISP und STIX 2.1
+
+Auf der Seite Funde lassen sich Angreifer-IPs (ab einer wählbaren Stufe, mit Land, ASN, Stufe und Diensten), zulässige Nachlade-Adressen und SHA-256 der nachgeladenen Dateien für 24 Stunden, 7 oder 30 Tage herunterladen: als MISP-Event (in MISP: Import from… → MISP JSON oder REST `/events/add`) oder als STIX-2.1-Bundle mit Indikatoren, z. B. für OpenCTI. Dieselben Dateien liefern `GET /api/export/misp` und `GET /api/export/stix` mit `range`, `stufe`, `limit` (höchstens 10.000 je Art) und `tlp`. Ausgeschlossen sind wie bei der Blockliste eigene Adressen und Tests, nicht vertrauenswürdige Sensoren, Forschungsscanner und „Nie sperren“; STIX-IDs bleiben bei wiederholtem Export gleich. IP-Adressen sind personenbezogene Daten, siehe Recht und Datenschutz.
 
 ### Blockliste zum Abonnieren
 

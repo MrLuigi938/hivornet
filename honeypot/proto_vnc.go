@@ -18,6 +18,8 @@ import (
 // selbst wird bei VNC nie übertragen; Challenge und Antwort werden gespeichert
 // (damit lässt sich offline prüfen, welches Passwort versucht wurde).
 // Clients, die keinen Typ 2 wählen, erscheinen nur mit ihrer Protokollversion.
+// In den Modi „desktop“ und „desktop-tarpit“ gilt jedes Passwort, danach folgt der
+// falsche Desktop (proto_vncdesk.go).
 
 func handleVNC(s *Session) {
 	drip := func() []byte { return []byte{byte(rand.IntN(256))} }
@@ -65,13 +67,32 @@ func handleVNC(s *Session) {
 	if _, err := io.ReadFull(br, resp); err != nil {
 		return
 	}
-	s.Login("", "", map[string]any{
+	login := map[string]any{
 		"password_hashed": true, "challenge": hex.EncodeToString(challenge), "response": hex.EncodeToString(resp),
-	})
-	if s.Mode == "hybrid" {
+	}
+	var release func()
+	if desktopMode(s.Mode) {
+		// Platz vor dem Login-Ereignis belegen: "accepted" nur, wenn der Desktop wirklich startet
+		if rel, ok := acquireDesktop(s, s.Mode == "desktop-tarpit"); ok {
+			release = rel
+			login["accepted"] = true // jedes Passwort öffnet den falschen Desktop
+		}
+	}
+	s.Login("", "", login)
+	switch {
+	case s.Mode == "hybrid":
 		s.Tarpit(nil, drip)
 		return
+	case release != nil:
+		defer release()
+		runDesktop(s, br, s.Mode == "desktop-tarpit")
+		return
 	}
+	vncAuthFailed(s, old)
+}
+
+// vncAuthFailed beendet die Anmeldung mit „Authentication failed“.
+func vncAuthFailed(s *Session, old bool) {
 	const reason = "Authentication failed"
 	out := []byte{0, 0, 0, 1} // SecurityResult: fehlgeschlagen
 	if !old {

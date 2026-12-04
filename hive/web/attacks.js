@@ -10,7 +10,7 @@ export const STUFE = ["Abtasten", "Versuche", "Login angenommen", "Befehle ausge
 export const STUFE_KURZ = ["Scan", "Versuche", "Login ok", "Befehle", "Download"];
 export const sevColor = (n) => `var(--sev${n})`;
 const TYPCOL = { connect: "var(--other)", client_version: "var(--other)", tls: "var(--other)", fingerprint: "var(--other)",
-  login: "var(--sev1)", request: "var(--s2)", payload: "var(--s7)", command: "var(--sev3)", download: "var(--sev4)", tty: "var(--sev3)", ai_reply: "var(--s7)",
+  login: "var(--sev1)", request: "var(--s2)", payload: "var(--s7)", command: "var(--sev3)", click: "var(--s2)", download: "var(--sev4)", tty: "var(--sev3)", ai_reply: "var(--s7)",
   condensed: "var(--sev1)" };
 // Dauer-Brute-Force (hive/bruteforce.go): Erklärung für Merkmal und Filter
 export const BRUTE_TITLE = "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).";
@@ -84,6 +84,7 @@ export function summary(a) {
   if (c.foreign) p.push(`${fmtNum(c.foreign)}× HTTP oder Binärdaten an fremdem Port`);
   if (c.download) p.push(`${fmtNum(c.download)} Download${c.download > 1 ? "s" : ""}`);
   if (c.ai_reply) p.push(`${fmtNum(c.ai_reply)}× von der KI beantwortet`);
+  if (c.click) p.push(`${fmtNum(c.click)}× auf den VNC-Desktop geklickt`);
   if (!p.length) p.push(a.ports.length > 1 ? `${a.ports.length} Ports abgetastet` : `Verbindung zu Port ${a.ports[0] || "?"}`);
   return p.join(" · ");
 }
@@ -212,8 +213,9 @@ function evText(e) {
     case "payload": return d.text || "";
     case "connect": return `Port ${e.dst_port}`;
     case "tls": return d.sni ? `SNI ${d.sni}` : "TLS";
-    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : "";
+    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : d.sequence ? `${d.protocol || ""} Ablauf ${d.sequence}`.trim() : "";
     case "tty": return "Terminal-Mitschnitt";
+    case "click": return `Klick auf ${d.target || "?"}`;
     case "condensed": {
       const t = d.types || {}, parts = [["login", "Login", "Logins"], ["connect", "Verbindung", "Verbindungen"]].filter(([k]) => t[k]).map(([k, e, m]) => plural(t[k], e, m));
       return `${plural(d.n || 0, "Ereignis", "Ereignisse")} verdichtet (${parts.join(", ")}) seit ${fmtTime(d.from)}`;
@@ -316,7 +318,7 @@ export function attackCard(a, { fresh = false, open = null, showIP = true, brief
       h("span", { class: "prof" }, a.profile),
       svcBadges(a),
       h("span", { class: "muted" }, summary(a)),
-      a.tarpit_ms > 1000 ? h("span", { class: "badge tarpit" }, `festgehalten ${fmtDur(a.tarpit_ms)}`) : null),
+      tarpitBadge(a)),
     bruteHint(a),
     a.strip && a.strip.length > 1 ? h("div", { class: "strip", title: "Jeder Strich ist ein Ereignis; Farbe = Art" },
       a.strip.map((e) => h("i", { style: { left: `calc(${((e.t - a.first) / span) * 100}% - 1px)`, background: TYPCOL[e.type] || "var(--other)" } })),
@@ -446,7 +448,7 @@ export function attackLine(a, { fresh = false, open = null, brief = null, extra 
         groupBadge(a),
         a.scanner ? h("span", { class: "badge" }, "Scanner: " + a.scanner) : null,
         a.ai_replies && a.ai_replies.length ? h("span", { class: "badge ai" }, "KI") : null,
-        a.tarpit_ms > 1000 ? h("span", { class: "badge tarpit" }, `festgehalten ${fmtDur(a.tarpit_ms)}`) : null,
+        tarpitBadge(a),
         a.seen > 1 ? h("span", { class: "badge" }, `${a.seen}. Angriff`) : null, extra),
       h("div", { class: "l2", title: (a.commands || []).join("\n") }, kernLine(a)),
       (a.tags || []).length ? h("div", { class: "tagline" }, a.tags.map((t) => h("span", { class: "pill tag" }, t.label || t.key)), (a.mitre || []).map((m) => h("span", { class: "chip mitre" }, m))) : null),
@@ -561,7 +563,7 @@ export async function viewAttacks(el, ctx, query = "") {
   let nBrute = 0;
   let nOwn = 0;
   const open = new Set();
-  let list = [], matched = 0, stufen = [0, 0, 0, 0, 0], truncated = false;
+  let list = [], matched = 0, stufen = [0, 0, 0, 0, 0], truncated = false, listLoaded = false;
   const briefs = {}; // KI-Kurzanalysen je Angriff (hive/aiplus.go)
 
   const rangeSeg = rangePicker(f.range, RANGES, (v) => { f.range = v; store("attRange", v); load(); });
@@ -632,7 +634,7 @@ export async function viewAttacks(el, ctx, query = "") {
     if (lage) {
       const act = list.filter((a) => now - a.last < ACTIVE_MS);
       mount(actList, act.length ? act.slice(0, 8).map((a) => h("a", { class: "act-row", href: "#/attacker/" + encodeURIComponent(a.ip), style: { "--c": sevColor(a.stufe) } },
-        h("i"), flag(a.country), h("span", { class: "mono" }, a.ip), h("span", { class: "muted p" }, a.profile), h("span", { class: "muted", "data-rel": a.last }, relTime(a.last)))) : h("div", { class: "empty" }, "Gerade niemand."));
+        h("i"), flag(a.country), h("span", { class: "mono" }, a.ip), h("span", { class: "muted p" }, a.profile), h("span", { class: "muted", "data-rel": a.last }, relTime(a.last)))) : h("div", { class: "empty" }, listLoaded ? "Gerade niemand." : "Lade …"));
     }
     // dieselbe Zahl wie in der Kopfzeile (vom Hive gezählt, unabhängig von Filtern und geladener Liste)
     const live = liveActiveCount();
@@ -718,6 +720,7 @@ export async function viewAttacks(el, ctx, query = "") {
     noteBrute(d);
     if (!ctx.current()) return;
     list = older ? [...list, ...d.attacks] : d.attacks;
+    listLoaded = true;
     matched = d.matched; stufen = d.stufen; truncated = d.truncated; nOwn = d.own || 0; nBrute = d.brute || 0;
     if (d.overview) ov = d.overview;
     more.hidden = list.length >= matched;
@@ -950,4 +953,14 @@ export function historyView(hs, attacks, { open = null } = {}) {
     h("div", { class: "feed" }, attacks.slice(0, 3).map((a, k) => { a.seen = Math.max(hs.attacks, attacks.length) - k; return attackCard(a, { showIP: false, open }); })),
     older, more,
     notLoaded > 0 ? h("p", { class: "muted" }, `Geladen sind die neuesten ${fmtNum(attacks.length)} Angriffe; die Zusammenfassung oben umfasst alle ${fmtNum(hs.attacks)}.`) : null);
+}
+
+// tarpitBadge: Haltezeit eines Angriffs. Bei mehreren Verbindungen ist sie die Summe;
+// die Verbindungen liefen oft gleichzeitig, daher Anzahl und längste dazu.
+function tarpitBadge(a) {
+  if (!(a.tarpit_ms > 1000)) return null;
+  const n = a.tarpit_conns || 0;
+  if (n < 2) return h("span", { class: "badge tarpit" }, `festgehalten ${fmtDur(a.tarpit_ms)}`);
+  return h("span", { class: "badge tarpit", title: `Summe der Haltezeiten aller ${n} festgehaltenen Verbindungen; sie liefen teils gleichzeitig. Längste einzelne: ${fmtDur(a.tarpit_max_ms)}.` },
+    `${fmtNum(n)}× festgehalten, zusammen ${fmtDur(a.tarpit_ms)}`);
 }

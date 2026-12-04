@@ -47,7 +47,7 @@ jobs:
       - name: Kurzes Fuzzing
         if: matrix.module == 'honeypot'
         run: |
-          for f in FuzzReadRESP FuzzParseMySQLLogin FuzzReadLine FuzzHTTPRequestParsing FuzzTelnetReadLine FuzzRDP FuzzUDPParsers FuzzB2Parsers; do
+          for f in FuzzReadRESP FuzzParseMySQLLogin FuzzReadLine FuzzHTTPRequestParsing FuzzTelnetReadLine FuzzRDP FuzzReadRFB FuzzUDPParsers FuzzB2Parsers FuzzProxyRequest FuzzMailCommand FuzzTDSLogin7 FuzzModbus FuzzS7; do
             go test -run='^$' -fuzz="^$f\$" -fuzztime=20s .
           done
 

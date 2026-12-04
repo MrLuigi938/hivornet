@@ -15,6 +15,8 @@ cd hive && go test ./... && go build -o hive . && cd ../honeypot && go test ./..
 
 Aufbau des Systems und wie man ein Protokoll, ein Angriffsmuster oder eine Ansicht ergänzt: [ARCHITEKTUR.md](ARCHITEKTUR.md). Ereignisformat zwischen Sensor und Hive: [events.md](events.md).
 
+**VNC-Desktop:** Paket `honeypot/vncdesk` (Zeichnen, Fenster, Klicks), Protokoll in `honeypot/proto_vncdesk.go`. Vorschau im Browser mit `go run ./cmd/vncpreview` im Ordner `honeypot` (nur 127.0.0.1:8790), beide Modi umschaltbar. Schrift-Atlanten (Go-Schriften), Logo und Icons erzeugt `cd tools/vncassets && go run .` nach `honeypot/vncdesk/assets` (eigenes Modul, damit der Honeypot ohne `golang.org/x/image` auskommt). Eigene Memes und Hintergründe verkleinert `go run . -shrink ../../honeypot/vncdesk` im selben Ordner auf Anzeigegröße. Im Speicher liegen sie als 256-Farben-Bilder (Plan-9-Palette mit Floyd-Steinberg). `VNCDESK_PNG=<Ordner> go test ./vncdesk` speichert Bildschirmfotos der Testabläufe.
+
 **Tests:** Unit-, Fuzz- und Vertragstests in `honeypot/*_test.go` und `hive/*_test.go`. Fuzzing z. B. mit `go test -run=^$ -fuzz=FuzzReadRESP -fuzztime=60s` im Ordner `honeypot`.
 
 ## CI
@@ -65,4 +67,4 @@ python3 pi/verify_image.py dist/hivornet-pi-arm64-v0.4.0.img.xz v0.4.0 arm64
 
 Das Basis-Image (Raspberry Pi OS Lite „trixie“ vom 06.10.2026) wird geladen und an der Prüfsumme erkannt; ein neueres trägt man in `BASE` in `pi/build_image.py` ein. In der CI passiert dasselbe bei jedem Tag, von Hand auch über „Run workflow“.
 
-Auf dem Pi läuft Hivornet ohne Docker als systemd-Dienste (`pi/rootfs`). Cowrie wird beim ersten Start mit Internet installiert (`hivornet-cowrie-install`, Version und Prüfsumme fest im Skript). Ein Update über die UI tauscht nur `hive` und `honeypot` aus (damit auch die Web-UI); Änderungen an Diensten, Skripten oder der Cowrie-Version brauchen ein neues Image. Zur Fehlersuche zeigt die Web-UI unter **Protokolle** die Systemprotokolle der Hivornet-Dienste; die Konsolen-Anmeldung am Pi ist gesperrt.
+Auf dem Pi läuft Hivornet ohne Docker als systemd-Dienste (`pi/rootfs`). Cowrie wird beim ersten Start mit Internet installiert (`hivornet-cowrie-install`, Version und Prüfsumme fest im Skript). Ein Update über die UI tauscht `hive` und `honeypot` aus (damit auch die Web-UI) und übernimmt Systemdateien aus dem Paket (Dienste, Skripte unter /usr/local/sbin). Ein geänderter `hivornet-cowrie-install` trägt dabei fehlende Cowrie-Anpassungen ohne Internet nach; nur eine neue Cowrie-Version braucht ein neues Image. Zur Fehlersuche zeigt die Web-UI unter **Protokolle** die Systemprotokolle der Hivornet-Dienste; die Konsolen-Anmeldung am Pi ist gesperrt.

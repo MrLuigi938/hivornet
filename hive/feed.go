@@ -107,7 +107,7 @@ func udpOnly(services []string) bool {
 		return false
 	}
 	for _, s := range services {
-		if s != "sip" && s != "snmp" && s != "dns" {
+		if !udpServices[s] {
 			return false
 		}
 	}

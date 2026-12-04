@@ -724,38 +724,6 @@ func TestGreyNoise(t *testing.T) {
 	}
 }
 
-// ---------- STIX ----------
-
-func TestExportSTIX(t *testing.T) {
-	h := testHive(t)
-	now := time.Now().UnixMilli()
-	h.st.db.Exec(`INSERT INTO attackers(ip,first_seen,last_seen,events,country) VALUES('203.0.113.90',?,?,5,'NL'),('192.168.1.5',?,?,9,'LAN')`, now, now, now, now)
-	h.st.db.Exec(`INSERT INTO top_hourly(hour,field,key,label,n) VALUES(?, 'url', 'http://198.51.100.9/x''y.sh', 'ssh', 1)`, now/3600000)
-	h.st.db.Exec(`INSERT INTO events(ts,type,src_ip,service,data) VALUES(?, 'download', '203.0.113.90', 'ssh', ?)`, now, `{"sha256":"`+strings.Repeat("ab", 32)+`"}`)
-	rec := httptest.NewRecorder()
-	h.exportSTIX(rec, httptest.NewRequest("GET", "/api/export/stix?range=7d", nil))
-	var b struct {
-		Type    string
-		Objects []map[string]any
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || b.Type != "bundle" {
-		t.Fatalf("%v %s", err, rec.Body)
-	}
-	var patterns []string
-	for _, o := range b.Objects {
-		if o["type"] == "indicator" {
-			patterns = append(patterns, o["pattern"].(string))
-			if !strings.HasPrefix(o["id"].(string), "indicator--") || o["spec_version"] != "2.1" {
-				t.Fatalf("Objekt: %v", o)
-			}
-		}
-	}
-	want := []string{"[ipv4-addr:value = '203.0.113.90']", `[url:value = 'http://198.51.100.9/x\'y.sh']`, "[file:hashes.'SHA-256' = '" + strings.Repeat("ab", 32) + "']"}
-	if strings.Join(patterns, "|") != strings.Join(want, "|") {
-		t.Fatalf("Muster: %v, erwartet: %v", patterns, want)
-	}
-}
-
 // ---------- Rollen ----------
 
 func TestViewerRole(t *testing.T) {

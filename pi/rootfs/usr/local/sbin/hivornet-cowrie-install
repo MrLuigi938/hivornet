@@ -54,8 +54,19 @@ trap finish EXIT
 #     Port 8089, eigenes Token in $TOKFILE; die Firewall erlaubt Cowrie nichts anderes). Neue Datei
 #     shell/hivornet_ai.py, dazu drei kleine Einhängestellen.
 #  4. Fremdprotokoll: HTTP-Anfrage- und Kopfzeilen an der Anmeldung nimmt AuthRandom nie an.
+#  5. Shellcheck: Bots prüfen mit "sh -c '… if ! f "$u"; then …'" über sh, /usr/bin/sh, dash …, ob
+#     die Shell echt ist. "!" kehrt den Status um (statt "!: command not found"), return, shift,
+#     local, command, type, hash und sort gibt es, which zeigt nur den ersten Treffer, und
+#     /usr/bin/sh, /bin/dash, /usr/bin/uname … laufen wie sh, uname (statt "Exec format error").
+#     Als sh/dash meldet die Shell Fehler wie dash ("sh: 1: x: not found"), sh -c 'skript' name a b
+#     setzt $0 und $1 …, env BEFEHL führt aus, local gilt je Aufruf, type zeigt Funktionskörper,
+#     Programme des Systems ohne eigenen Befehl laufen still (oder das Modell antwortet).
+#     Neue Datei commands/hivornet_shell.py, dazu Einhängestellen in shell/honeypot.py,
+#     shell/protocol.py, shell/bashparse.py und commands/bash.py. Grenzen: Shell-Funktionen höchstens
+#     1000 Ebenen (f() { f; } lief endlos), höchstens 50000 Schritte je Eingabezeile.
 # Läuft auch bei schon fertiger Installation (siehe unten). Tests: pi/test_cowrie_proc_self.py,
-# pi/test_cowrie_persona.py, pi/test_cowrie_hiveai.py, pi/test_cowrie_auth.py.
+# pi/test_cowrie_persona.py, pi/test_cowrie_hiveai.py, pi/test_cowrie_auth.py,
+# pi/test_cowrie_shellcheck.py.
 TOKFILE=/etc/hivornet/cowrie-mimic.token
 ensure_token() {
   [ -s "$TOKFILE" ] && return 0
@@ -68,10 +79,15 @@ ensure_token() {
   mv "$TOKFILE.neu" "$TOKFILE"
 }
 patches_missing() {
-  for m in "Hivornet: /proc/self" "Hivornet: Persona" "Hivornet: Modell"; do
+  for m in "Hivornet: /proc/self" "Hivornet: Persona" "Hivornet: Modell" "Hivornet: Shellcheck"; do
     grep -q "$m" "$DEST/src/cowrie/shell/protocol.py" 2>/dev/null || return 0
   done
   grep -q "Hivornet: Fremdprotokoll" "$DEST/src/cowrie/core/auth.py" 2>/dev/null || return 0
+  grep -q "Hivornet: Shellcheck" "$DEST/src/cowrie/shell/honeypot.py" 2>/dev/null || return 0
+  for f in commands/__init__.py commands/bash.py shell/bashparse.py; do
+    grep -q "Hivornet: Shellcheck" "$DEST/src/cowrie/$f" 2>/dev/null || return 0
+  done
+  [ -f "$DEST/src/cowrie/commands/hivornet_shell.py" ] || return 0
   return 1
 }
 apply_patches() {
@@ -252,7 +268,10 @@ def model_command(protocol: Any, cmd: str, args: list[str]) -> Any:
             d.addCallbacks(self._answer, self._fail)
 
         def _not_found(self) -> None:
-            self.errorWrite(f"{self.shell.error_prefix()}{cmd}: command not found\n")
+            if getattr(self, "hv_quiet_fail", False):  # Programm des Systems (Shellcheck): still wie ohne Modell
+                self.exit(0)
+                return
+            self.errorWrite(self.shell.command_not_found_message(cmd))
             self.exit(127)
 
         def _fail(self, _f: Any) -> None:
@@ -271,6 +290,550 @@ def model_command(protocol: Any, cmd: str, args: list[str]) -> Any:
 
     return Command_hvmodel
 AIEOF
+  cat >"$DEST/src/cowrie/commands/hivornet_shell.py" <<'SHEOF'
+# Hivornet: Shellcheck. Eingebaute Befehle und Werkzeuge, die die Prüfreihen der Bots erwarten.
+#
+# Bots prüfen vor dem Nachladen, ob die Shell echt ist: Shell-Funktionen mit return und shift,
+# "command -v", "type", "which" für Standardwerkzeuge (uname true cat sort head tail wc date) und
+# "sh -c" über /usr/bin/sh, /usr/bin/bash, /bin/dash … Cowrie kannte return, shift, local, command,
+# type, hash und sort nicht (dann fragte es das Modell im Hive), which zeigte jeden Treffer im PATH
+# (auf Debian mit usrmerge also /usr/bin/x und /bin/x) und dash fehlte ganz. Nichts hier führt etwas
+# aus: alles arbeitet auf dem nachgebauten Dateisystem und dem Zustand der Shell.
+# Das Modul steht zuletzt in command_modules, seine Einträge ersetzen also gleichnamige (which).
+from __future__ import annotations
+
+import re
+
+from cowrie.commands.bash import Command_sh
+from cowrie.shell.command import HoneyPotCommand
+from cowrie.shell.fs import FileNotFound
+
+commands: dict = {}
+
+# Debian (usrmerge): sh -> dash, rbash -> bash; alle sind hier dieselbe nachgebaute Shell
+for _name in ("/usr/bin/sh", "/usr/bin/bash", "dash", "/bin/dash", "/usr/bin/dash", "rbash", "/bin/rbash", "/usr/bin/rbash"):
+    commands[_name] = Command_sh
+
+KEYWORDS = frozenset(
+    "! [[ ]] case coproc do done elif else esac fi for function if in select then time until while { }".split()
+)
+BUILTINS = frozenset(
+    (
+        ". : [ alias bg bind break builtin caller cd command compgen complete compopt continue declare "
+        "dirs disown echo enable eval exec exit export false fc fg getopts hash help history jobs kill "
+        "let local logout mapfile popd printf pushd pwd read readarray readonly return set shift shopt "
+        "source suspend test times trap true type typeset ulimit umask unalias unset wait"
+    ).split()
+)
+NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SORT_MAX = 1 << 20  # Bytes, die sort vom Terminal sammelt
+
+
+def in_function(shell) -> bool:  # type: ignore[no-untyped-def]
+    """Läuft gerade eine Shell-Funktion? Jede hat ihre Fortsetzung in der Warteschlange (honeypot.py)."""
+    return any(getattr(c, "hv_func", False) for c in getattr(shell, "cmdpending", ()))
+
+
+def find_files(cmd: HoneyPotCommand, name: str, every: bool = False) -> list[str]:
+    """Programm im PATH suchen wie which: erster Treffer (alle mit every), sonst leer.
+
+    Befehle, die Cowrie ausführen kann, die aber im nachgebauten Dateisystem fehlen, liegen in
+    /usr/bin (oder /usr/sbin), damit which und command -v nicht "fehlt" melden, wo der Befehl läuft.
+    """
+    if not name:
+        return []
+    if "/" in name:
+        path = cmd.fs.resolve_path(name, cmd.cwd)
+        return [name] if cmd.fs.exists(path) and not cmd.fs.isdir(path) else []
+    found: list[str] = []
+    for d in cmd.environ.get("PATH", "").split(":"):
+        if not d:
+            continue
+        full = cmd.fs.resolve_path(name, d)
+        if cmd.fs.exists(full) and not cmd.fs.isdir(full):
+            shown = d.rstrip("/") + "/" + name
+            if shown not in found:
+                found.append(shown)
+            if not every:
+                break
+    known = cmd.protocol.commands
+    if not found and name in known and name not in BUILTINS and name not in KEYWORDS:
+        sbin = f"/sbin/{name}" in known or f"/usr/sbin/{name}" in known
+        found.append(("/usr/sbin/" if sbin else "/usr/bin/") + name)
+    return found
+
+
+def describe(cmd: HoneyPotCommand, name: str, path_only: bool = False) -> tuple[str, str] | None:
+    """Art und Text wie bash: keyword, function, builtin oder file (mit Pfad); None, wenn unbekannt."""
+    if not path_only:
+        if name in KEYWORDS:
+            return "keyword", name
+        if name in getattr(cmd.shell, "functions", {}):
+            return "function", name
+        if name in BUILTINS:
+            return "builtin", name
+    files = find_files(cmd, name)
+    return ("file", files[0]) if files else None
+
+
+def is_dash(shell) -> bool:  # type: ignore[no-untyped-def]
+    """Läuft die Shell als sh oder dash (auf Debian ist /bin/sh dash)?"""
+    return str(getattr(shell, "name", "")).rpartition("/")[2] in ("sh", "dash")
+
+
+def body_lines(src: str) -> list[str]:
+    """Befehle eines Funktionskörpers "{ a; b; }" für die Anzeige wie bei bash (je Zeile einer).
+
+    Trennt an ; und Zeilenenden außerhalb von Anführungszeichen und Klammern; Kontrollstrukturen
+    formatiert bash mehrzeilig, hier bleiben sie so, wie sie geschrieben wurden.
+    """
+    inner = src.strip()
+    if inner.startswith("{"):
+        inner = inner[1:]
+    if inner.endswith("}"):
+        inner = inner[:-1]
+    parts: list[str] = []
+    cur = ""
+    depth = 0
+    quote = ""
+    i = 0
+    while i < len(inner):
+        ch = inner[i]
+        if quote:
+            cur += ch
+            if ch == "\\" and quote == '"' and i + 1 < len(inner):
+                cur += inner[i + 1]
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            cur += ch
+        elif ch == "\\" and i + 1 < len(inner):
+            cur += ch + inner[i + 1]
+            i += 1
+        elif ch in "({":
+            depth += 1
+            cur += ch
+        elif ch in ")}":
+            depth -= 1
+            cur += ch
+        elif ch in ";\n" and depth <= 0 and inner[i + 1 : i + 2] != ";" and not cur.endswith(";"):
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    parts.append(cur)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def function_source(cmd: HoneyPotCommand, name: str) -> str | None:
+    """Quelltext der Funktion name, wenn er bekannt ist (honeypot.py merkt ihn sich beim Definieren)."""
+    body = getattr(cmd.shell, "functions", {}).get(name)
+    for shell in [cmd.shell, *reversed(cmd.protocol.cmdstack)]:
+        src = getattr(shell, "hv_func_src", {}).get(name)
+        if src and getattr(shell, "functions", {}).get(name) is body:
+            return src
+    return None
+
+
+def says(cmd: HoneyPotCommand, name: str, kind: str, text: str) -> str:
+    """Die Antwort von type und command -V, in der Form von bash oder dash."""
+    if kind == "keyword":
+        return f"{name} is a shell keyword\n"
+    if kind == "function":
+        if is_dash(cmd.shell):
+            return f"{name} is a shell function\n"
+        src = function_source(cmd, name)
+        lines = body_lines(src) if src else []
+        if not lines:
+            return f"{name} is a function\n"
+        return f"{name} is a function\n{name} () \n{{ \n" + ";\n".join("    " + x for x in lines) + "\n}\n"
+    if kind == "builtin":
+        return f"{name} is a shell builtin\n"
+    return f"{name} is {text}\n"
+
+
+class Command_return(HoneyPotCommand):
+    """return [N]: beendet die laufende Shell-Funktion (honeypot.py verwirft den Rest des Körpers)."""
+
+    def call(self) -> None:
+        shell = self.shell
+        code = shell.last_exit_code
+        if self.args:
+            try:
+                code = int(self.args[0]) & 0xFF
+            except ValueError:
+                self.errorWrite(f"{shell.error_prefix()}return: {self.args[0]}: numeric argument required\n")
+                code = 2
+        if not in_function(shell):
+            if getattr(shell, "done", None) is not None and any(
+                in_function(s) for s in self.protocol.cmdstack if s is not shell
+            ):
+                # return in $(…), ( … ) oder einer Pipeline-Stufe innerhalb einer Funktion beendet
+                # diese Untershell mit dem Status, wie in bash (wie der Befehl exit)
+                self.exit_code = code
+                shell.exit_shell(code)
+                return
+            self.errorWrite(f"{shell.error_prefix()}return: can only `return' from a function or sourced script\n")
+            self.exit_code = 1
+            return
+        shell.hv_return = True
+        self.exit_code = code
+
+
+class Command_shift(HoneyPotCommand):
+    """shift [N]: Positionsparameter nach links schieben."""
+
+    def call(self) -> None:
+        shell = self.shell
+        n = 1
+        if self.args:
+            try:
+                n = int(self.args[0])
+            except ValueError:
+                self.errorWrite(f"{shell.error_prefix()}shift: {self.args[0]}: numeric argument required\n")
+                self.exit_code = 1
+                return
+        count_s = shell.environ.get("#", "0")
+        count = int(count_s) if count_s.isdigit() else 0
+        if n < 0:
+            self.errorWrite(f"{shell.error_prefix()}shift: {self.args[0]}: shift count out of range\n")
+            self.exit_code = 1
+            return
+        if n > count:
+            if is_dash(shell):
+                self.errorWrite(f"{shell.error_prefix()}shift: can't shift that many\n")
+                self.exit_code = 2
+            else:
+                self.exit_code = 1  # bash meldet das nur mit shopt shift_verbose
+            return
+        params = [shell.environ.get(str(i), "") for i in range(1, count + 1)]
+        for i in range(1, count + 1):
+            shell.environ.pop(str(i), None)
+        shell.set_positional_params(params[n:])
+
+
+class Command_local(HoneyPotCommand):
+    """local NAME[=WERT] …: nur in Funktionen, gültig bis zum Ende des Aufrufs.
+
+    Die alten Werte stehen an der Fortsetzung des Aufrufs (hv_locals, honeypot.py), die sie am Ende
+    zurückschreibt. bash lässt "local x" ohne Wert leer, dash behält den Wert des Aufrufers.
+    """
+
+    def call(self) -> None:
+        shell = self.shell
+        frame = next((c for c in shell.cmdpending if getattr(c, "hv_func", False)), None)
+        if frame is None:
+            if is_dash(shell):
+                self.errorWrite(f"{shell.error_prefix()}local: not in a function\n")
+                self.exit_code = 2
+            else:
+                self.errorWrite(f"{shell.error_prefix()}local: can only be used in a function\n")
+                self.exit_code = 1
+            return
+        saved = getattr(frame, "hv_locals", None)
+        for arg in self.args:
+            if arg.startswith("-"):
+                continue
+            name, eq, value = arg.partition("=")
+            if not NAME.match(name):
+                self.errorWrite(f"{shell.error_prefix()}local: `{arg}': not a valid identifier\n")
+                self.exit_code = 1
+                continue
+            if saved is not None and name not in saved:
+                saved[name] = shell.environ.get(name)
+            if eq:
+                shell.environ[name] = value
+            elif not is_dash(shell):
+                shell.environ.pop(name, None)
+
+
+class Command_command(HoneyPotCommand):
+    """command -v/-V NAME …; "command BEFEHL …" selbst löst schon die Shell auf (honeypot.py)."""
+
+    def call(self) -> None:
+        prefix = self.shell.error_prefix()
+        args = list(self.args)
+        mode = ""
+        while args and args[0].startswith("-") and args[0] != "-":
+            opt = args.pop(0)
+            if opt == "--":
+                break
+            if any(ch not in "pvV" for ch in opt[1:]):
+                self.errorWrite(
+                    f"{prefix}command: {opt[:2]}: invalid option\ncommand: usage: command [-pVv] command [arg ...]\n"
+                )
+                self.exit_code = 2
+                return
+            for ch in opt[1:]:
+                if ch in "vV":
+                    mode = ch
+        if not mode:
+            return
+        for name in args:
+            d = describe(self, name)
+            if d is None:
+                if mode == "V":
+                    self.errorWrite(f"{prefix}command: {name}: not found\n")
+                self.exit_code = 1
+                continue
+            kind, text = d
+            if mode == "V":
+                self.write(says(self, name, kind, text))
+            else:
+                self.write((text if kind == "file" else name) + "\n")
+
+
+class Command_type(HoneyPotCommand):
+    """type [-afptP] NAME …"""
+
+    def call(self) -> None:
+        prefix = self.shell.error_prefix()
+        opts = ""
+        names: list[str] = []
+        args = iter(self.args)
+        for arg in args:
+            if arg == "--":
+                names.extend(args)
+                break
+            if arg.startswith("-") and len(arg) > 1 and not names:
+                bad = [ch for ch in arg[1:] if ch not in "afptP"]
+                if bad:
+                    self.errorWrite(
+                        f"{prefix}type: -{bad[0]}: invalid option\ntype: usage: type [-afptP] name [name ...]\n"
+                    )
+                    self.exit_code = 2
+                    return
+                opts += arg[1:]
+                continue
+            names.append(arg)
+        for name in names:
+            d = describe(self, name, path_only="P" in opts)
+            if d is None:
+                if is_dash(self.shell) and not opts:
+                    self.write(f"{name}: not found\n")  # dash: auf stdout, Status 127
+                    self.exit_code = 127
+                    continue
+                if not any(ch in opts for ch in "tpP"):
+                    self.errorWrite(f"{prefix}type: {name}: not found\n")
+                self.exit_code = 1
+                continue
+            kind, text = d
+            if "t" in opts:
+                self.write(kind + "\n")
+            elif "p" in opts or "P" in opts:
+                if kind == "file":
+                    self.write(text + "\n")
+            else:
+                self.write(says(self, name, kind, text))
+
+
+class Command_hash(HoneyPotCommand):
+    """hash [NAME …]: ohne Namen still, sonst wie bash "not found" für Unbekanntes."""
+
+    def call(self) -> None:
+        for name in self.args:
+            if name.startswith("-"):
+                continue
+            if name not in BUILTINS and name not in getattr(self.shell, "functions", {}) and not find_files(self, name):
+                self.errorWrite(f"{self.shell.error_prefix()}hash: {name}: not found\n")
+                self.exit_code = 1
+
+
+class Command_which(HoneyPotCommand):
+    """which [-as] NAME …: Debian-which, erster Treffer im PATH (alle mit -a)."""
+
+    resolve_args = False
+
+    def call(self) -> None:
+        every = silent = False
+        names: list[str] = []
+        for arg in self.args:
+            if arg.startswith("-") and len(arg) > 1 and not names:
+                every = every or "a" in arg
+                silent = silent or "s" in arg
+                continue
+            names.append(arg)
+        for name in names:
+            found = find_files(self, name, every)
+            if not found:
+                self.exit_code = 1
+                continue
+            if not silent:
+                for f in found:
+                    self.write(f + "\n")
+
+
+SORT_VERSION = """sort (GNU coreutils) 9.1
+Copyright (C) 2022 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Mike Haertel and Paul Eggert.
+"""
+SORT_NUM = re.compile(rb"^\s*(-?\d+(?:\.\d+)?)")
+
+
+class Command_sort(HoneyPotCommand):
+    """sort [-bfnru] [DATEI …]: Zeilen sortieren (Bytefolge wie LC_ALL=C); -k, -t, -o werden überlesen."""
+
+    consumes_stdin = True
+
+    def start(self) -> None:
+        self.flags: set[str] = set()
+        self.buf = bytearray()
+        files: list[str] = []
+        long_flags = {"--reverse": "r", "--numeric-sort": "n", "--unique": "u", "--ignore-case": "f"}
+        args = iter(self.args)
+        for arg in args:
+            if arg == "--version":
+                self.write(SORT_VERSION)
+                self.exit()
+                return
+            if arg in ("-k", "-t", "-o", "-S", "-T"):
+                next(args, None)
+            elif arg.startswith("--"):
+                if arg in long_flags:
+                    self.flags.add(long_flags[arg])
+            elif arg.startswith("-") and len(arg) > 1:
+                if arg[1] not in "ktoST":
+                    self.flags.update(arg[1:])
+            else:
+                files.append(arg)
+        if files:
+            data = b""
+            for name in files:
+                if name == "-":
+                    data += self.input_data or b""
+                    continue
+                path = self.fs.resolve_path(name, self.cwd)
+                if self.fs.isdir(path):
+                    self.errorWrite(f"sort: read failed: {name}: Is a directory\n")
+                    self.exit(2)
+                    return
+                try:
+                    data += self.fs.file_contents(path)
+                except FileNotFound:
+                    self.errorWrite(f"sort: cannot read: {name}: No such file or directory\n")
+                    self.exit(2)
+                    return
+            self.output(data)
+            self.exit()
+            return
+        if self.input_data is not None:
+            self.output(self.input_data)
+            self.exit()
+        # sonst: Zeilen vom Terminal bis zum Dateiende sammeln
+
+    def lineReceived(self, line: str) -> None:
+        if len(self.buf) < SORT_MAX:
+            self.buf += line.encode("utf8", errors="replace") + b"\n"
+
+    def eofReceived(self) -> None:
+        self.output(bytes(self.buf))
+        self.exit()
+
+    def output(self, data: bytes) -> None:
+        lines = data.split(b"\n")
+        if lines and lines[-1] == b"":
+            lines.pop()
+        flags = self.flags
+
+        def key(line: bytes):  # type: ignore[no-untyped-def]
+            if "n" in flags:
+                m = SORT_NUM.match(line)
+                return (float(m.group(1)) if m else 0.0,)
+            if "f" in flags:
+                return (line.upper(),)
+            return (line,)
+
+        if "u" in flags:
+            # Gleiche Schlüssel nur einmal, und zwar die erste Zeile (wie GNU sort -u)
+            lines.sort(key=key)
+            uniq: list[bytes] = []
+            last = None
+            for line in lines:
+                k = key(line)
+                if k != last:
+                    uniq.append(line)
+                    last = k
+            lines = uniq
+            if "r" in flags:
+                lines.reverse()
+        else:
+            lines.sort(key=lambda line: (*key(line), line), reverse="r" in flags)
+        if lines:
+            self.writeBytes(b"\n".join(lines) + b"\n")
+
+
+class Command_hvsysbin(HoneyPotCommand):
+    """Programm des nachgebauten Systems (/usr/bin/stat, md5sum …) ohne eigenen Cowrie-Befehl.
+
+    Cowrie meldete "cannot execute binary file: Exec format error", was es bei einem Programm des
+    Systems nie gibt. Hat der Hive ein Modell, antwortet das (honeypot.py); sonst läuft es still mit
+    Status 0. Ein "Segmentation fault" wäre für Werkzeuge des Systems ebenso auffällig.
+    """
+
+    hv_sysbin = True
+
+    def call(self) -> None:
+        pass
+
+
+SEQ_MAX = 100000  # Zahlen höchstens
+
+
+class Command_seq(HoneyPotCommand):
+    """seq [ERSTE [SCHRITT]] LETZTE: ganze und Dezimalzahlen (für "for i in $(seq 1 10)")."""
+
+    def call(self) -> None:
+        args = [a for a in self.args if not (a.startswith("-") and len(a) > 1 and not a[1:2].isdigit())]
+        try:
+            nums = [float(a) for a in args]
+        except ValueError:
+            bad = next(a for a in args if not re.match(r"^-?\d+(\.\d+)?$", a))
+            self.errorWrite(f"seq: invalid floating point argument: '{bad}'\nTry 'seq --help' for more information.\n")
+            self.exit_code = 1
+            return
+        if not 1 <= len(nums) <= 3:
+            self.errorWrite("seq: missing operand\nTry 'seq --help' for more information.\n")
+            self.exit_code = 1
+            return
+        first, step, last = 1.0, 1.0, nums[-1]
+        if len(nums) >= 2:
+            first = nums[0]
+        if len(nums) == 3:
+            step = nums[1]
+        if step == 0:
+            self.errorWrite(f"seq: invalid Zero increment value: '{args[1]}'\nTry 'seq --help' for more information.\n")
+            self.exit_code = 1
+            return
+        decimals = max((len(a.split(".")[1]) for a in args if "." in a), default=0)
+        out: list[str] = []
+        x = first
+        while (x <= last + 1e-9 if step > 0 else x >= last - 1e-9) and len(out) < SEQ_MAX:
+            out.append(f"{x:.{decimals}f}")
+            x += step
+        if out:
+            self.write("\n".join(out) + "\n")
+
+
+commands["seq"] = Command_seq
+commands["/usr/bin/seq"] = Command_seq
+commands["return"] = Command_return
+commands["shift"] = Command_shift
+commands["local"] = Command_local
+commands["command"] = Command_command
+commands["type"] = Command_type
+commands["hash"] = Command_hash
+commands["which"] = Command_which
+commands["/usr/bin/which"] = Command_which
+commands["sort"] = Command_sort
+commands["/usr/bin/sort"] = Command_sort
+SHEOF
   "$VENV/bin/python3" - "$DEST" <<'PYEOF'
 import re
 import sys
@@ -577,8 +1140,457 @@ if "Hivornet: Fremdprotokoll" not in a:
         "AuthRandom userpass",
     )
     save(au, a)
+
+# ---- 5. Shellcheck: "!", return, Verschachtelung, "command BEFEHL", Shell unter allen Pfaden ----
+# Die Befehle (return, shift, local, command, type, hash, which, sort, dash …) stehen in
+# commands/hivornet_shell.py, die das Skript vorher ablegt; hier nur die Einhängestellen.
+hp = "src/cowrie/shell/honeypot.py"
+h = load(hp)
+if "Hivornet: Shellcheck" not in h:
+    h = once(
+        h,
+        "\n\nclass HoneyPotShell:\n",
+        r'''
+
+# Hivornet: Shellcheck. Shell-Funktionen höchstens so tief verschachteln (f() { f; } lief endlos und
+# hielt den ganzen Honeypot an); bash meldet mit gesetztem FUNCNEST denselben Text.
+HV_FUNC_NEST = 1000
+# Hivornet: Shellcheck. Höchstens so viele Schritte (Befehle, Schleifendurchläufe, Fortsetzungen) je
+# Eingabezeile über alle Shells der Sitzung; verschachtelte Schleifen (je bis 10000 Durchläufe) oder
+# sich verzweigende Funktionen hielten sonst den ganzen Honeypot minutenlang an. Prüfreihen und
+# Nachlade-Skripte der Bots brauchen wenige hundert Schritte.
+HV_MAX_STEPS = 50000
+
+
+def hv_is_dash(name: str) -> bool:
+    """Läuft die Shell als sh oder dash? Auf Debian ist /bin/sh dash, mit eigener Form der Meldungen."""
+    return name.rpartition("/")[2] in ("sh", "dash")
+
+
+def hv_func_depth(shell: Any) -> int:
+    """Laufende Shell-Funktionen dieser Shell und der Shells darunter (sh -c, $(...), Pipeline):
+    jede hat ihre Fortsetzung (Parameter zurückholen) in der Warteschlange ihrer Shell."""
+    shells = [s for s in shell.protocol.cmdstack if s is not shell and hasattr(s, "cmdpending")]
+    return sum(1 for s in [shell, *shells] for c in s.cmdpending if getattr(c, "hv_func", False))
+
+
+def hv_strip_bang(command: Any) -> tuple[Any, int] | None:
+    """Führende "!" eines einfachen Befehls (auch der ersten Stufe einer Pipeline) abtrennen.
+
+    Gibt den Befehl ohne "!" und die Anzahl der "!" zurück, sonst None. Nur ein ungequotetes "!"
+    zählt, wie in bash. Der Syntaxbaum bleibt unverändert (Schleifen- und Funktionskörper laufen
+    mehrfach), geändert wird eine flache Kopie.
+    """
+    target = command.stages[0] if isinstance(command, Pipeline) and command.stages else command
+    if not isinstance(target, Command):
+        return None
+    n = 0
+    for item in target.items:
+        kids = getattr(item, "children", None)
+        if getattr(item, "data", None) != "word" or not kids or len(kids) != 1:
+            break
+        if getattr(kids[0], "type", None) != "LITERAL" or str(kids[0]) != "!":
+            break
+        n += 1
+    if not n:
+        return None
+    stripped = dataclasses.replace(target, items=list(target.items[n:]), op=None)
+    if target is not command:
+        stripped = dataclasses.replace(command, stages=[stripped, *command.stages[1:]], op=None)
+    return stripped, n
+
+
+class HoneyPotShell:
+''',
+        "class HoneyPotShell",
+    )
+    h = once(h, "import copy\n", "import copy\nimport dataclasses  # Hivornet: Shellcheck\n", "import copy")
+    h = once(
+        h,
+        """    def runCommand(self):
+""",
+        """    def runCommand(self):
+        # Hivornet: Shellcheck. Gesamtbudget je Eingabezeile (HV_MAX_STEPS); danach endet die Zeile
+        # still wie ein abgebrochener Prozess, in allen Shells der Sitzung.
+        self.protocol.hv_steps = getattr(self.protocol, "hv_steps", 0) + 1
+        if self.protocol.hv_steps > HV_MAX_STEPS:
+            if self.protocol.hv_steps == HV_MAX_STEPS + 1:
+                self._log.info("Hivornet: Zeile nach {n} Schritten abgebrochen", n=HV_MAX_STEPS)
+            self.cmdpending.clear()
+            self._loop_depth = 0
+            self._loop_signal = None
+            self.hv_return = False
+            self.last_exit_code = 1
+        # Hivornet: Shellcheck. Nach "return" in einer Shell-Funktion den Rest des Körpers (mit den
+        # Schleifen darin) verwerfen bis zur Fortsetzung, die die Parameter des Aufrufers zurückholt.
+        if getattr(self, "hv_return", False):
+            self.hv_return = False
+            self._loop_signal = None
+            while self.cmdpending and not getattr(self.cmdpending[0], "hv_func", False):
+                node = self.cmdpending.pop(0)
+                if isinstance(node, _Continuation) and node.is_loop_cont:
+                    self._loop_depth = max(0, self._loop_depth - 1)
+
+""",
+        "runCommand",
+    )
+    h = once(
+        h,
+        """        if self._short_circuit(command.op):
+            self._advance()
+            return
+""",
+        """        if self._short_circuit(command.op):
+            self._advance()
+            return
+
+        # Hivornet: Shellcheck. "! BEFEHL" läuft ohne Fehlermeldung, danach wird der Status umgekehrt
+        # (auch nach ;, &&, ||, then, do, in Funktionen und in "if !"); Cowrie meldete
+        # "!: command not found" und kehrte nichts um.
+        hv_neg = hv_strip_bang(command)
+        if hv_neg is not None:
+            hv_cmd, hv_count = hv_neg
+
+            def hv_invert() -> None:
+                if hv_count % 2:
+                    self.last_exit_code = 0 if self.last_exit_code else 1
+                self._advance()
+
+            self.cmdpending[0:0] = [hv_cmd, _Continuation(hv_invert)]
+            self._advance()
+            return
+""",
+        "runCommand: short circuit",
+    )
+    h = once(
+        h,
+        """        body = self.functions[name]
+        params = [str(i) for i in range(1, len(args) + 1)] + ["#", "@", "*"]
+""",
+        """        if hv_func_depth(self) >= HV_FUNC_NEST:  # Hivornet: Shellcheck
+            # Wie bash: Meldung, die übrige Zeile entfällt (sonst wüchse f() { f; f; } ins Unendliche)
+            self._write_shell_error(
+                f"{self.error_prefix()}{name}: maximum function nesting level exceeded ({HV_FUNC_NEST})\\n".encode()
+            )
+            self.cmdpending.clear()
+            self._loop_depth = 0
+            self._loop_signal = None
+            self.last_exit_code = 1
+            self._advance()
+            return
+        body = self.functions[name]
+        params = [str(i) for i in range(1, len(args) + 1)] + ["#", "@", "*"]
+""",
+        "_call_function: body",
+    )
+    h = once(
+        h,
+        """        self.cmdpending[0:0] = [*body, _Continuation(restore)]
+""",
+        """        hv_cont = _Continuation(restore)
+        hv_cont.hv_func = True  # type: ignore[attr-defined]  # Hivornet: Shellcheck (Ziel von return)
+        hv_cont.hv_locals = {}  # type: ignore[attr-defined]  # Werte vor "local", je Aufruf
+
+        def hv_restore() -> None:
+            for key, value in hv_cont.hv_locals.items():  # type: ignore[attr-defined]
+                if value is None:
+                    self.environ.pop(key, None)
+                else:
+                    self.environ[key] = value
+            restore()
+
+        hv_cont.fn = hv_restore
+        self.cmdpending[0:0] = [*body, hv_cont]
+""",
+        "_call_function: restore",
+    )
+    h = once(
+        h,
+        """        exec_seen, exec_replace = self._strip_exec(cmd_tokens)
+""",
+        """        exec_seen, exec_replace = self._strip_exec(cmd_tokens)
+        # Hivornet: Shellcheck. "env [-i] [-u NAME] [NAME=WERT …] BEFEHL …" führt BEFEHL aus (Cowries env
+        # gab nur die Umgebung aus); die Zuweisungen gelten wie bei X=1 BEFEHL. Ohne Befehl, mit --help,
+        # --version oder anderen Optionen antwortet env selbst.
+        hv_nofunc = False
+        if cmd_tokens and cmd_tokens[0] in ("env", "/usr/bin/env", "/bin/env"):
+            hv_rest = cmd_tokens[1:]
+            hv_ok = True
+            while hv_rest:
+                hv_a = hv_rest[0]
+                if hv_a in ("-i", "-", "--ignore-environment", "-0", "--null"):
+                    hv_rest.pop(0)
+                elif hv_a in ("-u", "--unset") and len(hv_rest) > 1:
+                    del hv_rest[:2]
+                elif hv_a.startswith("--unset=") or (hv_a.startswith("-u") and len(hv_a) > 2):
+                    hv_rest.pop(0)
+                elif hv_a == "--":
+                    hv_rest.pop(0)
+                    break
+                elif hv_a.startswith("-"):
+                    hv_ok = False
+                    break
+                else:
+                    break
+            hv_assign = {}
+            while hv_rest and ASSIGNMENT_WORD.match(hv_rest[0]):
+                hv_k, hv_v = hv_rest.pop(0).split("=", 1)
+                hv_assign[hv_k] = hv_v
+            if hv_ok and hv_rest:
+                environ.update(hv_assign)
+                assignments.update(hv_assign)
+                cmd_tokens = hv_rest
+                hv_nofunc = True
+        # Hivornet: Shellcheck. "command BEFEHL …" führt BEFEHL ohne gleichnamige Shell-Funktion aus;
+        # "command -v/-V" beantwortet commands/hivornet_shell.py.
+        if len(cmd_tokens) > 1 and cmd_tokens[0] == "command":
+            hv_rest = cmd_tokens[1:]
+            while hv_rest and hv_rest[0] in ("-p", "--"):
+                hv_rest.pop(0)
+            if hv_rest and not hv_rest[0].startswith("-"):
+                cmd_tokens = hv_rest
+                hv_nofunc = True
+""",
+        "_run_expanded: _strip_exec",
+    )
+    h = once(
+        h,
+        "        if not exec_replace and cmd_tokens[0] in self.functions:\n",
+        "        if not exec_replace and not hv_nofunc and cmd_tokens[0] in self.functions:\n",
+        "_run_expanded: functions",
+    )
+    h = once(
+        h,
+        """        if self.line_numbers:
+            return f"{self.name}: line {self.current_line}: "
+""",
+        """        if hv_is_dash(self.name):  # Hivornet: Shellcheck (dash: "sh: 1: …")
+            return f"{self.name}: {self.current_line}: "
+        if self.line_numbers:
+            return f"{self.name}: line {self.current_line}: "
+""",
+        "error_prefix",
+    )
+    h = once(
+        h,
+        """        if cmd[:1] in (".", "/"):
+            path = self.protocol.fs.resolve_path(cmd, self.cwd)
+""",
+        """        if hv_is_dash(self.name):  # Hivornet: Shellcheck (dash: "sh: 1: x: not found")
+            if cmd[:1] in (".", "/") and self.protocol.fs.isdir(self.protocol.fs.resolve_path(cmd, self.cwd)):
+                return f"{self.error_prefix()}{cmd}: Permission denied\\n"
+            return f"{self.error_prefix()}{cmd}: not found\\n"
+        if cmd[:1] in (".", "/"):
+            path = self.protocol.fs.resolve_path(cmd, self.cwd)
+""",
+        "command_not_found_message",
+    )
+    h = once(
+        h,
+        """        self._feed_line(line, run=True)
+""",
+        """        # Hivornet: Shellcheck. Eine neue Zeile vom Angreifer (nicht aus sh -c): das Budget beginnt neu
+        if self.interactive or self.reads_stdin or (self.protocol.cmdstack and self.protocol.cmdstack[0] is self):
+            self.protocol.hv_steps = 0
+        self._feed_line(line, run=True)
+""",
+        "lineReceived",
+    )
+    h = once(
+        h,
+        """        self._exec_replaced: bool = False
+""",
+        """        self._exec_replaced: bool = False
+        # Hivornet: Shellcheck. $0 wie in bash ("-bash", "bash"; sh -c setzt den eigenen) und der
+        # Quelltext der Funktionen für type, vererbt wie die Funktionen selbst
+        if "0" not in self.environ:
+            self.environ["0"] = self.name
+        self.hv_func_src: dict[str, str] = dict(getattr(launcher, "hv_func_src", None) or {})
+""",
+        "__init__: _exec_replaced",
+    )
+    h = once(
+        h,
+        'for key in [k for k in self.environ if k.isdigit() or k in ("#", "@", "*")]:',
+        'for key in [k for k in self.environ if (k.isdigit() and k != "0") or k in ("#", "@", "*")]:',
+        "replace_positional_params",
+    )
+    h = once(
+        h,
+        """            self.functions[command.name] = command.body
+""",
+        """            self.functions[command.name] = command.body
+            if getattr(command, "hv_src", None):  # Hivornet: Shellcheck (Quelltext für type)
+                self.hv_func_src[command.name] = command.hv_src
+""",
+        "_run_compound: FunctionDef",
+    )
+    h = once(
+        h,
+        """            if not cmdclass and not exec_seen:
+                cmdclass = model_command(self.protocol, cmd, args)
+""",
+        """            # Hivornet: Shellcheck. Auch Programme des nachgebauten Systems ohne eigenen Befehl
+            # (sonst still mit Status 0) beantwortet das Modell; scheitert es, bleibt es still
+            hv_sys = getattr(cmdclass, "hv_sysbin", False)
+            if (not cmdclass or hv_sys) and not exec_seen:
+                hv_model = model_command(self.protocol, cmd.rpartition("/")[2] if hv_sys else cmd, args)
+                if hv_model is not None and hv_sys:
+                    hv_model.hv_quiet_fail = True
+                cmdclass = hv_model or cmdclass
+""",
+        "honeypot: Modell-Einhängestelle",
+    )
+    save(hp, h)
+
+s = load(proto)
+if "Hivornet: Shellcheck" not in s:
+    s = once(
+        s,
+        """        if self.fs.isfile(path):
+            # bash names a command typed with a slash""",
+        """        # Hivornet: Shellcheck. Auf Debian (usrmerge) sind /bin, /usr/bin, /sbin und /usr/sbin
+        # dieselben Programme: /usr/bin/sh, /usr/bin/uname … laufen wie sh, uname. Cowrie kannte viele
+        # nur unter einem Pfad und meldete sonst "cannot execute binary file: Exec format error".
+        hv_dir, _, hv_name = path.rpartition("/")
+        if hv_dir in ("/bin", "/usr/bin", "/sbin", "/usr/sbin"):
+            if hv_name in self.commands:
+                return self.commands[hv_name]
+            # Programme des nachgebauten Systems ohne eigenen Befehl laufen still mit Status 0 (oder
+            # das Modell antwortet, honeypot.py). Dateien des Angreifers haben eine echte Datei dahinter
+            # und behalten Cowries Verhalten: Skripte laufen, fremde Binärdateien "Exec format error".
+            hv_node = self.fs.getfile(path, follow_symlinks=True)
+            if (
+                hv_node is not None
+                and hv_node[fs.A_TYPE] == fs.T_FILE
+                and not (len(hv_node) > fs.A_REALFILE and hv_node[fs.A_REALFILE])
+            ):
+                from cowrie.commands.hivornet_shell import Command_hvsysbin
+
+                return Command_hvsysbin
+
+        if self.fs.isfile(path):
+            # bash names a command typed with a slash""",
+        "getCommand: isfile",
+    )
+    save(proto, s)
+
+bp = "src/cowrie/commands/bash.py"
+b = load(bp)
+if "Hivornet: Shellcheck" not in b:
+    b = once(
+        b,
+        "\n\nclass Command_sh(HoneyPotCommand):\n",
+        r'''
+
+
+def hv_shell_args(args: list[str]) -> tuple[bool, list[str]]:
+    """Hivornet: Shellcheck. Optionen einer Shell vor dem Skript: (mit -c?, Rest ab dem Skript).
+    sh -c, sh -e -c, bash -lc, bash --norc -c, sh -o errexit -c …"""
+    i = 0
+    has_c = False
+    while i < len(args):
+        a = args[i]
+        if a in ("--", "-"):
+            i += 1
+            break
+        if a in ("-o", "+o"):
+            i += 2
+            continue
+        if a.startswith("--"):
+            i += 1
+            continue
+        if a[:1] in ("-", "+") and len(a) > 1:
+            has_c = has_c or (a[0] == "-" and "c" in a[1:])
+            i += 1
+            continue
+        break
+    return has_c, args[i:]
+
+
+class Command_sh(HoneyPotCommand):
+''',
+        "class Command_sh",
+    )
+    b = once(
+        b,
+        """    def start(self) -> None:
+        if self.args and self.args[0].strip() == "-c":
+            line = " ".join(self.args[1:])
+""",
+        """    def start(self) -> None:
+        # Hivornet: Shellcheck. Optionen vor -c; nach dem Skript folgen $0, $1 … (sh -c 'skript' name a b),
+        # Cowrie hängte sie an das Skript an.
+        hv_c, hv_rest = hv_shell_args(self.args)
+        if hv_c:
+            line = hv_rest[0] if hv_rest else ""
+            self.hv_argv = hv_rest[1:]
+""",
+        "Command_sh.start",
+    )
+    b = once(
+        b,
+        """        shell = HoneyPotShell(self.protocol, interactive=False)
+        shell.name = self.argv0
+        self.protocol.cmdstack.append(shell)
+""",
+        """        shell = HoneyPotShell(self.protocol, interactive=False)
+        shell.name = self.argv0
+        # Hivornet: Shellcheck. $0 und $1 … wie bei sh -c 'skript' name a b; Zuweisungen vor dem Aufruf
+        # (X=1 sh -c …, env X=1 sh -c …) gelten in der neuen Shell.
+        shell.environ.update(getattr(self.pp, "assignments", None) or {})
+        hv_argv = getattr(self, "hv_argv", None)
+        shell.environ["0"] = hv_argv[0] if hv_argv else self.argv0
+        if hv_argv is not None:
+            shell.replace_positional_params(hv_argv[1:])
+        self.protocol.cmdstack.append(shell)
+""",
+        "Command_sh.execute_commands",
+    )
+    save(bp, b)
+
+bpp = "src/cowrie/shell/bashparse.py"
+p = load(bpp)
+if "Hivornet: Shellcheck" not in p:
+    p = once(
+        p,
+        """        group = self._parse_brace_group(line, cursor, None)
+        if isinstance(group, SyntaxError_):
+            return group
+        assert isinstance(group, BraceGroup)
+        return FunctionDef(name=name, body=group.statements, op=op)
+""",
+        """        hv_open = cursor.pos  # Hivornet: Shellcheck (Quelltext des Körpers für type)
+        group = self._parse_brace_group(line, cursor, None)
+        if isinstance(group, SyntaxError_):
+            return group
+        assert isinstance(group, BraceGroup)
+        hv_fd = FunctionDef(name=name, body=group.statements, op=op)
+        try:
+            hv_a, hv_b = cursor.tokens[hv_open], cursor.tokens[cursor.pos - 1]
+            hv_s = getattr(hv_a, "meta", hv_a).start_pos
+            hv_e = getattr(hv_b, "meta", hv_b).end_pos
+            hv_fd.hv_src = self._slice(line, hv_s, hv_e)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - nur für die Anzeige mit type, nie für den Ablauf
+            pass
+        return hv_fd
+""",
+        "_finish_function",
+    )
+    save(bpp, p)
+
+ci = "src/cowrie/commands/__init__.py"
+c = load(ci)
+if "Hivornet: Shellcheck" not in c:
+    c = once(
+        c,
+        '    "yum",\n]\n',
+        '    "yum",\n    "hivornet_shell",  # Hivornet: Shellcheck (zuletzt, ersetzt which)\n]\n',
+        "command_modules",
+    )
+    save(ci, c)
 PYEOF
-  for f in shell/protocol.py shell/honeypot.py shell/hivornet_ai.py commands/uname.py commands/base.py core/auth.py; do
+  for f in shell/protocol.py shell/honeypot.py shell/hivornet_ai.py commands/uname.py commands/base.py core/auth.py commands/__init__.py commands/hivornet_shell.py commands/bash.py shell/bashparse.py; do
     "$VENV/bin/python3" -m compileall -q -f "$DEST/src/cowrie/$f" || true
   done
 }

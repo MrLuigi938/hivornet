@@ -156,17 +156,11 @@ func (s *Session) sniffTLS(br *bufio.Reader) bool {
 // kleines Stück aus next(). Blockiert, bis der Angreifer aufgibt, das Limit
 // greift oder die maximale Dauer erreicht ist.
 func (s *Session) Tarpit(prefix []byte, next func() []byte) {
-	if !s.m.limits.AcquireTarpit(s.SrcIP) {
+	leave, ok := s.enterTarpit()
+	if !ok {
 		return // zu viele festgehaltene Verbindungen: einfach schließen
 	}
-	defer s.m.limits.ReleaseTarpit(s.SrcIP)
-	s.rl.tarpitting.Add(1)
-	defer s.rl.tarpitting.Add(-1)
-	s.tarpitted = true
-	s.inTarpit.Store(true)
-	s.tarpitStart = time.Now()
-	s.m.pits.Store(s, TarpitConn{IP: s.SrcIP, SrcPort: s.SrcPort, Port: s.DstPort, Service: s.Service, Mode: s.Mode, Since: s.tarpitStart})
-	defer s.m.pits.Delete(s)
+	defer leave()
 
 	// Eingaben des Angreifers verwerfen und erkennen, wann er auflegt.
 	gone := make(chan struct{})
@@ -184,17 +178,11 @@ func (s *Session) Tarpit(prefix []byte, next func() []byte) {
 	if len(prefix) > 0 && s.Write(prefix) != nil {
 		return
 	}
-	var until time.Time
-	if mx := s.m.TarpitCfg().MaxDurationMin; mx > 0 {
-		until = s.tarpitStart.Add(time.Duration(mx) * time.Minute)
-	}
+	until := s.tarpitUntil()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
-		iv := s.m.TarpitCfg().IntervalMs
-		// +-20 % Zufall, damit es nicht maschinell aussieht
-		d := time.Duration(iv)*time.Millisecond*8/10 + time.Duration(rand.Int64N(int64(iv)*4/10+1))*time.Millisecond
-		timer.Reset(d)
+		timer.Reset(s.tarpitDelay(1))
 		select {
 		case <-gone:
 			return
@@ -207,6 +195,39 @@ func (s *Session) Tarpit(prefix []byte, next func() []byte) {
 			return
 		}
 	}
+}
+
+// enterTarpit belegt einen Tarpit-Platz und meldet die Verbindung als festgehalten
+// (Zähler, Liste „Gerade festgehalten“, keine Gesamtfrist). leave gibt alles wieder frei.
+// Auch der langsame VNC-Desktop (proto_vncdesk.go) läuft so.
+func (s *Session) enterTarpit() (leave func(), ok bool) {
+	if !s.m.limits.AcquireTarpit(s.SrcIP) {
+		return nil, false
+	}
+	s.rl.tarpitting.Add(1)
+	s.tarpitted = true
+	s.inTarpit.Store(true)
+	s.tarpitStart = time.Now()
+	s.m.pits.Store(s, TarpitConn{IP: s.SrcIP, SrcPort: s.SrcPort, Port: s.DstPort, Service: s.Service, Mode: s.Mode, Since: s.tarpitStart})
+	return func() {
+		s.m.pits.Delete(s)
+		s.rl.tarpitting.Add(-1)
+		s.m.limits.ReleaseTarpit(s.SrcIP)
+	}, true
+}
+
+// tarpitUntil: Ende der erlaubten Haltezeit (Null = unbegrenzt).
+func (s *Session) tarpitUntil() time.Time {
+	if mx := s.m.TarpitCfg().MaxDurationMin; mx > 0 {
+		return s.tarpitStart.Add(time.Duration(mx) * time.Minute)
+	}
+	return time.Time{}
+}
+
+// tarpitDelay: ein Intervall des Tarpits mit ±20 % Zufall, damit es nicht maschinell aussieht.
+func (s *Session) tarpitDelay(div int) time.Duration {
+	iv := int64(s.m.TarpitCfg().IntervalMs) / int64(div)
+	return time.Duration(iv)*time.Millisecond*8/10 + time.Duration(rand.Int64N(iv*4/10+1))*time.Millisecond
 }
 
 // ---- Hilfsfunktionen ----

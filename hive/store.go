@@ -58,6 +58,7 @@ var validTypes = map[string]bool{
 	"download": true, "client_version": true, "payload": true, "tls": true, "fingerprint": true,
 	"tty":      true, // Cowrie-Mitschnitt vorhanden (nur vom Cowrie-Leser erzeugt)
 	"ai_reply": true, // das Sprachmodell hat dem Angreifer geantwortet (mimic.go)
+	"click":    true, // Mausklick auf dem falschen VNC-Desktop (Honeypot, Modi desktop/desktop-tarpit)
 }
 
 // Sanitize prüft und kürzt Felder von Sensoren, bevor sie gespeichert werden.

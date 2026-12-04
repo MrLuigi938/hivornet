@@ -59,8 +59,12 @@ func validLures(v string) bool {
 
 // Muss zur Tabelle "handlers" im Honeypot passen (dort prüft das TestServiceListsInSync).
 var knownServices = []string{"http", "https", "dockerapi", "ftp", "redis", "mysql", "ssh-tarpit", "raw", "telnet", "smtp", "vnc", "rdp", "sip", "snmp", "dns",
-	"adb", "mqtt", "postgres", "elasticsearch", "ollama", "kubernetes"}
-var knownModes = []string{"emulate", "tarpit", "hybrid"}
+	"adb", "mqtt", "postgres", "elasticsearch", "ollama", "kubernetes",
+	"ntp", "ssdp", "memcached", "cldap", "proxy", "pop3", "imap", "mssql", "modbus", "s7"}
+var knownModes = []string{"emulate", "tarpit", "hybrid", "desktop", "desktop-tarpit"}
+
+// desktopModes gibt es nur bei VNC (falscher Desktop im Honeypot).
+var desktopModes = []string{"desktop", "desktop-tarpit"}
 
 // defaultPorts: üblicher Port je Dienst. Die Web-UI setzt ihn beim Hinzufügen eines Ports,
 // sobald der Dienst gewählt wird (eine Quelle für UI und Tests). SSH (22) und Telnet (23)
@@ -72,6 +76,8 @@ var defaultPorts = map[string]int{
 	"ssh-tarpit": 2222, "telnet": 2323, "smtp": 25, "vnc": 5900, "rdp": 3389,
 	"sip": 5060, "snmp": 161, "dns": 53,
 	"adb": 5555, "mqtt": 1883, "postgres": 5432, "elasticsearch": 9200, "ollama": 11434, "kubernetes": 6443,
+	"ntp": 123, "ssdp": 1900, "memcached": 11211, "cldap": 389, "proxy": 1080, "pop3": 110, "imap": 143,
+	"mssql": 1433, "modbus": 502, "s7": 102,
 }
 
 // reservedPorts: alle Ports, die reservedPort ablehnt, für Hinweise in der UI.
@@ -130,6 +136,9 @@ func (c *SensorConfig) Validate() error {
 		}
 		if !contains(knownModes, l.Mode) {
 			return fmt.Errorf("unbekannter Modus %q", l.Mode)
+		}
+		if contains(desktopModes, l.Mode) && l.Service != "vnc" {
+			return fmt.Errorf("Modus %q gibt es nur bei VNC", l.Mode)
 		}
 		if l.Port < 1 || l.Port > 65535 {
 			return fmt.Errorf("ungültiger Port %d", l.Port)

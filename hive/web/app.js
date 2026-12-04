@@ -29,12 +29,12 @@ const RANGES = [["24h", "24 Std"], ["7d", "7 Tage"], ["30d", "30 Tage"]];
 const TYPE_NAME = {
   connect: "Verbindung", disconnect: "Ende", login: "Login", request: "Anfrage", command: "Befehl",
   download: "Download", client_version: "Client", payload: "Daten", tls: "TLS", fingerprint: "Fingerabdruck",
-  tty: "Mitschnitt", ai_reply: "KI-Antwort", condensed: "Verdichtet",
+  tty: "Mitschnitt", ai_reply: "KI-Antwort", click: "Klick", condensed: "Verdichtet",
 };
 // Muss alle Dienste des Honeypots enthalten (Test TestServiceListsInSync im Honeypot).
 const SERVICES = ["ssh", "telnet", "http", "https", "ftp", "smtp", "redis", "mysql", "dockerapi", "rdp", "vnc", "sip", "snmp", "dns", "ssh-tarpit", "raw",
-  "adb", "mqtt", "postgres", "elasticsearch", "ollama", "kubernetes"];
-const MODE_NAME = { emulate: "Aufzeichnen", tarpit: "Tarpit", hybrid: "Hybrid" };
+  "adb", "mqtt", "postgres", "elasticsearch", "ollama", "kubernetes", "ntp", "ssdp", "memcached", "cldap", "proxy", "pop3", "imap", "mssql", "modbus", "s7"];
+const MODE_NAME = { emulate: "Aufzeichnen", tarpit: "Tarpit", hybrid: "Hybrid", desktop: "Desktop", "desktop-tarpit": "Desktop-Tarpit" };
 
 // ---------- Theme ----------
 // Farbmodus und Theme: themes.js (Einstellungen → Darstellung). Ein Theme kann den Rahmen
@@ -437,12 +437,13 @@ function describe(e) {
       return [`${e.username || "(leer)"} / ${pw || "(leer)"}`, ok ? " " : null, ok];
     }
     case "command": return d.input || "";
+    case "click": return `Klick auf ${d.target || "?"} (${d.x ?? "?"}, ${d.y ?? "?"})`;
     case "request": return d.forward_to ? `Weiterleitung nach ${d.forward_to}` : `${d.method || ""} ${d.path || ""}`;
     case "download": return `${d.upload ? "Upload " + (d.filename || "") : d.url || ""}${d.failed ? " (fehlgeschlagen)" : ""}`;
     case "client_version": return d.version || "";
     case "payload": return d.text || "";
     case "tls": return d.sni ? `SNI ${d.sni}` : "TLS";
-    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : "";
+    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : d.sequence ? `${d.protocol || ""} Ablauf ${d.sequence}`.trim() : "";
     case "tty": return `Terminal-Mitschnitt, ${fmtBytes(d.size)} (in der Sitzung ansehen)`;
     case "ai_reply": return [h("span", { class: "badge ai" }, "KI"), " ", h("span", { class: "mono" }, d.input || ""), " → ",
       h("span", { class: "mono muted", title: d.output || "" }, String(d.output || "").replace(/\s+/g, " ").slice(0, 160) || "(leer)")];
@@ -855,7 +856,7 @@ async function viewAttacker(el, ctx, ip) {
       h("div", { class: "facts-row" },
         fact("Erstmals gesehen", fmtDateTime(i.first_seen)), fact("Zuletzt gesehen", relTime(i.last_seen)),
         fact("Angriffe", fmtNum(nAttacks)), fact("Ereignisse", fmtNum(i.events)),
-        fact("Login-Versuche", fmtNum(i.logins)), fact("Befehle", fmtNum(i.commands)), fact("Tarpit-Zeit", fmtDur(i.tarpit_ms)),
+        fact("Login-Versuche", fmtNum(i.logins)), fact("Befehle", fmtNum(i.commands)), fact("Tarpit-Zeit (summiert)", fmtDur(i.tarpit_ms)),
         d.condensed ? fact("Davon verdichtet", fmtNum(d.condensed)) : null),
       d.condensed ? h("p", { class: "muted", style: { margin: "8px 0 0" } }, BRUTE_TITLE) : null),
     relatedCard(d),

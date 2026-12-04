@@ -130,6 +130,7 @@ func (m *Manager) Apply(c Config) bool {
 	for _, w := range c.Normalize(m.lowOffset) {
 		log.Printf("Konfiguration: %s", w)
 	}
+	preloadDesktop(c) // Bilder des VNC-Desktops vorab laden, nicht erst beim ersten Angreifer
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	changed := !reflect.DeepEqual(c, m.current)
@@ -300,6 +301,14 @@ var handlers = map[string]func(*Session){
 	"adb":           handleADB,
 	"mqtt":          handleMQTT,
 	"postgres":      handlePostgres,
+	// offener Proxy und Mail-Abruf (proto_proxy.go, proto_mail.go)
+	"proxy": handleProxy,
+	"pop3":  handlePOP3,
+	"imap":  handleIMAP,
+	// Datenbank und Industrieanlagen (proto_mssql.go, proto_ics.go)
+	"mssql":  handleMSSQL,
+	"modbus": handleModbus,
+	"s7":     handleS7,
 }
 
 // fromOwnNet meldet Verbindungen von der Gateway-Adresse des Docker-Netzes,
