@@ -151,7 +151,14 @@ func TestVNCDesktop(t *testing.T) {
 }
 
 // resetDesk: frische Grenzen für jeden Test (alle Pipe-Verbindungen haben dieselbe „IP“).
-func resetDesk() { desk.reset() }
+// resetDesk: frische Grenzen und vorab geladene Bilder (das erste Laden dauert unter dem
+// Race-Detector länger als die Lesefrist der Testverbindung).
+func resetDesk() {
+	if err := vncdesk.Load(); err != nil {
+		panic(err)
+	}
+	desk.reset()
+}
 
 // bytesWithin zählt, was in d ankommt.
 func bytesWithin(c net.Conn, br *bufio.Reader, d time.Duration) int64 {
