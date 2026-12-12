@@ -18,6 +18,9 @@ package main
 //              Manager WAR-Dateien an (Deploy als "command", Aufrufe der Webshell ebenso)
 //   java-app   Jira- und Keycloak-artige Java-Anwendung mit Anmeldung und Basic-Auth an der
 //              REST-API: Köder für Java4Shell (CVE-2026-114938, Base64 in Kopfzeile oder Body)
+//   iis        Microsoft IIS 10.0 mit ASP.NET 4.8 (lures_iis.go): NemesIIS (CVE-2026-142748),
+//              Pfadäquivalenz (CVE-2026-105519), WEB~1.CON (CVE-2026-145705); allein
+//              eingeschaltet spielt er den ganzen Webserver
 //
 // Alles ist statisch, nichts wird ausgeführt; kein Sprachmodell (die Seiten müssen bei jedem
 // Aufruf gleich aussehen). Anmeldeversuche zeichnet serveHTTP über extractCreds als "login"
@@ -41,7 +44,7 @@ import (
 )
 
 // lureNames: alle Köder (Reihenfolge = Prüfreihenfolge). Muss zu hive/sensors.go passen.
-var lureNames = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app"}
+var lureNames = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app", "iis"}
 
 // profileLures: Köder, die ohne eigene Auswahl zum Geräteprofil passen. Das bisherige
 // gemischte Profil zeigt alle; ein Heimrouter oder eine Smart-Home-Zentrale keine.
@@ -116,6 +119,7 @@ func init() {
 		{"onvif", func(_ *Session, r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/onvif/") }, serveONVIF},
 		{"tomcat", matchTomcat, serveTomcat},
 		{"java-app", matchJavaApp, serveJavaApp},
+		{"iis", matchIIS, serveIIS},
 	}
 }
 
@@ -149,8 +153,9 @@ func lureDelay(min, max time.Duration) {
 // ---- gemerkte Zustände je Angreifer (geschriebene Dateien, installierte Anwendungen) ----
 
 const (
-	lureMemMax = 2000
-	lureMemTTL = time.Hour
+	lureMemMax   = 2000
+	lureMemPerIP = 20 // eine IP darf den Zustand der anderen nicht verdrängen
+	lureMemTTL   = time.Hour
 )
 
 type lureEntry struct {
@@ -177,7 +182,22 @@ func lureRemember(ip, key, val string) {
 			lureMem.m = map[string]lureEntry{}
 		}
 	}
-	lureMem.m[ip+"\x00"+key] = lureEntry{clip(val, 4096), now.Add(lureMemTTL)}
+	k := ip + "\x00" + key
+	if _, ok := lureMem.m[k]; !ok {
+		n, oldest, oldK := 0, time.Time{}, ""
+		for kk, e := range lureMem.m {
+			if strings.HasPrefix(kk, ip+"\x00") {
+				n++
+				if oldK == "" || e.until.Before(oldest) {
+					oldest, oldK = e.until, kk
+				}
+			}
+		}
+		if n >= lureMemPerIP {
+			delete(lureMem.m, oldK)
+		}
+	}
+	lureMem.m[k] = lureEntry{clip(val, 4096), now.Add(lureMemTTL)}
 }
 
 func lureRecall(ip, key string) (string, bool) {

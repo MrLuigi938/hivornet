@@ -1,0 +1,311 @@
+/* Rasterglas: Bausteine. Braucht werte.css davor. Alle Klassen beginnen mit rg-.
+   Zustände kommen aus echten Attributen (disabled, aria-*). Die Klassen ist-* zeigen sie nur im Bausteinblatt. */
+
+.rg, .rg *, .rg *::before, .rg *::after { box-sizing: border-box; min-width: 0; }
+.rg [hidden] { display: none !important; }
+.rg {
+  background: var(--rg-grund); color: var(--rg-text);
+  font: 400 var(--rg-s-text)/1.5 var(--rg-schrift);
+  accent-color: var(--rg-akzent);
+}
+.rg :is(button, input, select, textarea) { font: inherit; color: inherit; margin: 0; }
+.rg :is(button, select, summary):not(:disabled) { cursor: pointer; }
+.rg, .rg * { scrollbar-width: thin; scrollbar-color: var(--rg-rand) transparent; }
+/* Platz für die Bildlaufleiste immer frei halten: Sonst wird die Seite beim Wechsel zwischen langen und kurzen Bereichen
+   breiter oder schmaler, alles verrutscht um eine Leistenbreite und das Punktraster ordnet sich mit einem Ruck neu */
+:root:has(> body.rg) { scrollbar-gutter: stable; }
+.rg ::selection { background: var(--rg-akzent); color: var(--rg-auf-akzent); }
+.rg :focus-visible, .rg .ist-fokus { outline: 3px solid var(--rg-text); outline-offset: 3px; }
+
+/* ---- Schrift */
+.rg-titel, .rg-abschnitt, .rg-gross { margin: 0; font-weight: 500; text-wrap: balance; }
+.rg-titel { font-size: var(--rg-s-titel); line-height: 1.02; letter-spacing: -.045em; }
+.rg-abschnitt { font-size: var(--rg-s-abschnitt); line-height: 1.2; letter-spacing: -.025em; }
+.rg-gross { font-size: var(--rg-s-gross); line-height: 1.3; letter-spacing: -.015em; }
+.rg-zahl { font-size: var(--rg-s-zahl); line-height: 1; letter-spacing: -.045em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rg-klein { font-size: var(--rg-s-klein); }
+.rg-leise { color: var(--rg-text-leise); font-weight: var(--rg-leise-staerke, 400); }
+.rg-code { font-family: var(--rg-schrift-code); font-size: .92em; }
+
+/* ---- Symbole */
+.rg-symbol { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.rg-punktbild { display: block; height: 26px; fill: currentColor; flex: none; }
+.rg-punktbild .x1 { --x: 1; } .rg-punktbild .x2 { --x: 2; } .rg-punktbild .x3 { --x: 3; } .rg-punktbild .x4 { --x: 4; } .rg-punktbild .x5 { --x: 5; } .rg-punktbild .x6 { --x: 6; } .rg-punktbild .x7 { --x: 7; } .rg-punktbild .x8 { --x: 8; } .rg-punktbild .x9 { --x: 9; } .rg-punktbild .x10 { --x: 10; }
+.rg-punktbild.gross { height: 112px; color: var(--rg-akzent); }
+
+/* ---- Knöpfe */
+.rg-knopf {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: var(--rg-h); padding: 0 22px; border: 0; border-radius: var(--rg-r-mittel);
+  background: var(--rg-flaeche); color: var(--rg-text) !important; font-weight: 600 !important; text-decoration: none; white-space: nowrap;
+  transition: transform var(--rg-t-kurz), box-shadow var(--rg-t-kurz), filter var(--rg-t-kurz);
+}
+.rg-knopf:hover:not(:disabled), .rg-knopf.ist-hover { box-shadow: var(--rg-glas-kante); }
+.rg-knopf:active:not(:disabled), .rg-knopf.ist-druck { transform: scale(.97); filter: brightness(.94); }
+.rg-knopf.haupt {
+  background: var(--rg-akzent); color: var(--rg-auf-akzent) !important;
+  box-shadow: inset 0 0 0 1px #ffffff55, inset 0 2px 3px #ffffff70, inset 0 -4px 7px #0000002e, 0 5px 14px -5px var(--rg-akzent);
+}
+.rg-knopf.haupt:has(.rg-punktbild) { padding-right: 14px; }
+.rg-knopf.haupt:hover:not(:disabled), .rg-knopf.haupt.ist-hover { filter: brightness(1.08); }
+.rg-knopf.leise { background: var(--rg-rille); }
+.rg-knopf.gefahr { background: none; color: var(--rg-fehler) !important; box-shadow: inset 0 0 0 1.5px currentColor; }
+.rg-knopf.gefahr.voll { background: var(--rg-fehler); color: var(--rg-auf-fehler) !important; box-shadow: none; }
+.rg-knopf.niedrig { min-height: var(--rg-h-niedrig); padding: 0 14px; border-radius: calc(12px * var(--rg-ecken)); }
+.rg-knopf:disabled { background: var(--rg-feld); color: var(--rg-text-leise) !important; box-shadow: none; cursor: not-allowed; }
+.rg-knopf[aria-busy="true"] { cursor: progress; }
+.rg-knopf.rund { width: var(--rg-h); padding: 0; }
+
+/* Auf Touch und schmalen Bildschirmen ist nichts niedriger als 44 px, auch in der kompakten Dichte */
+@media (pointer: coarse), (max-width: 640px) { [data-dichte="kompakt"] { --rg-h: 44px; } }
+@media (pointer: coarse), (max-width: 640px) { .rg-knopf.niedrig, .rg-menue button { min-height: 44px; } }
+
+/* ---- Laden: drei Punktspalten, die sich langsam füllen. Einzige dauerhafte Bewegung im System. */
+.rg-laden { display: inline-block; width: 32px; height: 16px; flex: none; background: linear-gradient(90deg, currentColor 50%, color-mix(in oklab, currentColor 28%, transparent) 0) 100% 0 / 200% 100%; -webkit-mask: var(--rg-punkte); mask: var(--rg-punkte); animation: rg-laden 1.6s steps(4) infinite; }
+@keyframes rg-laden { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* ---- Felder */
+.rg-feld { display: grid; gap: 6px; align-content: start; }
+.rg-feld > label, .rg-feld > .name { font-weight: 500; }
+.rg-feld > small { color: var(--rg-text-leise); font-size: var(--rg-s-klein); }
+.rg-feld > small.fehler { color: var(--rg-fehler); font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.rg-eingabe {
+  width: 100%; min-height: var(--rg-h); padding: 0 16px; border: 1px solid var(--rg-rand); border-radius: calc(14px * var(--rg-ecken));
+  background: var(--rg-feld); color: var(--rg-text); transition: border-color var(--rg-t-kurz);
+}
+textarea.rg-eingabe { padding: 12px 16px; min-height: 104px; resize: vertical; display: block; line-height: 1.5; }
+select.rg-eingabe { appearance: none; padding-right: 44px; }
+.rg-auswahl { position: relative; display: block; }
+.rg-auswahl > .rg-symbol { position: absolute; right: 14px; top: 50%; translate: 0 -50%; pointer-events: none; transition: rotate var(--rg-t-mittel) var(--rg-k-an); }
+/* Aufklappliste: rasterglas.js ersetzt das Aussehen des <select>, das Original bleibt für Formulare erhalten */
+.rg-auswahl > select.ersetzt { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.rg-klappe { display: flex; align-items: center; padding-right: 44px; text-align: left; }
+.rg-klappe > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-klappe[aria-expanded="true"] { border-color: var(--rg-text); }
+.rg-klappe[aria-expanded="true"] ~ .rg-symbol { rotate: 180deg; }
+.rg-liste { max-height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; }
+.rg-liste [role="option"] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: calc(12px * var(--rg-ecken)); cursor: pointer; }
+.rg-liste [role="option"] .rg-symbol { margin-left: auto; opacity: 0; color: var(--rg-akzent); }
+.rg-liste [role="option"][aria-selected="true"] { font-weight: 600; }
+.rg-liste [role="option"][aria-selected="true"] .rg-symbol { opacity: 1; }
+.rg-liste [role="option"].aktiv { background: var(--rg-glas-licht), var(--rg-rille); box-shadow: var(--rg-glas-kante); }
+.rg-liste [role="option"][aria-disabled="true"] { color: var(--rg-text-leise); cursor: not-allowed; }
+.rg-liste .gruppe { padding: 10px 12px 4px; font-size: var(--rg-s-klein); color: var(--rg-text-leise); }
+/* Zahl mit eigenen Tasten statt der kleinen Pfeile des Browsers */
+.rg-zahlfeld { display: grid; grid-template-columns: var(--rg-h) minmax(0, 1fr) var(--rg-h); border: 1px solid var(--rg-rand); border-radius: calc(14px * var(--rg-ecken)); background: var(--rg-feld); overflow: hidden; }
+.rg-zahlfeld input { border: 0; background: none; min-height: calc(var(--rg-h) - 2px); text-align: center; font-weight: 500; appearance: textfield; font-variant-numeric: tabular-nums; }
+.rg-zahlfeld input::-webkit-inner-spin-button { appearance: none; display: none; }
+.rg-zahlfeld button { border: 0; background: none; display: grid; place-content: center; }
+.rg-zahlfeld button:hover { background: var(--rg-rille); }
+.rg-zahlfeld :focus-visible { outline-offset: -4px; border-radius: calc(12px * var(--rg-ecken)); }
+.rg-eingabe::placeholder { color: var(--rg-text-leise); opacity: 1; }
+.rg-eingabe:hover:not(:disabled), .rg-eingabe.ist-hover { border-color: var(--rg-text); }
+.rg-eingabe[aria-invalid="true"] { border: 2px solid var(--rg-fehler); }
+.rg-eingabe:disabled { border-style: dashed; color: var(--rg-text-leise); cursor: not-allowed; }
+.rg-suche { position: relative; display: block; }
+.rg-suche .rg-symbol { position: absolute; left: 14px; top: 50%; translate: 0 -50%; }
+.rg-suche .rg-eingabe { padding-left: 44px; }
+.rg-suche kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; padding: 1px 8px; border-radius: calc(8px * var(--rg-ecken)); background: var(--rg-rille); color: var(--rg-text); font: 600 var(--rg-s-klein)/1.5 var(--rg-schrift-code); pointer-events: none; }
+.rg-suche:has(kbd) .rg-eingabe { padding-right: 92px; }
+
+/* ---- Kopfleiste. Alles darin hat die Leistenhöhe (54 px), auch Suche und einzelne Knöpfe neben der Navigation */
+.rg-kopf { display: flex; align-items: center; gap: var(--rg-a3); min-height: var(--rg-h-leiste); }
+.rg-kopf > .name { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; color: inherit; font-size: var(--rg-s-gross); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.rg-kopf > .name :is(img, svg) { height: 32px; width: auto; flex: none; }
+.rg-kopf :is(.rg-knopf, .rg-eingabe, .rg-auswahl select, .rg-auswahl .rg-klappe) { min-height: var(--rg-h-leiste); }
+.rg-kopf .rg-knopf.rund { width: var(--rg-h-leiste); padding: 0; }
+.rg-kopf .rg-suche { flex: 0 1 320px; min-width: 200px; }
+.rg-kopf > .rg-wahl { flex: none; }
+.rg-kopf .info { color: var(--rg-text-leise); font-size: var(--rg-s-klein); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---- Verbund: Eingabe und Knopf nebeneinander, immer gleich hoch. Bricht um, statt sich zu überlagern */
+.rg-verbund { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--rg-a2); width: 100%; }
+.rg-verbund > :is(.rg-eingabe, .rg-suche, .rg-auswahl, .rg-zahlfeld) { flex: 1 1 14rem; width: auto; }
+.rg-verbund > *, .rg-verbund .rg-eingabe { min-height: var(--rg-h); }
+.rg-verbund > .rg-knopf, .rg-verbund > .rg-knopf.niedrig { flex: none; min-height: var(--rg-h); padding: 0 22px; border-radius: var(--rg-r-mittel); }
+
+/* ---- Schalter, Haken, Regler */
+.rg-schalter { position: relative; flex: none; width: 60px; height: 32px; padding: 0; border: 0; border-radius: calc(13px * var(--rg-ecken)); background: var(--rg-rille); box-shadow: inset 0 0 0 1px var(--rg-rand); transition: background var(--rg-t-lang); }
+.rg-schalter[aria-checked="true"] { background: var(--rg-akzent); box-shadow: none; }
+.rg-schalter i, .rg-regler b {
+  position: absolute; top: -3px; width: 34px; height: 38px; border-radius: calc(14px * var(--rg-ecken));
+  background: var(--rg-glas-licht), var(--rg-glas); box-shadow: var(--rg-glas-kante); backdrop-filter: brightness(1.1);
+}
+.rg-schalter i { left: 0; transition: transform var(--rg-t-lang) var(--rg-k-glas); }
+.rg-schalter[aria-checked="true"] i { transform: translateX(26px); }
+.rg-schalter:disabled { opacity: .5; cursor: not-allowed; }
+.rg-haken { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.rg-haken input { appearance: none; flex: none; width: 26px; height: 26px; border-radius: calc(9px * var(--rg-ecken)); border: 1.5px solid var(--rg-rand); background: var(--rg-feld); display: grid; place-content: center; }
+.rg-haken input[type="radio"] { border-radius: 50%; }
+.rg-haken input:checked { background: var(--rg-akzent); border-color: var(--rg-akzent); }
+.rg-haken input:checked::after { content: ""; width: 12px; height: 7px; border: solid var(--rg-auf-akzent); border-width: 0 0 2.5px 2.5px; rotate: -45deg; translate: 0 -2px; }
+.rg-haken input[type="radio"]:checked::after { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--rg-auf-akzent); translate: 0; }
+.rg-haken:has(:disabled) { color: var(--rg-text-leise); cursor: not-allowed; }
+.rg-haken input:disabled { border-style: dashed; }
+.rg-regler { --v: .5; --stand: calc(var(--v) * 100%); position: relative; display: block; width: 100%; height: 32px; }
+.rg-regler .rg-leiste { position: absolute; inset: 8px 0; width: auto; }
+.rg-regler b { left: calc((100% - 34px) * var(--v)); }
+.rg-regler input { position: absolute; inset: -6px 0; width: 100%; height: 44px; opacity: 0; cursor: ew-resize; }
+.rg-regler:has(:focus-visible) { outline: 3px solid var(--rg-text); outline-offset: 6px; border-radius: calc(10px * var(--rg-ecken)); }
+
+/* Farbe wählen: Tupfer für fertige Töne, Regler "ton" für jeden Ton */
+.rg-tupfer { width: 44px; height: 44px; padding: 0; border: 0; border-radius: calc(15px * var(--rg-ecken)); background: light-dark(oklch(.4 .092 var(--farbton)), oklch(.76 .125 var(--farbton))); }
+.rg-tupfer[aria-pressed="true"] { outline: 2.5px solid var(--rg-text); outline-offset: 3px; }
+.rg-regler.ton .rg-leiste { background: linear-gradient(90deg in oklch longer hue, oklch(.6 .1 0), oklch(.6 .1 360)); }
+
+/* ---- Punktleiste: --stand von 0 % bis 100 % */
+.rg-leiste { --stand: 0%; display: block; width: 100%; height: 16px; background: linear-gradient(90deg, var(--rg-akzent), var(--ende, var(--rg-akzent)) calc(var(--stand) - 1%), var(--rg-rille) var(--stand)); -webkit-mask: var(--rg-punkte); mask: var(--rg-punkte); }
+.rg-regler .rg-leiste { --stand: inherit; }
+
+/* ---- Auswahlleiste: Reiter, Filter, Navigation. Das Glas gleitet auf das Gewählte. */
+.rg-wahl { position: relative; isolation: isolate; display: inline-flex; max-width: 100%; min-height: var(--rg-h-leiste); padding: 5px; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); }
+.rg-wahl > button, .rg-wahl > a { flex: none; position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: max(36px, calc(var(--rg-h) - 4px)); padding: 0 18px; border: 0; border-radius: calc(13px * var(--rg-ecken)); background: none; color: inherit; font-weight: 500; white-space: nowrap; text-decoration: none; }
+.rg-wahl > .rg-glas { position: absolute; z-index: 0; top: 0; left: 0; border-radius: var(--rg-r-mittel); background: var(--rg-glas-licht), var(--rg-glas); box-shadow: var(--rg-glas-kante); pointer-events: none; }
+.rg-wahl.bereit > .rg-glas { transition: transform var(--rg-t-lang) var(--rg-k-glas), width var(--rg-t-lang) var(--rg-k-glas), height var(--rg-t-lang); }
+.rg-wahl.senkrecht { display: flex; flex-direction: column; }
+.rg-wahl.senkrecht > * { justify-content: flex-start; text-align: left; }
+.rg-wahl.unten { display: flex; }
+.rg-wahl.unten > button { flex: 1; flex-direction: column; gap: 2px; min-height: 56px; padding: 4px 2px; font-size: var(--rg-s-klein); }
+.rg-wahl :disabled { color: var(--rg-text-leise); cursor: not-allowed; }
+
+/* ---- Kachel */
+.rg-kachel { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; padding: var(--rg-a4) 20px 36px; border-radius: var(--rg-r-gross) var(--rg-r-gross) var(--rg-r-mittel) var(--rg-r-mittel); background: var(--rg-flaeche); }
+.rg-kachel > .rg-kante { --stand: 0%; position: absolute; inset: auto 0 0; height: 16px; background: linear-gradient(90deg, var(--rg-akzent) var(--stand), var(--rg-rille) calc(var(--stand) * 1.04)); -webkit-mask: var(--rg-punkte); mask: var(--rg-punkte); transition: height var(--rg-t-kurz); }
+.rg-kachel:hover > .rg-kante { height: 24px; }
+.rg-kachel.warnung > .rg-kante { background: var(--rg-warnung); }
+.rg-kachel.fehler > .rg-kante { background: var(--rg-fehler); }
+.rg-kachel:is(.warnung, .fehler)::after { content: ""; position: absolute; z-index: -1; inset: auto 0 16px; height: 84px; background: linear-gradient(0deg, color-mix(in oklab, var(--rg-warnung) 24%, transparent), transparent); }
+.rg-kachel.fehler::after { background: linear-gradient(0deg, color-mix(in oklab, var(--rg-fehler) 22%, transparent), transparent); }
+.rg-kachel h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: var(--rg-s-text); font-weight: 500; }
+/* Kacheln und Flächen heben sich vom geprägten Grund ab */
+.rg-kachel, .rg-flaeche { box-shadow: inset 0 1px 0 light-dark(#ffffff80, #ffffff1f), 0 1px 2px color-mix(in oklab, var(--rg-schatten) 26%, transparent), 0 14px 26px -14px color-mix(in oklab, var(--rg-schatten) 70%, transparent); }
+.rg-flaeche { background: var(--rg-flaeche); border-radius: var(--rg-r-gross); padding: var(--rg-a5); }
+.rg-werte { display: grid; gap: 4px; margin: 14px 0 0; }
+.rg-werte > div { display: flex; justify-content: space-between; gap: 12px; }
+.rg-werte dt { color: var(--rg-text-leise); font-weight: var(--rg-leise-staerke, 400); }
+.rg-werte dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---- Marke */
+.rg-marke { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 10px; border-radius: calc(9px * var(--rg-ecken)); background: var(--rg-feld); font-size: var(--rg-s-klein); font-weight: 500; white-space: nowrap; }
+.rg-marke::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--punkt, var(--rg-rand)); }
+.rg-marke.gut { --punkt: var(--rg-gut); }
+.rg-marke.warnung { --punkt: var(--rg-warnung); }
+.rg-marke.fehler { --punkt: var(--rg-fehler); }
+.rg-marke.akzent { --punkt: var(--rg-akzent); }
+
+/* ---- Meldung und Kurzhinweis */
+.rg-meldung { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 18px; border-radius: var(--rg-r-mittel); background: var(--rg-flaeche); box-shadow: inset 0 0 0 1px var(--farbe, var(--rg-rille)); }
+.rg-meldung > .rg-symbol { color: var(--farbe, var(--rg-akzent)); width: 24px; height: 24px; }
+.rg-meldung b { font-weight: 600; display: block; }
+.rg-meldung.gut { --farbe: var(--rg-gut); }
+.rg-meldung.warnung { --farbe: var(--rg-warnung-text); }
+.rg-meldung.fehler { --farbe: var(--rg-fehler); }
+.rg-hinweise { position: fixed; z-index: 60; left: 50%; bottom: 24px; translate: -50% 0; display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
+.rg-hinweis { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 8px 18px; border-radius: var(--rg-r-mittel); background: var(--rg-text); color: var(--rg-grund); font-weight: 500; pointer-events: auto; }
+.rg-hinweis button { border: 0; background: none; min-height: 32px; padding: 0; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- Dialog, Menü, Erklärung */
+.rg-dialog { width: min(460px, calc(100vw - 32px)); padding: 26px; border: 0; border-radius: calc(22px * var(--rg-ecken)); background: var(--rg-flaeche); color: var(--rg-text); }
+.rg-dialog::backdrop { background: #0008; }
+.rg-dialog p { margin: 8px 0 22px; color: var(--rg-text-leise); }
+.rg-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rg-reihe.ende { justify-content: flex-end; }
+.rg-menue { width: max-content; min-width: 230px; max-width: calc(100vw - 24px); margin: 0; padding: 7px; border: 0; border-radius: var(--rg-r-mittel); background: var(--rg-flaeche); color: var(--rg-text); box-shadow: 0 0 0 1px var(--rg-rille), 0 18px 40px -12px #0007; }
+.rg-menue[popover] { position: fixed; inset: auto; }
+.rg-menue button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--rg-r-klein); background: none; text-align: left; }
+.rg-menue button:hover, .rg-menue button:focus-visible, .rg-menue button.ist-hover { background: var(--rg-rille); }
+.rg-menue small { margin-left: auto; padding-left: 20px; color: var(--rg-text-leise); font-size: var(--rg-s-klein); }
+.rg-menue button.gefahr { color: var(--rg-fehler); }
+.rg-menue hr { margin: 6px 10px; border: 0; border-top: 1px solid var(--rg-rille); }
+.rg-erklaerung { display: inline-block; max-width: 260px; padding: 8px 12px; border-radius: var(--rg-r-klein); background: var(--rg-text); color: var(--rg-grund); font-size: var(--rg-s-klein); }
+
+/* ---- Tabelle */
+.rg-rollen { overflow-x: auto; }
+.rg-tabelle { width: 100%; border-collapse: collapse; }
+.rg-tabelle th { padding: 0 14px 10px 0; text-align: left; font-weight: 500; color: var(--rg-text-leise); white-space: nowrap; }
+.rg-tabelle th button { border: 0; background: none; padding: 0; min-height: 32px; color: inherit; font-weight: inherit; display: inline-flex; gap: 6px; align-items: center; }
+.rg-tabelle th[aria-sort] { color: var(--rg-text); }
+.rg-tabelle td { padding: 11px 14px 11px 0; border-top: 1px solid var(--rg-rille); }
+.rg-tabelle tbody tr:hover { background: color-mix(in oklab, var(--rg-rille) 35%, transparent); }
+.rg-tabelle .zahl { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
+[data-dichte="kompakt"] .rg-tabelle td { padding-block: 6px; }
+
+/* ---- Einstellungszeile */
+.rg-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 28px; align-items: center; padding: var(--rg-a4) 0; border-top: 1px solid var(--rg-rille); }
+.rg-zeile > :last-child { justify-self: end; }
+.rg-zeile b { font-weight: 600; }
+.rg-zeile small { display: block; color: var(--rg-text-leise); font-size: var(--rg-s-klein); }
+.rg-zeile > .rg-regler { width: min(100%, 320px); }
+.rg-zeile .rg-wahl > button { padding-inline: 13px; }
+.rg-zeile.voll { grid-template-columns: minmax(0, 1fr); }
+.rg-zeile.voll > :last-child { justify-self: stretch; }
+.rg-personal-teil + .rg-personal-teil { margin-top: var(--rg-a6); }
+.rg-personal-teil > h3 { margin-bottom: var(--rg-a2); }
+
+/* ---- Bildauswahl für den Hintergrund */
+.rg-bilder { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: var(--rg-a3); }
+.rg-bilder > .bild { position: relative; }
+.rg-bilder .waehlen { display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: var(--rg-r-klein); overflow: hidden; background: var(--rg-feld); box-shadow: inset 0 0 0 1px var(--rg-rille); }
+.rg-bilder canvas { display: block; width: 100%; height: 100%; }
+.rg-bilder .waehlen[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--rg-flaeche), 0 0 0 6px var(--rg-akzent); }
+.rg-bilder .haken { position: absolute; top: 6px; right: 6px; display: none; place-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--rg-akzent); color: var(--rg-auf-akzent); }
+.rg-bilder .haken .rg-symbol { width: 16px; height: 16px; stroke-width: 2.4; }
+.rg-bilder .waehlen[aria-pressed="true"] .haken { display: grid; }
+.rg-bilder .weg { position: absolute; left: 6px; top: 6px; display: grid; place-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--rg-r-klein); background: var(--rg-flaeche); color: var(--rg-text); }
+.rg-bilder .weg:hover { background: var(--rg-fehler); color: var(--rg-auf-fehler); }
+.rg-bilder .neu { display: grid; place-content: center; justify-items: center; gap: 4px; aspect-ratio: 16 / 10; border: 1.5px dashed var(--rg-rand); border-radius: var(--rg-r-klein); color: var(--rg-text-leise); font-size: var(--rg-s-klein); font-weight: 600; cursor: pointer; }
+.rg-bilder .neu:hover { color: var(--rg-text); border-color: var(--rg-text); }
+.rg-bilder .neu:has(:focus-visible) { outline: 3px solid var(--rg-text); outline-offset: 3px; }
+
+/* ---- Fußzeile: die Signatur, in jedem Programm gleich (KONZEPT.md, Abschnitt 9) */
+.rg-fuss { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--rg-a2) var(--rg-a3); padding: var(--rg-a7) var(--rg-a4) var(--rg-a5); color: var(--rg-text-leise); font-size: var(--rg-s-klein); font-weight: var(--rg-leise-staerke, 400); line-height: 1.6; text-align: center; }
+.rg-fuss b { color: var(--rg-text); font-weight: 600; }
+.rg-fuss .version { margin-left: .35em; font-variant-numeric: tabular-nums; }
+.rg-fuss .rg-symbol { width: 16px; height: 16px; margin: 0 .1em; vertical-align: -3px; }
+.rg-fuss .herz { fill: var(--rg-herz); stroke: var(--rg-herz); }
+.rg-fuss .funke { color: var(--rg-akzent); }
+.rg-fuss a { color: inherit; font-weight: 600; text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+.rg-fuss a:hover { color: var(--rg-text); text-decoration-style: solid; }
+.rg-fuss a.neu { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--rg-r-klein); background: var(--rg-rille); color: var(--rg-text); text-decoration: none; }
+.rg-fuss a.neu .rg-symbol { color: var(--rg-akzent); }
+
+/* ---- Sichtbar ab oder bis zu einer Breite. Die Grenzen sind fest: 640 px (Handy) und 1024 px (Tablet, kleines Fenster) */
+@media (max-width: 640px) { .rg-ab-640 { display: none !important; } }
+@media (min-width: 641px) { .rg-bis-640 { display: none !important; } }
+@media (max-width: 1024px) { .rg-ab-1024 { display: none !important; } }
+@media (min-width: 1025px) { .rg-bis-1024 { display: none !important; } }
+
+/* ---- Leerer Zustand, Fehlerseite */
+.rg-leer { display: grid; justify-items: center; align-content: start; gap: 10px; padding: var(--rg-a6) var(--rg-a5); text-align: center; }
+.rg-leer p { margin: 0 0 8px; max-width: 42ch; color: var(--rg-text-leise); }
+.rg-platzhalter { display: block; height: 16px; background: var(--rg-rille); -webkit-mask: var(--rg-punkte); mask: var(--rg-punkte); }
+
+/* ---- Fensterkopf für Desktop-Programme */
+.rg-fensterkopf { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px 6px 20px; background: var(--rg-grund); border-bottom: 1px solid var(--rg-rille); --rg-h: 36px; -webkit-app-region: drag; }
+.rg-fensterkopf :is(button, a, input) { -webkit-app-region: no-drag; }
+.rg-fensterkopf > b { font-weight: 600; }
+.rg-fensterkopf .rg-wahl { min-height: 36px; padding: 3px; }
+.rg-fensterkopf .rg-wahl > * { min-height: 30px; }
+.rg-fensterkopf .menues { display: flex; margin-right: auto; }
+.rg-fensterkopf .menues button, .rg-fensterkopf .knoepfe button { border: 0; background: none; min-height: 36px; padding: 0 11px; border-radius: var(--rg-r-klein); }
+.rg-fensterkopf .menues button:hover { background: var(--rg-rille); }
+.rg-fensterkopf .knoepfe { display: flex; gap: 2px; }
+.rg-fensterkopf .knoepfe button { width: 40px; display: grid; place-content: center; padding: 0; }
+.rg-fensterkopf .knoepfe button:hover { background: var(--rg-glas-licht), var(--rg-glas); box-shadow: var(--rg-glas-kante); }
+.rg-fensterkopf .knoepfe button:last-child:hover { background: var(--rg-fehler); color: var(--rg-auf-fehler); }
+
+.rg-raster { display: block; width: 100%; }
+/* Geprägter Grund, gezeichnet von grund.js. Liegt fest hinter der Seite. */
+.rg-grund { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; }
+
+@media (max-width: 640px) {
+  .rg-wahl:not(.senkrecht) { overflow-x: auto; scrollbar-width: none; }
+  .rg-zeile .rg-wahl > button { padding-inline: 9px; }
+  .rg { --rg-s-titel: 40px; --rg-s-zahl: 40px; }
+  .rg-zeile:not(.kurz) { grid-template-columns: minmax(0, 1fr); }
+  .rg-zeile.kurz { grid-template-columns: minmax(0, 1fr) auto; }
+  .rg-zeile:not(.kurz) > :last-child { justify-self: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .rg-laden { animation-duration: 4s; } }
+/* Sortierknöpfe in Tabellen auf Touch und dem Handy groß genug, steht hier, weil die Tabelle weiter oben 32 px setzt */
+@media (pointer: coarse), (max-width: 640px) { .rg-tabelle th button { min-height: 44px; } }

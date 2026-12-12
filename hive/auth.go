@@ -153,7 +153,9 @@ func (a *Auth) Check(user, pass string) bool {
 	a.bcryptSem <- struct{}{}
 	defer func() { <-a.bcryptSem }()
 	var h string
-	if err := a.st.db.QueryRow(`SELECT hash FROM users WHERE username=?`, user).Scan(&h); err != nil {
+	// Konten ohne Passwort (über OIDC angelegt, hash leer) behandelt die Prüfung wie unbekannte:
+	// gleiche Laufzeit, nie erfolgreich.
+	if err := a.st.db.QueryRow(`SELECT hash FROM users WHERE username=?`, user).Scan(&h); err != nil || h == "" {
 		dummyOnce.Do(func() { dummyHash, _ = bcrypt.GenerateFromPassword([]byte(randToken(8)), bcrypt.DefaultCost) })
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(pass)) // gleiche Laufzeit wie bei echtem Konto
 		return false
@@ -336,15 +338,17 @@ func (a *Auth) Require(next http.HandlerFunc) http.HandlerFunc {
 
 // viewerAllowed: Was ein Benutzer mit Rolle "viewer" darf. Ansehen ja, ändern nein.
 // Ausgenommen sind die Zusatz-Einstellungen (enthalten z. B. das ntfy-Thema, das
-// selbst ein Geheimnis ist), die Benutzerverwaltung und die Systemprotokolle.
+// selbst ein Geheimnis ist), die Benutzerverwaltung, die OIDC-Einstellungen und die
+// Systemprotokolle. Die eigene OIDC-Verknüpfung anlegen und lösen darf auch die Leserolle (oidc.go).
 func viewerAllowed(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
-	case r.Method == "POST" && (p == "/api/password" || p == "/api/logout"):
+	case r.Method == "POST" && (p == "/api/password" || p == "/api/logout"),
+		(r.Method == "POST" || r.Method == "DELETE") && p == "/api/oidc/link": // eigene OIDC-Verknüpfung (oidc.go)
 		return true
 	case r.Method != "GET":
 		return false
-	case strings.HasPrefix(p, "/api/extras"), strings.HasPrefix(p, "/api/users"), strings.HasPrefix(p, "/api/logs"), strings.HasPrefix(p, "/api/abuse"), strings.HasPrefix(p, "/api/share"), strings.HasPrefix(p, "/api/feed"), strings.HasPrefix(p, "/api/sensor-tokens"), strings.HasPrefix(p, "/api/mimic"), strings.HasPrefix(p, "/api/ownip"),
+	case strings.HasPrefix(p, "/api/extras"), strings.HasPrefix(p, "/api/users"), strings.HasPrefix(p, "/api/logs"), strings.HasPrefix(p, "/api/abuse"), strings.HasPrefix(p, "/api/share"), strings.HasPrefix(p, "/api/feed"), strings.HasPrefix(p, "/api/sensor-tokens"), strings.HasPrefix(p, "/api/mimic"), strings.HasPrefix(p, "/api/ownip"), strings.HasPrefix(p, "/api/oidc/config"),
 		p == "/api/brute": // Drossel: zeigt eigene Netze und "Nie sperren" (bruteforce.go)
 		return false
 	// Abfragen bei Dritten mit den Schlüsseln des Admins und teure Auswertungen

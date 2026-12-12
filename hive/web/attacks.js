@@ -571,7 +571,7 @@ export async function viewAttacks(el, ctx, query = "") {
   header("Angriffe", { extra: [viewSwitch("gruppen", () => sharedQS(f)), rangeSeg, pauseBtn] });
 
   let qTimer;
-  const search = h("input", { type: "search", placeholder: "Suche: Text oder z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja", value: f.q, "aria-label": "Suche",
+  const search = h("input", { type: "search", placeholder: "Suchen, z. B. service:ssh stufe>=3", title: "Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)", value: f.q, "aria-label": "Suche",
     style: { minWidth: "320px", flex: "1" },
     oninput: (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { f.q = e.target.value.trim(); load(); }, 350); } });
   // Gespeicherte Suchen (hive/query.go): Klick setzt die Suche, × löscht (nur Admin)
@@ -621,13 +621,15 @@ export async function viewAttacks(el, ctx, query = "") {
   const ovBox = h("div");
   const actList = h("div", { class: "act-list" });
   const fsBox = h("div");
-  const groupSeg = h("div", { class: "seg", role: "group", "aria-label": "Bündelung" });
+  // Knöpfe einmal bauen und nur umschalten: Ein Theme kann die Leiste als Auswahl mit gleitendem Glas führen
+  const groupBtns = [[false, "Einzeln"], [true, "Gleiche Abläufe bündeln"]].map(([v, l]) => h("button", { "data-v": v ? "1" : "0",
+    onclick: () => { if (f.group === v) return; f.group = v; store("attGroup", v ? "1" : "0"); load(); } }, l));
+  const groupSeg = h("div", { class: "seg", role: "group", "aria-label": "Bündelung" }, groupBtns);
   function renderOverview() {
     if (!lage) return;
     mount(ovBox, ov ? overviewCard(ov, f, () => load()) : null);
     mount(fsBox, ov && (ov.fields || []).length ? fieldStats(ov, f, setQ) : h("div", { class: "empty" }, "–"));
-    mount(groupSeg, [[false, "Einzeln"], [true, "Gleiche Abläufe bündeln"]].map(([v, l]) => h("button", { class: f.group === v ? "on" : "", "aria-pressed": String(f.group === v),
-      onclick: () => { if (f.group === v) return; f.group = v; store("attGroup", v ? "1" : "0"); load(); } }, l)));
+    for (const b of groupBtns) { const on = (b.dataset.v === "1") === f.group; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   }
   function renderSide() {
     const now = Date.now();
@@ -827,7 +829,7 @@ export const sharedRange = (f, onChange) => rangePicker(f.range, RANGES, (v) => 
 const CHIP_SERVICES = ["ssh", "telnet", "http", "https", "mysql", "redis", "rdp", "vnc", "ftp", "smtp"];
 export function sharedBar(f, onChange, extra = null, allServices = []) {
   let t;
-  const search = h("input", { type: "search", value: f.q, placeholder: "Suche: Text oder z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja", "aria-label": "Suche",
+  const search = h("input", { type: "search", value: f.q, placeholder: "Suchen, z. B. service:ssh stufe>=3", title: "Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)", "aria-label": "Suche",
     style: { minWidth: "320px", flex: "1" }, oninput: (e) => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value.trim(); onChange(); }, 350); } });
   const chips = h("div", { class: "filters" });
   const render = () => mount(chips,

@@ -78,7 +78,8 @@ Regeln, die jeder Handler einhalten muss:
 | `sse.go` | `Broker`: Live-Ereignisse an Browser |
 | `analyze.go` | **Muster-Analyse:** `patterns` (Regeln), `matchPatterns`, `commandTools`/`eventTools`, `BuildReport`, `timelineLine` (Ablauf für die KI), `Report.Text` |
 | `einstufung.go` | **Einstufung an einer Stelle:** `eventKind` (TLS am Klartext-Port, fremdes Protokoll auch in der Telnet-/SSH-Shell, leere Eingabe, Eingabe an der Login-Abfrage samt angehängtem `\x00` (`trimNul`), Protokoll-Abfrage, Protokoll-Befehl, ausgeführter Befehl), `commandExecuted`, `redisChanging`, `probeCommand`, `promptLines`, `requestKey`/`maskSIP` (SIP/DNS-Schlüssel) |
-| `abusereport.go` | **Automatische Meldung an AbuseIPDB:** `abuseVerdict` (wann und mit welchen Kategorien), `abuseComment`/`scrubComment` (ohne Passwörter, IPs, Hostnamen), `abuseRound` alle 5 Minuten über die Angriffe der letzten 30 Minuten, `sendAbuseReport` (`POST /api/v2/report`, Kontingent aus `X-RateLimit-*`, Pause bei 429), Protokoll in `kv` (`abuse_report_log`), Abstand je IP in `lookups` (`abuse_report`, `abuse_report_dry`) |
+| `abusereport.go` | **Automatische Meldung an AbuseIPDB:** `abuseVerdict` (wann und mit welchen Kategorien), `abuseComment`/`scrubComment` (Bericht bis 1.000 Zeichen nach Wichtigkeit: Zeitraum UTC, Dienste, Lücken, Anmeldeversuche mit Benutzernamen, Befehle, Nachlade-Adressen entschärft als hxxp/[.], Mining, Muster, Anfragen, Client und HASSH/JA4, Tarpit, Ports, ATT&CK; ohne Passwörter, eigene IPs, Hostnamen), `abuseRound` alle 5 Minuten über die Angriffe der letzten 30 Minuten, `sendAbuseReport` (`POST /api/v2/report`, Kontingent aus `X-RateLimit-*`, Pause bei 429), Protokoll in `kv` (`abuse_report_log`), Abstand je IP in `lookups` (`abuse_report`, `abuse_report_dry`) |
+| `bazaarctx.go` | Kommentar für MalwareBazaar: Nachlade-Adresse (entschärft), Zeitraum, Zahl der Ereignisse und Quellen, Dienste, Befehl zum Nachladen (ohne Befehle mit Passwörtern), Dateiart; eigene Marken ersetzt, höchstens 600 Zeichen; Dienste zusätzlich als Stichwort |
 | `bait.go` | Köder-Zugangsdaten wie im Honeypot ableiten, `baitUsed`, `eventPatterns` (Muster plus `bait_used`, `file_upload` bei SCP/SFTP, `ssh_tunnel` bei SSH-Weiterleitung) |
 | `tlsfp.go` | `parseClientHello`, JA3 und JA4 (TLS-Client, FoxIO-Spezifikation), `headerFingerprint`, `eventFingerprints` |
 | `cve.go` | `cveRules` (CVE je Web-Anfrage), `patternMitre`/`mitreNames` (MITRE ATT&CK je Muster) |
@@ -102,6 +103,7 @@ Regeln, die jeder Handler einhalten muss:
 | `extras.go` | `Extras` (Standort, Benachrichtigungen, KI, AbuseIPDB, GreyNoise), Geheimnis-Behandlung (`secretFields`), Tabelle `lookups` |
 | `tty.go` | `parseTTYLog`, `ttyClean`, `/api/sessions/{id}/tty` |
 | `users.go` | Benutzerverwaltung (`usersList`, `usersCreate`, `usersDelete`); Rollen `admin` und `viewer`, Regeln in `viewerAllowed` (auth.go) |
+| `oidc.go`, `oidcjwt.go` | Anmeldung über OpenID Connect (Code Flow mit PKCE): Einstellungen (`OIDCConfig`, kv `oidc`), Discovery und JWKS mit Zwischenspeicher, offene Anmeldungen (`oidcPending`), Callback, Zuordnung über Issuer und Subject, Prüfung der ID-Tokens nur mit der Standardbibliothek; siehe [OIDC.md](OIDC.md) |
 | `intel2.go` | GreyNoise-Abfrage (`greynoise`), STIX-2.1-Export (`exportSTIX`, `stixID`, `stixString`) |
 | `setup.go` | Ersteinrichtung (`setupStatus`, `setupRun`), einmalige Port-Anpassung (`upgradeSensorConfigs`), Update-Prüfung gegen GitHub (`checkUpdates` zweimal täglich, `runUpdateCheck`, `newestRelease`; Versionsvergleich `parseSemver`/`newer`/`comparePre` nach Semantic Versioning), Update-Kanal (`updateChannel`, `updateSetChannel`: `stable` oder `pre`), „Jetzt prüfen“ (`updateCheckNow`, höchstens alle 10 s), Update-Auslösung (`updateRun`), Muster-Nachzählen (`backfillPatterns`) |
 | `pisystem.go` | Pi-Systemdateien aus dem Update-Paket übernehmen (`installSystem` mit Liste erlaubter Pfade, atomar; `applySystem`: sysusers, daemon-reload, neue `.path`-Beobachter einschalten, Cowrie-Anmelderegel sicherstellen); `hive install-system`, `selfInstallSystem` |
@@ -131,6 +133,11 @@ Web-UI (Sitzungs-Cookie; schreibende Aufrufe brauchen den Header `X-Requested-Wi
 | `POST /api/login`, `POST /api/logout`, `GET /api/me`, `POST /api/password` | Anmeldung (`me` liefert auch Rolle und Update-Hinweis) |
 | `GET/POST /api/setup` | Ersteinrichtung, ohne Anmeldung, nur solange kein Konto existiert |
 | `GET/POST /api/users`, `DELETE /api/users/{name}` | Benutzerverwaltung (nur Admin) |
+| `GET /api/oidc/info`, `GET /api/oidc/start?mode=login`, `GET /api/oidc/callback` | SSO-Anmeldung über OIDC, ohne Anmeldung; siehe [OIDC.md](OIDC.md) |
+| `POST /api/oidc/link` | eigenes Konto verknüpfen, mit Passwort; liefert die Adresse beim Anbieter (auch Leserolle) |
+| `DELETE /api/users/{name}/oidc` | Verknüpfung eines Kontos lösen (nur Admin, nur Konten mit Passwort) |
+| `GET/PUT /api/oidc/config`, `POST /api/oidc/test` | OIDC-Einstellungen und Prüfung der Discovery (nur Admin) |
+| `DELETE /api/oidc/link` | eigene OIDC-Verknüpfung lösen (auch Leserolle; nur mit Passwort) |
 | `POST /api/update` | Update anstoßen (nur wo `HIVE_UPDATE_REQUEST` gesetzt ist) |
 | `POST /api/update/check`, `PUT /api/update/channel` | sofort bei GitHub prüfen; Update-Kanal setzen (`stable`, `pre`) |
 | `GET /api/logs`, `GET /api/logs/{id}?lines=…` | Protokoll-Quellen und Inhalt (nur Pi mit `HIVE_JOURNAL=1`, nur Admin) |
@@ -175,8 +182,8 @@ SQLite über `modernc.org/sqlite` (ohne cgo), WAL, `auto_vacuum=INCREMENTAL`, h�
 | `top_hourly` | Stunde, `field`, `key` | Zähler für Top-Listen und Karte; `label` ist die Beschriftung | Frist |
 | `attackers` | `ip` | erste/letzte Sichtung, Zähler, Herkunft | Frist |
 | `lookups` | `subject`, `source` | `subject` = `ip:<IP>` oder `session:<ID>`; `source` = `abuseipdb`, `greynoise`, `ai`, `abuse_report`, `abuse_report_dry` (letzte Meldung); `data` = JSON bzw. Text | Frist |
-| `kv` | `k` | `sensor_config`, `sensor_config:<name>`, `retention_days`, `cowrie_state`, `cowrie_offset`, `extras`, `update_channel`, `config_level`, `patterns_backfilled` | bleibt |
-| `users`, `auth_sessions` | | Konten mit Rolle (bcrypt), Sitzungen (SHA-256 des Tokens). Sitzungen gelöschter Benutzer gelten nicht mehr (JOIN in `Auth.Who`) | Sitzungen 7 Tage |
+| `kv` | `k` | `sensor_config`, `sensor_config:<name>`, `retention_days`, `cowrie_state`, `cowrie_offset`, `extras`, `update_channel`, `config_level`, `patterns_backfilled`, `oidc` | bleibt |
+| `users`, `auth_sessions` | | Konten mit Rolle (bcrypt; leer bei Konten, die über OIDC angelegt wurden), OIDC-Verknüpfung `oidc_iss`/`oidc_sub` (zusammen eindeutig), `oidc_auto`, Sitzungen (SHA-256 des Tokens). Sitzungen gelöschter Benutzer gelten nicht mehr (JOIN in `Auth.Who`) | Sitzungen 7 Tage |
 
 `top_hourly.field`: `country`, `port`, `ip`, `asn`, `service`, `geo` (Karte, Schlüssel „Breite,Länge“), `username`, `password`, `cred`, `command`, `path`, `useragent`, `client`, `tag` (Muster-ID, `label` = Name), `tool`, `url`, `snmp` (Community-String), `sip` (Methode und Adresse, IP ersetzt), `dns` (Typ und Name). Eigene Tests (`ownnet.go`) werden nicht gezählt. Ab 0.5.3 zählt `recountTop` (setup.go) die Felder aus Logins, Befehlen und Anfragen einmal neu (Merker `top_recounted_053`).
 
@@ -206,6 +213,8 @@ Regeln für die UI:
 ### Themes
 
 Ein Theme ändert Aussehen und Anordnung, nicht die Funktion. Gewählt wird es unter Einstellungen → Darstellung, gemerkt nur im Browser (`store("skin")`). Ein neues Theme braucht **keine Änderung an `app.js`**.
+
+Voreinstellung für Browser ohne eigene Wahl ist `rasterglas` (`DEFAULT_THEME` in `themes.js`); es heißt in der Auswahl „Standard“. Scheitert ein Theme beim Laden, gilt das frühere Aussehen `standard` (nicht mehr wählbar, nur Rückfall, braucht keine Dateien; ein gemerktes `standard` führt zur Voreinstellung). Rasterglas ist unsere eigene, programmübergreifende Designsprache: Die Systemdateien liegen unverändert in `hive/web/rasterglas/` (nicht von Hand ändern, nur aus `C:\claude\rasterglas` neu kopieren), der Hivornet-Teil in `skins/rasterglas.js` und `skins/rasterglas.css`. Es nutzt zusätzlich den Einhängepunkt `login(app, teile)` für die Anmeldeseite und die Angabe `eigenerFarbmodus: true` (Tag/Nacht kommt aus der eigenen Personalisierung, die Karte „Farbmodus“ entfällt). Ausnahmen von den Regeln unten: Die Systemdateien und die Symbole aus `symbole.js` setzen feste, mitgelieferte SVG-Zeichenketten per `innerHTML`/`template` ein, nie Daten; `skins/rasterglas.css` lädt die Systemdateien per `@import`. Bestandsliste und offene Punkte: `docs/rasterglas-umstellung.md`. Aussehen der Anmeldeseite: `GET /api/anmeldung/aussehen` und `GET /api/anmeldung/bilder[/{id}]` ohne Anmeldung, `PUT`/`POST`/`DELETE` nur Admins (`hive/loginlook.go`); Gestalten-Modus über `?anmeldung-gestalten`. Rückfragen nie mit `confirm()`, immer `frage(titel, text, { ja, nein, gefahr })` aus `dom.js`.
 
 | Datei | Inhalt |
 |---|---|

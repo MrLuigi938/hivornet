@@ -12,8 +12,25 @@ import (
 
 var userNameRe = regexp.MustCompile(`^[a-z][a-z0-9._-]{1,31}$`)
 
+// usersList: je Konto Name, Rolle, oidc (mit einem OIDC-Anbieter verknüpft), oidc_auto (über
+// OIDC angelegt) und has_password.
 func (h *Hive) usersList(w http.ResponseWriter, r *http.Request) {
-	h.sendRows(w, r, `SELECT username, role FROM users ORDER BY role, username`)
+	rows, err := h.st.db.QueryContext(r.Context(), `SELECT username, role, oidc_sub != '', oidc_auto != 0, hash != '' FROM users ORDER BY role, username`)
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var name, role string
+		var linked, auto, pw bool
+		if rows.Scan(&name, &role, &linked, &auto, &pw) != nil {
+			continue
+		}
+		out = append(out, map[string]any{"username": name, "role": role, "oidc": linked, "oidc_auto": auto, "has_password": pw})
+	}
+	writeJSON(w, out)
 }
 
 func (h *Hive) usersCreate(w http.ResponseWriter, r *http.Request) {

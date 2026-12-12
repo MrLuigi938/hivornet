@@ -201,6 +201,15 @@ var migrations = []string{
 	CREATE TABLE IF NOT EXISTS custom_rules (id INTEGER PRIMARY KEY, created INTEGER NOT NULL, kind TEXT NOT NULL,
 	  product TEXT NOT NULL, cve TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, expr TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
 	  suggestion INTEGER NOT NULL DEFAULT 0);`,
+	// 7: Verknüpfung mit einem OIDC-Anbieter (oidc.go): Issuer und Subject zusammen eindeutig;
+	// oidc_auto = Konto wurde bei der ersten Anmeldung über OIDC angelegt (hash dann leer)
+	`ALTER TABLE users ADD COLUMN oidc_iss TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN oidc_sub TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN oidc_auto INTEGER NOT NULL DEFAULT 0;
+	CREATE UNIQUE INDEX IF NOT EXISTS users_oidc ON users(oidc_iss, oidc_sub) WHERE oidc_sub != '';`,
+	// 8: eigene Hintergrundbilder der Anmeldeseite (loginlook.go), öffentlich lesbar, nur Admins legen ab
+	`CREATE TABLE IF NOT EXISTS login_images (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL,
+	  data BLOB NOT NULL, created INTEGER NOT NULL);`,
 }
 
 func OpenStore(path string) (*Store, error) {

@@ -19,6 +19,12 @@ const (
 	injExpr = `(?:;|%3B|\$\(|%24%28|%60|\|\||%7C%7C|` + "`" + `)`
 	// dotdotExpr: "../" in gängigen Kodierungen
 	dotdotExpr = `(?:\.\./|\.\.%2f|%2e%2e|\.%2e|%252e%252e)`
+	// aspCookie: Cookieless-Sitzung von ASP.NET im Pfad, /(S(…))/ oder /(X(1)S(…))/
+	aspCookie = `/(?:\(|%28)[a-z](?:\(|%28)`
+	// iisDotQ: "..?" bzw. kodierte Punkte, an denen IIS und ASP.NET den Pfad verschieden trennen
+	iisDotQ = `(?:\.\.\?|\.\.%3f|%2e%2e|/\.\./)`
+	// iisCode: eingeschleuster VB.NET-Code (wie honeypot/lures_iis.go)
+	iisCode = `response\.(?:write|addheader|appendheader|output)|process\.start|processstartinfo|wscript\.shell|createobject|assembly\.load|environment\.(?:machinename|username|userdomainname|osversion|currentdirectory)|system\.io\.file`
 )
 
 var cveRules = []cveRule{
@@ -120,6 +126,12 @@ var cveRules = []cveRule{
 	rule("exchange-proxynotshell", ruleEx, "Microsoft Exchange", "CVE-2022-41040", "ProxyNotShell (PowerShell über autodiscover)", `/autodiscover/autodiscover\.json\?@[^\n]*(Protocol=|/powershell)`).overrides("exchange-proxyshell"),
 	rule("exchange-probe", ruleProbe, "Microsoft Exchange", "", "Outlook im Web gesucht", `/owa/auth/|/owa/?(\s|\?|$)|/ecp/(Current|default\.flt)`),
 	rule("sharepoint-toolshell", ruleEx, "Microsoft SharePoint", "CVE-2025-53770", "ToolShell (ToolPane.aspx)", `/_layouts/1[56]/ToolPane\.aspx[^\n]*DisplayMode=Edit`),
+	rule("iis-nemesiis", ruleEx, "Microsoft IIS / ASP.NET", "CVE-2026-142748", "NemesIIS (VB.NET über den Pfad, WinSxS)",
+		aspCookie+`[^\n]*(?:winsxs|/\.{3,}/|\.\.\.%2f|`+iisCode+`)|`+aspCookie+`[^\n?]{252,}|winsxs[^\n]*(?:/\.{3,}/|\.\.\?|%u201c|%e2%80%9c|`+iisCode+`)`),
+	rule("iis-pathequiv", ruleEx, "Microsoft IIS / ASP.NET", "CVE-2026-105519", "Zugriffsschutz umgangen (Cookieless, ..?, WebResource.axd)",
+		aspCookie+`[^\n]*`+iisDotQ+`[^\n]*webresource\.axd|`+aspCookie+`[^\n]*webresource\.axd[^\n]*`+iisDotQ+`|webresource\.axd[^\n]*`+aspCookie+`[^\n]*`+iisDotQ),
+	rule("iis-cookieless", ruleProbe, "Microsoft IIS / ASP.NET", "", "Cookieless-Sitzung im Pfad (Vorstufe NemesIIS)", aspCookie+`[^\n/]{0,200}(?:\)|%29)(?:\)|%29)/`),
+	rule("iis2bleed-shortname", ruleProbe, "Microsoft IIS (HTTP.sys)", "CVE-2026-145705", "IIS2Bleed: web.config über 8.3-Namen WEB~1.CON", `/web(?:~|%7e)1\.con(?:\s|\?|/|$)`),
 	rule("coldfusion-locale", ruleEx, "Adobe ColdFusion", "CVE-2010-2861", "Pfad-Traversal über locale", `/CFIDE/administrator/enter\.cfm\?locale=`+dotdotExpr),
 	rule("coldfusion-cfclient", ruleEx, "Adobe ColdFusion", "CVE-2023-26360", "Methodenaufruf über _cfclient", `\.cfc\?[^\n]*_cfclient=true`),
 	rule("coldfusion-wddx", ruleEx, "Adobe ColdFusion", "CVE-2023-29300", "Deserialisierung (wddxPacket)", `\.cfc[\s\S]*(_cfclient=true|argumentCollection=)[\s\S]*wddxPacket`).overrides("coldfusion-cfclient"),

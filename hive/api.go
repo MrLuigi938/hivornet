@@ -246,8 +246,10 @@ func (h *Hive) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, role := h.auth.Who(r)
+	linked, hasPW := h.userOIDC(u)
 	writeJSON(w, map[string]any{"username": u, "role": role, "version": version, "update": h.newerRelease(), "retention_days": h.retentionDays(),
-		"can_install": os.Getenv("HIVE_UPDATE_REQUEST") != "", "logs": logsEnabled() && role == "admin"})
+		"can_install": os.Getenv("HIVE_UPDATE_REQUEST") != "", "logs": logsEnabled() && role == "admin",
+		"oidc_linked": linked, "has_password": hasPW})
 }
 
 func (h *Hive) summary(w http.ResponseWriter, r *http.Request) {
@@ -982,6 +984,13 @@ func (h *Hive) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, ip := h.auth.User(r), clientIP(r)
+	// Konten ohne Passwort (über OIDC angelegt) bekommen hier keins: Ein altes Passwort gibt es
+	// nicht, und ein Setzen ohne Prüfung machte aus einer gestohlenen Sitzung einen dauerhaften
+	// Zugang am Anbieter vorbei.
+	if _, hasPW := h.userOIDC(user); !hasPW {
+		httpErr(w, 400, "Dieses Konto hat kein Passwort, die Anmeldung läuft über SSO. Ein Passwort lässt sich hier nicht setzen.")
+		return
+	}
 	if !h.auth.attempt(ip) { // N4 des dritten Audits: gleiche Drossel wie beim Login
 		httpErr(w, 429, "zu viele Fehlversuche, bitte 15 Minuten warten")
 		return

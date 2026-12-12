@@ -1,6 +1,6 @@
 // Hivornet Web-UI: Anmeldung, Navigation und alle Ansichten.
 import {
-  h, mount, api, AuthError, fmtNum, fmtBytes, fmtDur, fmtTime, fmtDateTime, relTime, toMs, store, flag, hideTip, panels, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE,
+  h, mount, api, frage, AuthError, fmtNum, fmtBytes, fmtDur, fmtTime, fmtDateTime, relTime, toMs, store, flag, hideTip, panels, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE,
 } from "./dom.js";
 import { worldMap, timeline, toplist, sparkline, svcName, svcColor, countryName } from "./charts.js";
 // Angriffe gebündelt (Seite "Angriffe", "Gerade aktiv" im Dashboard)
@@ -60,22 +60,60 @@ function skinHook(name, ...args) {
 
 async function boot() {
   try { state.user = await api("me", { noAuthRedirect: true }); } catch { state.user = null; }
+  await skinReady(); // Rahmen und Anmeldeseite erst bauen, wenn CSS und Modul des Themes da sind
+  const oidcMsg = oidcResult();
   if (!state.user) {
     // Frische Installation ohne Admin-Konto: Assistent statt Anmeldung
     const st = await api("setup", { noAuthRedirect: true }).catch(() => null);
     if (st && st.needed) return showSetup(st);
-    return showLogin();
+    return showLogin(oidcMsg);
   }
-  await skinReady(); // Rahmen erst bauen, wenn CSS und Modul des Themes da sind
+  if (oidcMsg) state.oidcMsg = oidcMsg; // Ergebnis einer Verknüpfung zeigt Einstellungen → Zugang
   renderShell();
   startStream();
   startLivePoll();
   route();
 }
 
-function showLogin(msg) {
+// Rückmeldung der OIDC-Anmeldung: Der Hive leitet nach /?oidc=<code> zurück. Nur feste Codes werden
+// übersetzt; der Parameter verschwindet danach aus der Adresse (Neuladen zeigt ihn nicht erneut).
+const OIDC_MSG = {
+  verknuepft: "Dein Konto ist jetzt mit der Einmalanmeldung verknüpft.",
+  aus: "Die Einmalanmeldung ist ausgeschaltet.",
+  abgelaufen: "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Fenster begonnen. Versuch es noch einmal.",
+  idp: "Der Anmeldedienst hat die Anmeldung abgebrochen.",
+  token: "Die Antwort des Anmeldedienstes ließ sich nicht prüfen. Ein Admin findet Details im Protokoll des Hives.",
+  "kein-konto": "Zu diesem Konto gibt es in Hivornet keinen Benutzer. Ein Admin kann ihn anlegen oder das automatische Anlegen einschalten.",
+  "name-vergeben": "Der Benutzername ist in Hivornet schon vergeben. Melde dich mit Passwort an und verknüpfe das Konto unter Einstellungen → Zugang.",
+  "schon-verknuepft": "Dieses Konto des Anmeldedienstes ist schon mit einem anderen Benutzer verknüpft.",
+  "zu-viele": "Zu viele Versuche. Warte ein paar Minuten.",
+  "nicht-angemeldet": "Zum Verknüpfen musst du angemeldet sein.",
+  "nicht-erreichbar": "Der Anmeldedienst ist nicht erreichbar. Versuch es später noch einmal oder melde dich mit Passwort an.",
+  "name-ungueltig": "Der Anmeldedienst liefert keinen gültigen Benutzernamen. Ein Admin kann unter Einstellungen → Zugang einen anderen Claim wählen.",
+  fehler: "Bei der Anmeldung ist ein Fehler im Hive aufgetreten.",
+  "passwort-noetig": "Zum Verknüpfen gib unter Einstellungen → Zugang dein Passwort ein.",
+  "andere-adresse": "Öffne Hivornet unter der Adresse, die beim Anmeldedienst als Weiterleitungsadresse eingetragen ist, und versuch es dort noch einmal.",
+};
+function oidcResult() {
+  const p = new URLSearchParams(location.search);
+  const code = p.get("oidc");
+  if (code === null) return "";
+  history.replaceState(null, "", location.pathname + location.hash);
+  return Object.hasOwn(OIDC_MSG, code) ? OIDC_MSG[code] : "Die Einmalanmeldung ist fehlgeschlagen.";
+}
+
+async function showLogin(msg) {
   stopStream();
   state.user = null;
+  const info = await api("oidc/info", { noAuthRedirect: true }).catch(() => null);
+  const oidc = info && info.enabled ? { label: info.label || "Mit SSO anmelden", href: "api/oidc/start?mode=login" } : null;
+  // neuLaden: Ein Theme kann nach der Anmeldung die Seite neu laden lassen (Rasterglas: eigene statt der
+  // vom Admin eingestellten Anmelde-Personalisierung).
+  const anmelden = async (username, password, { neuLaden = false } = {}) => {
+    await api("login", { method: "POST", body: { username, password }, noAuthRedirect: true });
+    if (neuLaden) location.reload(); else boot();
+  };
+  if (skinHook("login", app, { fehler: msg || "", anmelden, oidc })) return;
   const err = h("div", { class: "msg err", hidden: !msg }, msg || "");
   const user = h("input", { name: "username", autocomplete: "username", required: true, value: "admin" });
   const pass = h("input", { name: "password", type: "password", autocomplete: "current-password", required: true });
@@ -83,15 +121,15 @@ function showLogin(msg) {
     onsubmit: async (e) => {
       e.preventDefault();
       err.hidden = true;
-      try {
-        await api("login", { method: "POST", body: { username: user.value, password: pass.value }, noAuthRedirect: true });
-        boot();
-      } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      try { await anmelden(user.value, pass.value); } catch (ex) { err.textContent = ex.message; err.hidden = false; }
     },
   },
   h("div", { class: "brand" }, h("img", { src: "favicon.svg", alt: "" }), "Hivornet"),
-  err, h("label", null, "Benutzername", user), h("label", null, "Passwort", pass),
-  h("button", { class: "btn primary", type: "submit" }, "Anmelden"));
+  err,
+  // Einmalanmeldung als Link, nicht als Formular: form-action der CSP erlaubt keine Weiterleitung zum Anbieter
+  oidc ? [h("a", { class: "btn primary", href: oidc.href }, oidc.label), h("div", { class: "muted" }, "oder mit Passwort")] : null,
+  h("label", null, "Benutzername", user), h("label", null, "Passwort", pass),
+  h("button", { class: oidc ? "btn" : "btn primary", type: "submit" }, "Anmelden"));
   mount(app, h("div", { class: "login" }, form, credit(false)));
   pass.focus();
 }
@@ -108,7 +146,7 @@ function credit(inApp) {
     const btn = u.can_install && u.role === "admin" ? h("button", {
       class: "btn small",
       onclick: async () => {
-        if (!confirm(`Hivornet jetzt auf Version ${u.update.version} aktualisieren? Die Dienste starten dabei neu.`)) return;
+        if (!(await frage(`Auf Version ${u.update.version} aktualisieren?`, "Die Dienste starten dabei neu. Die Seite lädt danach von selbst neu.", { ja: "Jetzt aktualisieren", nein: "Später" }))) return;
         btn.disabled = true;
         try {
           await api("update", { method: "POST" });
@@ -353,9 +391,11 @@ async function route(opts = {}) {
   if (!mainEl) return;
   // Ungespeicherte Änderungen (Einstellungen): beim Wechsel nachfragen, sonst zurück zur alten Adresse
   const want = location.hash || "#/";
-  if (state.leaveGuard && shownHash !== null && want !== shownHash && !state.leaveGuard()) {
+  if (state.leaveGuard && shownHash !== null && want !== shownHash) {
+    // erst zurück zur alten Adresse, dann fragen; bei Ja weiter zum Ziel
     history.replaceState(null, "", shownHash);
-    return;
+    if (!(await state.leaveGuard())) return;
+    history.replaceState(null, "", want);
   }
   shownHash = want;
   const quiet = opts.quiet === true && mainEl.firstChild;
@@ -376,9 +416,22 @@ async function route(opts = {}) {
   // landet eine verspätete Ansicht in einem Behälter, der nicht mehr angezeigt wird,
   // und ihre Live-Handler und Timer werden sofort wieder abgeräumt.
   const seq = ++routeSeq;
-  const host = h("div", null, quiet ? null : h("p", { class: "muted" }, "Lade …"));
+  const host = h("div", null, quiet ? null : h("p", { class: "muted laden" }, h("i", { class: "rg-laden", "aria-hidden": "true" }), "Lade …"));
+  // Zeigt ein Theme den Wechsel selbst (themes.js: wechsel), wird die neue Seite unsichtbar vorbereitet:
+  // Die alte bleibt stehen, bis die neue fertig ist, höchstens WECHSEL_WARTEN ms, dann erscheint „Lade …“.
+  // So deckt die Blende die fertige Seite auf, statt dass der Inhalt hinterher hineinspringt.
+  let gezeigt = quiet, stage = null, zeigeTimer = null;
+  const zeige = () => {
+    if (gezeigt || seq !== routeSeq) return;
+    gezeigt = true;
+    clearTimeout(zeigeTimer);
+    const st = stage;
+    const tun = () => { if (st) mount(topEl, [...st.childNodes]); if (topTarget === st) topTarget = null; mount(mainEl, host); };
+    if (skinHook("wechsel", { tun, hash, navHash }) !== true) tun();
+  };
   if (quiet) topTarget = h("div");
-  else { topTarget = null; mount(mainEl, host); }
+  else if (typeof activeSkin().mod?.wechsel === "function") { stage = topTarget = h("div"); zeigeTimer = setTimeout(zeige, WECHSEL_WARTEN); }
+  else { topTarget = null; mount(mainEl, host); gezeigt = true; }
   const cleanups = [];
   const cleanupAll = () => cleanups.splice(0).forEach((f) => f());
   state.cleanup = cleanupAll;
@@ -391,6 +444,7 @@ async function route(opts = {}) {
     };
     await view(host, ctx, ...(m || []).slice(1).map((x) => (x == null ? "" : decodeURIComponent(x))));
     if (seq !== routeSeq) cleanupAll();
+    else if (!quiet) zeige();
     else if (quiet) {
       // erst jetzt austauschen; Scrollstelle und Höhe halten, damit nichts springt
       const y = window.scrollY;
@@ -407,9 +461,11 @@ async function route(opts = {}) {
     if (quiet) { topTarget = null; return; } // stille Aktualisierung fehlgeschlagen: alte Fassung stehen lassen
     if (e instanceof AuthError) return showLogin("Bitte erneut anmelden.");
     mount(host, h("div", { class: "msg err" }, "Fehler: " + e.message));
+    zeige();
   }
 }
 let routeSeq = 0;
+const WECHSEL_WARTEN = 350; // ms, so lange bleibt die alte Seite beim Wechsel stehen (Regel: niemand wartet)
 let shownHash = null; // zuletzt angezeigte Adresse (für state.leaveGuard)
 
 // ---------- gemeinsame Bausteine ----------
@@ -764,7 +820,7 @@ async function viewSessions(el, ctx, query = "") {
   const yes = (n, cls = "") => (n ? h("span", { class: "badge " + cls }, fmtNum(n)) : h("span", { class: "muted" }, "–"));
   const stufeOf = (r) => (r.downloads ? 4 : r.commands ? 3 : r.success ? 2 : 1);
   async function load() {
-    mount(box, h("p", { class: "muted" }, "Lade …"));
+    mount(box, h("p", { class: "muted laden" }, h("i", { class: "rg-laden", "aria-hidden": "true" }), "Lade …"));
     const rows = await api("sessions?" + sharedParams(sf));
     if (!ctx.current()) return;
     info.textContent = plural(rows.length, "Sitzung", "Sitzungen") + (rows.length >= 200 ? " (die neuesten 200)" : "");
@@ -942,7 +998,7 @@ function updateCard(u) {
     const installBtn = admin && st.can_install && st.available ? h("button", {
       class: "btn primary",
       onclick: async () => {
-        if (!confirm(`Jetzt auf Version ${st.available.version} aktualisieren? Die Dienste starten dabei neu.`)) return;
+        if (!(await frage(`Auf Version ${st.available.version} aktualisieren?`, "Die Dienste starten dabei neu. Die Seite lädt danach von selbst neu.", { ja: "Jetzt aktualisieren", nein: "Später" }))) return;
         installBtn.disabled = true;
         try {
           await api("update", { method: "POST" });

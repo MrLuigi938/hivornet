@@ -1,0 +1,152 @@
+/* Rasterglas: verbindliche Werte. In Programmen unverändert lassen. Geändert wird nur im Projekt Rasterglas.
+   Programm:  <html data-programm="heimdeck|stash|moonjelly|dockdeck|hivornet|tubesy">
+   Modus:     <html data-modus="hell|dunkel">, ohne Angabe gilt die Einstellung des Systems
+   Dichte:    <html data-dichte="kompakt">, Bewegung aus: <html data-bewegung="aus"> */
+
+/* Instrument Sans, SIL Open Font License, siehe schrift/OFL.txt */
+@font-face { font-family: "Instrument Sans"; src: url("schrift/InstrumentSans.ttf") format("truetype"); font-weight: 400 700; font-stretch: 75% 100%; font-display: swap; }
+
+/* Als Zeit angemeldet, damit auch JavaScript die fertigen Werte lesen kann */
+@property --rg-t-druck { syntax: "<time>"; inherits: true; initial-value: .1s; }
+@property --rg-t-kurz { syntax: "<time>"; inherits: true; initial-value: .2s; }
+@property --rg-t-mittel { syntax: "<time>"; inherits: true; initial-value: .38s; }
+@property --rg-t-lang { syntax: "<time>"; inherits: true; initial-value: .48s; }
+@property --rg-t-punkte { syntax: "<time>"; inherits: true; initial-value: .8s; }
+@property --rg-t-auftritt { syntax: "<time>"; inherits: true; initial-value: .9s; }
+@property --rg-t-fuellen { syntax: "<time>"; inherits: true; initial-value: 1.5s; }
+@property --stand { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+
+:root {
+  color-scheme: light dark;
+
+  /* Grundton: Alle Flächen leiten sich davon ab, nie fast weiß, nie fast schwarz. Er folgt dem Akzent des Programms,
+     so hat jedes Programm seine eigene Farbfamilie. Ein Programm kann mit --rg-grundton einen eigenen Ton setzen,
+     der Nutzer stellt ihn in den Einstellungen ein (dann steht --rg-ton am <html> und geht vor).
+     --rg-ton 0 bis 360, --rg-satt 0 (grau) bis 1.4, --rg-licht -.03 bis .03 (dunkler, heller) */
+  --rg-ton: var(--rg-grundton, var(--rg-farbton));
+  --rg-satt: 1;
+  --rg-licht: 0;
+
+  /* Flächen und Text. Schreibweise: oklch(Helligkeit Sättigung Farbton), erst Tag, dann Nacht */
+  --rg-grund: light-dark(oklch(calc(.73 + var(--rg-licht)) calc(.034 * var(--rg-satt)) var(--rg-ton)), oklch(calc(.28 + var(--rg-licht)) calc(.028 * var(--rg-satt)) var(--rg-ton)));
+  --rg-flaeche: light-dark(oklch(calc(.86 + var(--rg-licht)) calc(.02 * var(--rg-satt)) var(--rg-ton)), oklch(calc(.34 + var(--rg-licht)) calc(.024 * var(--rg-satt)) var(--rg-ton)));
+  --rg-feld: light-dark(oklch(calc(.815 + var(--rg-licht)) calc(.024 * var(--rg-satt)) var(--rg-ton)), oklch(calc(.38 + var(--rg-licht)) calc(.023 * var(--rg-satt)) var(--rg-ton)));
+  --rg-rille: light-dark(oklch(calc(.69 + var(--rg-licht)) calc(.032 * var(--rg-satt)) var(--rg-ton)), oklch(calc(.42 + var(--rg-licht)) calc(.023 * var(--rg-satt)) var(--rg-ton)));
+  --rg-rand: light-dark(oklch(.47 .025 var(--rg-ton)), oklch(.76 .02 var(--rg-ton)));
+  --rg-text: light-dark(oklch(.16 .012 var(--rg-ton)), oklch(.965 .006 var(--rg-ton)));
+  --rg-text-leise: light-dark(oklch(.27 .022 var(--rg-ton)), oklch(.87 .015 var(--rg-ton)));
+  --rg-schatten: light-dark(oklch(.32 .05 var(--rg-ton)), oklch(.1 .025 var(--rg-ton)));
+
+  /* Status: erscheint nur, wenn etwas zu melden ist, und nie ohne Symbol oder Text */
+  --rg-warnung: light-dark(oklch(.55 .18 38), oklch(.73 .17 42));
+  --rg-warnung-text: light-dark(oklch(.34 .11 38), oklch(.85 .1 45));
+  --rg-fehler: light-dark(oklch(.34 .135 27), oklch(.82 .11 25));
+  --rg-auf-fehler: light-dark(oklch(1 0 0), oklch(.18 .06 25));
+  --rg-gut: light-dark(oklch(.315 .08 152), oklch(.82 .13 155));
+  --rg-uebergang: light-dark(oklch(.66 .11 75), oklch(.7 .1 75));
+
+  /* Nur für das Herz in der Fußzeile. Es meldet nichts, deshalb nicht --rg-fehler */
+  --rg-herz: light-dark(oklch(.5 .19 15), oklch(.72 .17 15));
+
+  /* Stufen 0 bis 4, etwa für Angriffe in Hivornet */
+  --rg-stufe-0: light-dark(oklch(.52 .015 165), oklch(.68 .015 165));
+  --rg-stufe-1: light-dark(oklch(.51 .07 80), oklch(.72 .08 80));
+  --rg-stufe-2: light-dark(oklch(.53 .12 62), oklch(.76 .12 68));
+  --rg-stufe-3: light-dark(oklch(.54 .18 38), oklch(.73 .17 42));
+  --rg-stufe-4: light-dark(oklch(.38 .15 27), oklch(.8 .12 25));
+
+  /* Glas: nur für Bedienbares */
+  --rg-glas: light-dark(#ffffff8c, #ffffff30);
+  --rg-glas-licht: linear-gradient(160deg, light-dark(#ffffffd9, #ffffff5c), light-dark(#ffffff40, #ffffff12) 45%, light-dark(#ffffff99, #ffffff3d));
+  --rg-glas-kante: inset 0 0 0 1px light-dark(#ffffffd0, #ffffff5c), inset 0 2px 3px light-dark(#ffffff, #ffffff80), 0 3px 9px light-dark(#0000002e, #00000099), 0 0 0 .5px light-dark(#00000030, #00000000);
+
+  /* Schrift: sechs Stufen, zwei Stärken für Text (400, 500) und eine für Betonung (600) */
+  --rg-schrift: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --rg-schrift-code: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --rg-s-klein: 14px;
+  --rg-s-text: 16px;
+  --rg-s-gross: 20px;
+  --rg-s-abschnitt: 26px;
+  --rg-s-zahl: 48px;
+  --rg-s-titel: 60px;
+
+  /* Abstände */
+  --rg-a1: 4px; --rg-a2: 8px; --rg-a3: 12px; --rg-a4: 16px;
+  --rg-a5: 24px; --rg-a6: 32px; --rg-a7: 48px; --rg-a8: 64px;
+
+  /* Formen. --rg-ecken stellt der Nutzer ein: 1 rund, .55 normal, .2 eckig */
+  --rg-ecken: 1;
+  --rg-r-klein: calc(10px * var(--rg-ecken));
+  --rg-r-mittel: calc(16px * var(--rg-ecken));
+  --rg-r-gross: calc(20px * var(--rg-ecken));
+
+  /* Höhen. Was nebeneinander steht, ist gleich hoch (KONZEPT.md, Abschnitt 6)
+     --rg-h          Knöpfe, Eingaben, Auswahl: 48 px
+     --rg-h-niedrig  kleine Knöpfe in Tabellen und Zeilen, nie neben einer Eingabe: 36 px
+     --rg-h-leiste   Kopfleiste und Auswahlleisten (.rg-wahl) samt allem, was daneben steht: 54 px */
+  --rg-h: 48px;
+  --rg-h-niedrig: 36px;
+  --rg-h-leiste: calc(max(36px, var(--rg-h) - 4px) + 10px);
+
+  /* Breiten */
+  --rg-breite: 1280px;       /* Inhalt einer Seite höchstens */
+  --rg-breite-text: 720px;   /* Fließtext und Formulare höchstens */
+  --rg-breite-seite: 260px;  /* Seitennavigation links */
+
+  /* Punkte: Abstand und Radius. Nie enger setzen. */
+  --rg-p-grund: 20px;
+  --rg-p-leiste: 8px;
+  --rg-punkte: radial-gradient(circle, #000 2.3px, #0000 2.9px) 0 0 / 8px 8px;
+
+  /* Bewegung */
+  --rg-tempo: 1;                                   /* 0.001 heißt praktisch aus, 4 ist Zeitlupe */
+  --rg-t-druck: calc(.1s * var(--rg-tempo));       /* Drücken, Verschwinden von Menüs */
+  --rg-t-kurz: calc(.2s * var(--rg-tempo));       /* Zeiger darauf, Menüs */
+  --rg-t-mittel: calc(.38s * var(--rg-tempo));     /* Dialoge, Hinweise, Kacheln */
+  --rg-t-lang: calc(.48s * var(--rg-tempo));       /* Glas, Seitenpanel */
+  --rg-t-punkte: calc(.8s * var(--rg-tempo));      /* Punkte füllen sich, Bereich wechseln */
+  --rg-t-auftritt: calc(.9s * var(--rg-tempo));    /* Kacheln heben sich aus dem Grund, Werte laufen um */
+  --rg-t-fuellen: calc(1.5s * var(--rg-tempo));    /* Punkte, die etwas zeigen: Warnkante, Punktblende. Hält niemanden auf */
+  --rg-k-an: cubic-bezier(.2, .8, .2, 1);          /* ankommen: bremst weich */
+  --rg-k-sanft: cubic-bezier(.25, .6, .25, 1);     /* sanft: Auftritt und Bereichswechsel, ohne harten Anfang */
+  --rg-k-ruhig: cubic-bezier(.45, .05, .35, 1);    /* ruhig: sanft los, sanft an. Für alles, was sich füllt */
+  --rg-k-weg: cubic-bezier(.4, 0, 1, 1);           /* gehen: beschleunigt */
+  --rg-k-glas: cubic-bezier(.3, 1.2, .5, 1);       /* gleiten: ein Hauch Schwung, nur für Glas und Drücken */
+
+  /* Akzent: nur der Farbton wechselt, Helligkeit und Sättigung sind fest. Dadurch bleibt jeder Ton lesbar. */
+  --rg-farbton: 168;
+  --rg-akzent: light-dark(oklch(.4 .092 var(--rg-farbton)), oklch(.76 .125 var(--rg-farbton)));
+  --rg-auf-akzent: light-dark(oklch(1 0 0), oklch(.17 .03 var(--rg-farbton)));
+}
+
+/* Die Wahl des Nutzers geht immer vor, auch wenn die Seite eingebettet ist und der Rahmen ein eigenes Schema setzt
+   (claude.ai, Desktop-Programme). Deshalb auch am body und mit !important. */
+[data-modus="hell"], [data-modus="hell"] body { color-scheme: light !important; }
+[data-modus="dunkel"], [data-modus="dunkel"] body { color-scheme: dark !important; }
+
+/* Voreinstellung je Programm: Akzent, der Grundton folgt ihm. Was der Nutzer wählt, steht als style="--rg-farbton: 210" am <html> und geht vor. */
+[data-programm="heimdeck"] { --rg-farbton: 168; }
+[data-programm="moonjelly"] { --rg-farbton: 245; }
+[data-programm="stash"] { --rg-farbton: 305; }
+[data-programm="dockdeck"] { --rg-farbton: 212; }
+[data-programm="hivornet"] { --rg-farbton: 125; }
+[data-programm="tubesy"] { --rg-farbton: 5; }
+
+/* Tag: leiser Text etwas kräftiger, damit er auf farbigem Grund trägt */
+[data-modus="hell"] { --rg-leise-staerke: 500; }
+@media (prefers-color-scheme: light) { :root:not([data-modus]) { --rg-leise-staerke: 500; } }
+
+[data-dichte="kompakt"] {
+  --rg-h: 36px;
+  --rg-s-zahl: 38px;
+  --rg-s-titel: 46px;
+  --rg-a4: 12px; --rg-a5: 16px; --rg-a6: 24px;
+}
+
+/* Bewegung aus: durch den Nutzer in den Einstellungen oder durch das Betriebssystem */
+:root[data-bewegung="aus"] { --rg-tempo: .001; }
+
+/* Ecken: vom Nutzer gewählt */
+[data-ecken="normal"] { --rg-ecken: .55; }
+[data-ecken="eckig"] { --rg-ecken: .2; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-bewegung="an"]) { --rg-tempo: .001; } }

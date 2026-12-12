@@ -1,0 +1,443 @@
+/* Theme „Rasterglas“: gemeinsame Designsprache unserer Programme (Quelle C:\claude\rasterglas, Dateien unverändert in web/rasterglas/).
+   Ausnahme von der Regel in themes.js: Die drei @import laden die Systemdateien. Deren Regeln beginnen nicht mit
+   html[data-skin="rasterglas"], sind aber fast alle an rg-Klassen oder --rg-Werte gebunden und verschwinden mit
+   dieser Datei, sobald ein anderes Theme gewählt wird (themes.js entfernt den <link> samt Importen).
+   Alles Weitere hier lenkt die Werte des Standards (style.css) auf Rasterglas um, damit jede Seite mitzieht,
+   und gibt den Bausteinen des Standards Form, Maße und Schrift von Rasterglas. Eigene Klassen: hv-. */
+@import url("../rasterglas/werte.css");
+@import url("../rasterglas/rasterglas.css");
+@import url("../rasterglas/bewegung.css");
+
+/* ---------- Farbschema von Hivornet (von Luis gewählt: „Moos auf Schiefer“) ----------
+   Akzent Moos 125 (Voreinstellung aus werte.css), Grundton kühles Schiefer 220: Die warmen Angriffsstufen
+   heben sich darauf am deutlichsten ab. Was der Nutzer einstellt (--rg-ton, --rg-farbton am <html>), geht vor. */
+html[data-skin="rasterglas"][data-programm="hivornet"] { --rg-farbton: 125; --rg-grundton: 220; }
+
+/* ---------- Werte des Standards → Rasterglas ---------- */
+html[data-skin="rasterglas"]:root {
+  --page: var(--rg-grund); --surface: var(--rg-flaeche); --surface-2: var(--rg-feld); --surface-3: var(--rg-rille);
+  --text: var(--rg-text); --text-2: var(--rg-text-leise); --muted: var(--rg-text-leise);
+  --grid: color-mix(in oklab, var(--rg-rand) 22%, transparent); --axis: color-mix(in oklab, var(--rg-rand) 45%, transparent);
+  --border: color-mix(in oklab, var(--rg-rand) 24%, transparent);
+  --accent: var(--rg-akzent); --on-accent: var(--rg-auf-akzent);
+  --live: var(--rg-stufe-3); --land: var(--rg-rille); --heat: var(--rg-stufe-3); --dot: var(--rg-akzent); --map-bg: transparent;
+  /* Dienste: acht Töne im Abstand von 45 Grad, ausgehend vom Akzent, mit dessen Helligkeit. Darauf steht --rg-auf-akzent. */
+  --s1: light-dark(oklch(.42 .1 var(--rg-farbton)), oklch(.76 .12 var(--rg-farbton)));
+  --s2: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 135)), oklch(.76 .12 calc(var(--rg-farbton) + 135)));
+  --s3: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 270)), oklch(.76 .12 calc(var(--rg-farbton) + 270)));
+  --s4: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 45)), oklch(.76 .12 calc(var(--rg-farbton) + 45)));
+  --s5: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 180)), oklch(.76 .12 calc(var(--rg-farbton) + 180)));
+  --s6: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 315)), oklch(.76 .12 calc(var(--rg-farbton) + 315)));
+  --s7: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 90)), oklch(.76 .12 calc(var(--rg-farbton) + 90)));
+  --s8: light-dark(oklch(.42 .1 calc(var(--rg-farbton) + 225)), oklch(.76 .12 calc(var(--rg-farbton) + 225)));
+  --other: var(--rg-stufe-0);
+  --sev0: var(--rg-stufe-0); --sev1: var(--rg-stufe-1); --sev2: var(--rg-stufe-2); --sev3: var(--rg-stufe-3); --sev4: var(--rg-stufe-4);
+  --attack: var(--rg-fehler);
+  --good: var(--rg-gut); --good-text: var(--rg-gut); --warning: var(--rg-warnung); --critical: var(--rg-fehler);
+  --code-bg: var(--rg-feld); --shadow: 0 18px 40px -12px color-mix(in oklab, var(--rg-schatten) 70%, transparent);
+  --radius: var(--rg-r-gross);
+  font-family: var(--rg-schrift);
+}
+
+/* ---------- Mindestgröße der Schrift (14 px), aus style.css erzeugt ----------
+   Jede Regel des Standards mit kleinerer Schrift bekommt hier --rg-s-klein. Neu erzeugen, wenn sich style.css ändert. */
+html[data-skin="rasterglas"] code,
+html[data-skin="rasterglas"] pre,
+html[data-skin="rasterglas"] .mono { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] h2 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .nav a { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .livepill { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .usermenu > button { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .usermenu .avatar { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .usermenu .menu .info { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .usermenu .menu .row { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .top .lead { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .seg button { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .range-warn { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-more { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .btn.small { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fchip { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .card .head .hint { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .tile .label { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .tile .value small { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .tile .hint { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .toplist li { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] table { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] thead th { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .xn { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .badge { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .badge.cc { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aireply summary { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aireply pre { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .legend { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .axis-label { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .mapbox .scale { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .mapbox .hint { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .alist .where { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .alist .when { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .alist .sum { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .alist .chip { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .alist .detail { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .atk .where { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .atk .right { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .atk .l2 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .strip .t { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fact .k { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .pill { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .atk .foot { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .stz button span { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .stz button small { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .who .ip { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .who .w { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .l1 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .l1 .cnt { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .l2 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar .when { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .grp-same { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fs h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fs li { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .act-row { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .layout-pick .lp { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .layout-pick.gross .lp { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .layout-pick .lp-desc { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .theme-list .th { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .theme-list .th span { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .evrow { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .note-box { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .taglist .desc { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .mono-list { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] pre.plain { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hero .t2 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .facts-row .k { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .term { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .form-row .help { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .subnav a { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .save-status { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .dirty-badge { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] table.ports td.hint { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .credit { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .login label { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] pre.log { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .cg-phase { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .cg-count { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .cg-label { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .cg-sub { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ch-legend { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .chip { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .chip.mitre { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-small { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-rank .i { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-mix i { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-legend { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-cols span { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-code { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-phase h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-none { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-pat .t { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-cap { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-ind .row .muted { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-ips { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-fp .hdr span { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-hero .eq span { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-gantt .row { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-gantt .axis { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-daysep { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-news .when { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-news .s { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-heat { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-heat .hd { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .aw-pair .arrow { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .cve-details { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .xp-hits code { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ai-brief .k { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .brute-hint { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .brute-stats { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hs-h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hs-axis { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hs-legend { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hs-term { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hs-row { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-label { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-sub { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-legend { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-chart .hw-axis { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-side-t { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-svc-top { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .hw-note { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .panel-tab { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .panel-tab .count { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-funnel .l { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-funnel .h { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-st { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] td.fd-errtext { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-tabs button { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-tabs .n { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-hash { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-out { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .small { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-kicker { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-facts .k { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-subtabs button { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-box h3 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] dl.fd-kv { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-code { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] table.fd-mini { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-ioc { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-ioc .t { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-audit .h { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-pre { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-ai .q { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-ai .a { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .ar-prof { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-h4 { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-fold > summary { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-strs { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .fd-str .chip { font-size: var(--rg-s-klein); }
+
+/* Zwei Stellen setzen die Schriftgröße aus JavaScript (el.style); auch sie bekommen mindestens 14 px */
+html[data-skin="rasterglas"] :is([style*="font-size: 12.5px"], [style*="font-size: 13px"]) { font-size: var(--rg-s-klein) !important; }
+
+/* ---------- Seite, Rahmen ---------- */
+html[data-skin="rasterglas"] body { background: var(--rg-grund); font-size: var(--rg-s-text); line-height: 1.5; }
+html[data-skin="rasterglas"] .hv-seite { display: flex; flex-direction: column; min-height: 100vh; max-width: var(--rg-breite); margin: 0 auto; padding: var(--rg-a5) var(--rg-a6) 0; }
+html[data-skin="rasterglas"] .hv-seite > main { flex: 1; min-width: 0; padding-top: var(--rg-a6); }
+html[data-skin="rasterglas"] .hv-kopf { position: relative; z-index: 20; flex-wrap: nowrap; } /* wie die Vorlage nicht mitlaufend: Schrift liegt frei auf dem Grund, ohne Kasten dahinter */
+html[data-skin="rasterglas"] .hv-kopf > .name .hv-logo { width: 32px; height: 32px; }
+/* Acht Bereiche passen nicht immer: die Leiste rollt waagerecht, statt sich zu überschneiden */
+html[data-skin="rasterglas"] .hv-kopf > .hv-nav { flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
+html[data-skin="rasterglas"] .hv-kopf > .hv-nav::-webkit-scrollbar { display: none; }
+html[data-skin="rasterglas"] .hv-kopf > .hv-nav > :is(a, button) { padding: 0 14px; }
+html[data-skin="rasterglas"] .hv-navmehr .rg-symbol { width: 16px; height: 16px; }
+html[data-skin="rasterglas"] .hv-kopf .livepill { min-height: var(--rg-h-leiste); padding: 0 var(--rg-a4); border: 0; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); color: var(--rg-text); font-size: var(--rg-s-klein); white-space: nowrap; }
+html[data-skin="rasterglas"] .hv-kopf .livepill a { color: var(--rg-text); }
+/* Punkt im Live-Feld: voll = verbunden, Ring = getrennt (Zustand nie nur über Farbe). Kein Blinken. */
+html[data-skin="rasterglas"] .livepill i { width: 10px; height: 10px; background: none; box-shadow: inset 0 0 0 2px var(--rg-rand); animation: none; }
+html[data-skin="rasterglas"] .livepill.on i { background: var(--rg-gut); box-shadow: none; animation: none; }
+html[data-skin="rasterglas"] .hv-kopf .usermenu > button { min-height: var(--rg-h-leiste); padding: 0 var(--rg-a4) 0 var(--rg-a2); border: 0; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); color: var(--rg-text); font-size: var(--rg-s-text); font-weight: 500; }
+html[data-skin="rasterglas"] .hv-kopf .usermenu > button:hover { box-shadow: var(--rg-glas-kante); }
+html[data-skin="rasterglas"] .usermenu .avatar { width: 38px; height: 38px; background: var(--rg-akzent); color: var(--rg-auf-akzent); font-size: var(--rg-s-text); font-weight: 600; }
+html[data-skin="rasterglas"] .usermenu .menu { top: calc(100% + var(--rg-a2)); min-width: 260px; padding: 7px; border: 0; border-radius: var(--rg-r-mittel); background: var(--rg-flaeche); box-shadow: 0 0 0 1px var(--rg-rille), 0 18px 40px -12px color-mix(in oklab, var(--rg-schatten) 80%, transparent); }
+html[data-skin="rasterglas"] .usermenu .menu a, html[data-skin="rasterglas"] .usermenu .menu button.item { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: var(--rg-r-klein); font-size: var(--rg-s-text); }
+html[data-skin="rasterglas"] .usermenu .menu a:hover, html[data-skin="rasterglas"] .usermenu .menu button.item:hover { background: var(--rg-rille); }
+html[data-skin="rasterglas"] .usermenu .menu .info { padding: var(--rg-a2) 12px; color: var(--rg-text-leise); font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .usermenu .menu hr { border-top-color: var(--rg-rille); }
+/* Handy: Bereiche unten, „Mehr“ öffnet die übrigen */
+html[data-skin="rasterglas"] .hv-unten { position: fixed; z-index: 30; inset: auto var(--rg-a4) var(--rg-a3); }
+html[data-skin="rasterglas"] .hv-unten .rg-wahl.unten { width: 100%; }
+html[data-skin="rasterglas"] .hv-mehr { position: fixed; inset: auto var(--rg-a4) calc(var(--rg-a3) + 72px) auto; }
+
+/* ---------- Seitenkopf ---------- */
+html[data-skin="rasterglas"] .top { gap: var(--rg-a3) var(--rg-a5); margin-bottom: var(--rg-a6); min-height: var(--rg-h); align-items: flex-end; }
+html[data-skin="rasterglas"] .top h1, html[data-skin="rasterglas"] h1 { font-size: var(--rg-s-titel); line-height: 1.02; font-weight: 500; letter-spacing: -.045em; text-wrap: balance; }
+html[data-skin="rasterglas"] .top .lead { color: var(--rg-text-leise); font-size: var(--rg-s-text); }
+html[data-skin="rasterglas"] h2 { margin: 0 0 var(--rg-a3); font-size: var(--rg-s-gross); line-height: 1.3; font-weight: 500; letter-spacing: -.015em; text-transform: none; color: var(--rg-text); }
+html[data-skin="rasterglas"] h3 { margin: var(--rg-a4) 0 var(--rg-a2); font-size: var(--rg-s-text); font-weight: 600; color: var(--rg-text); }
+html[data-skin="rasterglas"] .muted, html[data-skin="rasterglas"] .sub { color: var(--rg-text-leise); font-weight: var(--rg-leise-staerke, 400); }
+html[data-skin="rasterglas"] a { color: var(--rg-text); text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+html[data-skin="rasterglas"] a:hover { text-decoration-style: solid; }
+html[data-skin="rasterglas"] :is(.hv-kopf, .usermenu, .rg-wahl, .subnav, .btn, .rg-knopf, .rg-fuss .neu) a,
+html[data-skin="rasterglas"] :is(.hv-kopf, .rg-wahl, .subnav) > a,
+html[data-skin="rasterglas"] :is(a.btn, a.rg-knopf, a.tile, .tile a, .card .head a) { text-decoration: none; }
+html[data-skin="rasterglas"] code, html[data-skin="rasterglas"] pre, html[data-skin="rasterglas"] .mono { font-family: var(--rg-schrift-code); }
+
+/* ---------- Flächen: Karten und Kacheln sind matt, ohne Rand ---------- */
+html[data-skin="rasterglas"] .card { padding: var(--rg-a5); border: 0; border-radius: var(--rg-r-gross); background: var(--rg-flaeche);
+  box-shadow: inset 0 1px 0 light-dark(#ffffff80, #ffffff1f), 0 1px 2px color-mix(in oklab, var(--rg-schatten) 26%, transparent), 0 14px 26px -14px color-mix(in oklab, var(--rg-schatten) 70%, transparent); }
+html[data-skin="rasterglas"] .card .head { gap: var(--rg-a2) var(--rg-a3); margin-bottom: var(--rg-a4); }
+html[data-skin="rasterglas"] .card .head .hint, html[data-skin="rasterglas"] .tile .label, html[data-skin="rasterglas"] .tile .hint { color: var(--rg-text-leise); font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .tile { padding: var(--rg-a4) 20px; }
+html[data-skin="rasterglas"] .tile .value { font-size: var(--rg-s-zahl); font-weight: 500; line-height: 1.05; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+html[data-skin="rasterglas"] .tile .value small { font-size: var(--rg-s-klein); letter-spacing: 0; color: var(--rg-text-leise); }
+/* Alarm: Fläche bleibt matt, die Warnung steht als Punktkante unten (wie .rg-kachel.warnung) */
+html[data-skin="rasterglas"] .tile.alarm { position: relative; overflow: hidden; background: var(--rg-flaeche); padding-bottom: 36px; }
+html[data-skin="rasterglas"] .tile.alarm::after { content: ""; position: absolute; inset: auto 0 0; height: 16px; background: var(--rg-warnung); -webkit-mask: var(--rg-punkte); mask: var(--rg-punkte); }
+html[data-skin="rasterglas"] .tile.alarm .value { color: var(--rg-warnung-text); }
+
+/* ---------- Knöpfe (wie .rg-knopf, auf Flächen leise) ---------- */
+html[data-skin="rasterglas"] .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--rg-h); padding: 0 22px; border: 0; border-radius: var(--rg-r-mittel);
+  background: var(--rg-rille); color: var(--rg-text); font-size: var(--rg-s-text); font-weight: 600; white-space: nowrap;
+  transition: transform var(--rg-t-kurz), box-shadow var(--rg-t-kurz), filter var(--rg-t-kurz); }
+html[data-skin="rasterglas"] .btn:hover:not(:disabled) { background: var(--rg-rille); box-shadow: var(--rg-glas-kante); }
+html[data-skin="rasterglas"] .btn:active:not(:disabled) { transform: scale(.97); filter: brightness(.94); }
+html[data-skin="rasterglas"] .btn.primary { background: var(--rg-akzent); color: var(--rg-auf-akzent);
+  box-shadow: inset 0 0 0 1px #ffffff55, inset 0 2px 3px #ffffff70, inset 0 -4px 7px #0000002e, 0 5px 14px -5px var(--rg-akzent); }
+html[data-skin="rasterglas"] .btn.primary:hover:not(:disabled) { background: var(--rg-akzent); filter: brightness(1.08); }
+html[data-skin="rasterglas"] .btn.danger { background: none; color: var(--rg-fehler); box-shadow: inset 0 0 0 1.5px currentColor; }
+html[data-skin="rasterglas"] .btn.danger.voll { background: var(--rg-fehler); color: var(--rg-auf-fehler); box-shadow: none; }
+html[data-skin="rasterglas"] .btn.danger.voll:hover:not(:disabled) { background: var(--rg-fehler); filter: brightness(1.06); }
+html[data-skin="rasterglas"] .btn.small { min-height: var(--rg-h-niedrig); padding: 0 14px; border-radius: calc(12px * var(--rg-ecken)); font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] .btn.link { min-height: 0; padding: 0; background: none; box-shadow: none; color: var(--rg-text); text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+html[data-skin="rasterglas"] .btn:disabled { background: var(--rg-feld); color: var(--rg-text-leise); box-shadow: none; cursor: not-allowed; opacity: 1; }
+
+/* ---------- Eingaben (wie .rg-eingabe) ---------- */
+html[data-skin="rasterglas"] :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) {
+  min-height: var(--rg-h); padding: 0 16px; border: 1px solid var(--rg-rand); border-radius: calc(14px * var(--rg-ecken));
+  background: var(--rg-feld); color: var(--rg-text); font-size: var(--rg-s-text); transition: border-color var(--rg-t-kurz); }
+html[data-skin="rasterglas"] textarea { padding: 12px 16px; line-height: 1.5; }
+html[data-skin="rasterglas"] :is(input, select, textarea):hover:not(:disabled) { border-color: var(--rg-text); }
+html[data-skin="rasterglas"] :is(input, select, textarea)::placeholder { color: var(--rg-text-leise); opacity: 1; }
+html[data-skin="rasterglas"] :is(input, select, textarea):focus { outline: none; }
+html[data-skin="rasterglas"] :is(input, select, textarea, button, a, summary):focus-visible { outline: 3px solid var(--rg-text); outline-offset: 3px; }
+html[data-skin="rasterglas"] input:is([type=checkbox], [type=radio]) { width: 22px; height: 22px; accent-color: var(--rg-akzent); }
+html[data-skin="rasterglas"] label.inline { gap: 12px; min-height: 44px; color: var(--rg-text); }
+/* Was nebeneinander steht, ist gleich hoch (Abschnitt 5.6). Die Seiten des Standards kennen keinen .rg-verbund,
+   deshalb regeln das die Geschwister: neben einer Auswahl 54 px, neben einem Knopf 48 px, neben Filterchips 36 px. */
+html[data-skin="rasterglas"] td :is(input:not([type=checkbox], [type=radio]), select) { min-height: var(--rg-h-niedrig); }
+html[data-skin="rasterglas"] *:has(> :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file]), select)) > .btn.small { min-height: var(--rg-h); padding: 0 22px; font-size: var(--rg-s-text); }
+html[data-skin="rasterglas"] *:has(> .btn:not(.small, .link)) > :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file]), select) { min-height: var(--rg-h); }
+html[data-skin="rasterglas"] *:has(> .seg) > :is(.btn, input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file]), select) { min-height: var(--rg-h-leiste); }
+html[data-skin="rasterglas"] .fchip { display: inline-flex; align-items: center; gap: 8px; min-height: var(--rg-h-niedrig); padding: 0 14px 0 12px; border: 0; border-radius: calc(12px * var(--rg-ecken)); background: var(--rg-rille); color: var(--rg-text); }
+html[data-skin="rasterglas"] .fchip.on { background: var(--rg-rille); box-shadow: var(--rg-glas-kante); font-weight: 600; }
+html[data-skin="rasterglas"] *:has(> .fchip) > :is(input:not([type=checkbox], [type=radio]), select) { min-height: var(--rg-h-niedrig); }
+/* Aufgeklappte Hilfe in einer Filterzeile bekommt eine eigene Zeile, statt sich schmal neben die Chips zu drücken */
+html[data-skin="rasterglas"] .filters > details[open] { flex-basis: 100%; }
+/* Zähler der Stufen: Zahl in Textfarbe, die Stufe als Punkt davor (Zustand nie nur über Farbe, farbiger Text zu blass) */
+html[data-skin="rasterglas"] .stz button { min-height: var(--rg-h); border-color: var(--rg-rille); background: var(--rg-flaeche); color: var(--rg-text-leise); }
+html[data-skin="rasterglas"] .stz button b { display: flex; align-items: center; gap: 8px; color: var(--rg-text); font-weight: 500; }
+html[data-skin="rasterglas"] .stz button b::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+html[data-skin="rasterglas"] .stz button.on { background: var(--rg-rille); border-color: var(--rg-rand); box-shadow: var(--rg-glas-kante); }
+
+/* ---------- Auswahl (wie .rg-wahl, Glas auf der Wahl) ---------- */
+html[data-skin="rasterglas"] .seg { flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 5px; border: 0; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); overflow: visible; }
+html[data-skin="rasterglas"] .seg button { white-space: nowrap; min-height: max(36px, calc(var(--rg-h) - 4px)); padding: 0 16px; border-radius: calc(13px * var(--rg-ecken)); color: var(--rg-text); font-size: var(--rg-s-text); font-weight: 500; }
+html[data-skin="rasterglas"] .seg button + button { border-left: 0; }
+html[data-skin="rasterglas"] .seg button:hover:not(.on) { background: color-mix(in oklab, var(--rg-feld) 60%, transparent); }
+html[data-skin="rasterglas"] .seg button, html[data-skin="rasterglas"] .subnav a { position: relative; isolation: isolate; }
+html[data-skin="rasterglas"] .seg button.on { background: none; color: var(--rg-text); font-weight: 600; }
+html[data-skin="rasterglas"] :is(.seg:not(.rg-wahl) button.on, .subnav:not(.rg-wahl) a.on)::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--rg-glas-licht), var(--rg-glas); box-shadow: var(--rg-glas-kante); }
+html[data-skin="rasterglas"] .subnav { display: inline-flex; max-width: 100%; gap: 2px; padding: 5px; border: 0; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); overflow-x: auto; scrollbar-width: none; }
+html[data-skin="rasterglas"] .subnav a { display: inline-flex; align-items: center; min-height: max(36px, calc(var(--rg-h) - 4px)); padding: 0 16px; border: 0; border-radius: calc(13px * var(--rg-ecken)); color: var(--rg-text); font-size: var(--rg-s-text); font-weight: 500; white-space: nowrap; }
+html[data-skin="rasterglas"] .subnav a.on { background: none; }
+
+/* ---------- Marken, Tabellen, Meldungen ---------- */
+/* Auf der Rille reicht leiser Text im Tag nicht ganz (5,4 : 1), deshalb volle Textfarbe */
+html[data-skin="rasterglas"] .chip { color: var(--rg-text); }
+html[data-skin="rasterglas"] .badge { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 10px; border: 0; border-radius: calc(9px * var(--rg-ecken)); background: var(--rg-feld); color: var(--rg-text); font-size: var(--rg-s-klein); font-weight: 500; }
+html[data-skin="rasterglas"] .badge:is(.ok, .err, .active, .sev-hoch, .sev-mittel)::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--hv-punkt, var(--rg-rand)); }
+html[data-skin="rasterglas"] .badge.ok, html[data-skin="rasterglas"] .badge.active { --hv-punkt: var(--rg-gut); background: var(--rg-feld); color: var(--rg-text); }
+html[data-skin="rasterglas"] .badge.err, html[data-skin="rasterglas"] .badge.sev-hoch { --hv-punkt: var(--rg-fehler); background: var(--rg-feld); color: var(--rg-text); }
+html[data-skin="rasterglas"] .badge.sev-mittel { --hv-punkt: var(--rg-warnung); }
+html[data-skin="rasterglas"] .badge.svc { color: var(--rg-auf-akzent); }
+html[data-skin="rasterglas"] .badge.stufe { background: color-mix(in oklab, var(--c) 22%, var(--rg-feld)); color: var(--rg-text); }
+html[data-skin="rasterglas"] .pill { border-radius: calc(7px * var(--rg-ecken)); background: var(--rg-feld); color: var(--rg-text); }
+html[data-skin="rasterglas"] .pill.hot { background: color-mix(in oklab, var(--rg-stufe-4) 22%, var(--rg-feld)); color: var(--rg-text); }
+html[data-skin="rasterglas"] table { font-size: var(--rg-s-klein); }
+html[data-skin="rasterglas"] th, html[data-skin="rasterglas"] thead th { color: var(--rg-text-leise); font-weight: 500; text-transform: none; letter-spacing: 0; border-bottom: 0; padding: 0 14px 10px 0; }
+html[data-skin="rasterglas"] td { padding: 11px 14px 11px 0; border-bottom: 0; border-top: 1px solid var(--rg-rille); }
+html[data-skin="rasterglas"] tbody tr:hover { background: color-mix(in oklab, var(--rg-rille) 35%, transparent); }
+html[data-skin="rasterglas"] .msg { padding: 14px 18px; border: 0; border-radius: var(--rg-r-mittel); background: var(--rg-flaeche); color: var(--rg-text); box-shadow: inset 0 0 0 1px var(--hv-farbe, var(--rg-rille)); }
+html[data-skin="rasterglas"] .msg.err { --hv-farbe: var(--rg-fehler); background: var(--rg-flaeche); color: var(--rg-text); }
+html[data-skin="rasterglas"] .msg.ok { --hv-farbe: var(--rg-gut); }
+html[data-skin="rasterglas"] .msg.info { --hv-farbe: var(--rg-akzent); }
+html[data-skin="rasterglas"] .warnings { --hv-farbe: var(--rg-warnung-text); }
+
+/* ---------- Ruhe: nichts blinkt dauerhaft (Schutzregel „ruhig für die Augen“) ---------- */
+
+/* ---------- Weltkarte aus Punkten (eigenes Element von Hivornet, Abschnitt 11) ----------
+   Länder bestehen aus Punkten (Muster aus skins/rasterglas.js, Abstand 3 Grad, Durchmesser halb so groß).
+   Länder mit Angriffen bekommen zusätzlich einen feinen Umriss, damit auch kleine sichtbar bleiben. */
+html[data-skin="rasterglas"] .hv-muster { position: absolute; width: 0; height: 0; overflow: hidden; }
+html[data-skin="rasterglas"] .hv-p0 { fill: color-mix(in oklab, var(--rg-rand) 60%, transparent); }
+html[data-skin="rasterglas"] .hv-p1 { fill: color-mix(in oklab, var(--rg-stufe-3) 45%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-p2 { fill: color-mix(in oklab, var(--rg-stufe-3) 62%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-p3 { fill: color-mix(in oklab, var(--rg-stufe-3) 78%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-p4 { fill: color-mix(in oklab, var(--rg-stufe-3) 90%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-p5 { fill: var(--rg-stufe-3); }
+html[data-skin="rasterglas"] .map .country { fill: url(#hv-p0); stroke: none; }
+html[data-skin="rasterglas"] .map .country.k1 { fill: url(#hv-p1); stroke: color-mix(in oklab, var(--rg-stufe-3) 45%, transparent); stroke-width: .3; }
+html[data-skin="rasterglas"] .map .country.k2 { fill: url(#hv-p2); stroke: color-mix(in oklab, var(--rg-stufe-3) 55%, transparent); stroke-width: .3; }
+html[data-skin="rasterglas"] .map .country.k3 { fill: url(#hv-p3); stroke: color-mix(in oklab, var(--rg-stufe-3) 65%, transparent); stroke-width: .3; }
+html[data-skin="rasterglas"] .map .country.k4 { fill: url(#hv-p4); stroke: color-mix(in oklab, var(--rg-stufe-3) 75%, transparent); stroke-width: .3; }
+html[data-skin="rasterglas"] .map .country.k5 { fill: url(#hv-p5); stroke: var(--rg-stufe-3); stroke-width: .3; }
+html[data-skin="rasterglas"] .map .country:hover { stroke: var(--rg-text); stroke-width: .4; }
+
+/* ---------- Fußzeile (Abschnitt 9): auf dem Grund ---------- */
+html[data-skin="rasterglas"] .rg-fuss .hv-update { display: inline-flex; gap: var(--rg-a2); align-items: center; }
+
+/* ---------- Anmeldung: Formular auf dem Grund, daneben eine Glaslinse über dem Raster ---------- */
+html[data-skin="rasterglas"] .hv-anmeldung { display: flex; flex-direction: column; min-height: 100vh; padding: var(--rg-a6) var(--rg-a6) 0; }
+html[data-skin="rasterglas"] .hv-anmeldung > main { flex: 1; display: grid; align-content: center; width: min(400px, 100%); margin: var(--rg-a6) 0 var(--rg-a6) clamp(0px, 8vw, 120px); }
+html[data-skin="rasterglas"] .hv-anmeldung .rg-titel { margin-bottom: var(--rg-a3); }
+html[data-skin="rasterglas"] .hv-anmeldung main > p { margin: 0 0 var(--rg-a5); }
+html[data-skin="rasterglas"] .hv-anmeldung form { display: grid; gap: var(--rg-a4); }
+html[data-skin="rasterglas"] .hv-anmeldung .rg-knopf { width: 100%; }
+html[data-skin="rasterglas"] .hv-anmeldung .hv-oder { margin: var(--rg-a5) 0 var(--rg-a2); color: var(--rg-text-leise); }
+html[data-skin="rasterglas"] .hv-anmeldung .hv-meldung { min-height: 24px; margin: 0; color: var(--rg-warnung-text); font-weight: 500; }
+html[data-skin="rasterglas"] .hv-anmeldung .hv-meldung:empty { display: none; }
+html[data-skin="rasterglas"] .hv-linse { position: fixed; z-index: 0; top: 50%; right: clamp(-120px, 10vw - 80px, 12vw); width: min(46vw, 520px); aspect-ratio: 1; translate: 0 -50%; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(150deg, light-dark(#ffffff5c, #ffffff26), transparent 38%, transparent 70%, light-dark(#ffffff40, #ffffff1a));
+  box-shadow: var(--rg-glas-kante), inset 0 0 40px light-dark(#ffffff50, #ffffff1a), 0 30px 60px -20px color-mix(in oklab, var(--rg-schatten) 60%, transparent); }
+html[data-skin="rasterglas"] .hv-anmeldung > main, html[data-skin="rasterglas"] .hv-anmeldung > .rg-fuss { position: relative; z-index: 1; }
+
+/* Position des Formulars, vom Admin gewählt (Abschnitt 8). Die Linse steht auf der freien Seite. */
+html[data-skin="rasterglas"] .hv-pos-mitte > main { margin-inline: auto; }
+html[data-skin="rasterglas"] .hv-pos-rechts > main { margin-left: auto; margin-right: clamp(0px, 8vw, 120px); }
+html[data-skin="rasterglas"] .hv-linse-rechts { right: auto; left: clamp(-120px, 10vw - 80px, 12vw); }
+html[data-skin="rasterglas"] .hv-linse-mitte { display: none; }
+/* Gestalten-Modus: Panel rechts, nicht modal, damit die Vorschau daneben sichtbar bleibt */
+html[data-skin="rasterglas"] .hv-gestalten { position: fixed; z-index: 40; inset: 0 0 0 auto; width: min(560px, 100vw); padding: 0; overflow: hidden;
+  box-shadow: 0 0 0 1px var(--rg-rille), 0 18px 40px -12px color-mix(in oklab, var(--rg-schatten) 80%, transparent); }
+html[data-skin="rasterglas"] .hv-gestalten[open] { display: flex; flex-direction: column; }
+html[data-skin="rasterglas"] .hv-gestalten > :is(h2, p) { margin: 0; padding: var(--rg-a5) var(--rg-a5) 0; }
+html[data-skin="rasterglas"] .hv-gestalten > p { padding-top: var(--rg-a2); }
+/* Inhalt rollt, Kopf und Fuß bleiben stehen */
+html[data-skin="rasterglas"] .hv-gestalten .hv-personal { flex: 1; min-height: 0; margin: var(--rg-a4) 0 0; padding: 0 var(--rg-a5) var(--rg-a5); overflow-y: auto; overscroll-behavior: contain; }
+/* Im schmalen Panel steht jede Einstellung über ihrem Bedienelement, damit Auswahlleisten ganz sichtbar sind */
+html[data-skin="rasterglas"] .hv-gestalten .rg-zeile { grid-template-columns: minmax(0, 1fr); gap: var(--rg-a2); }
+html[data-skin="rasterglas"] .hv-gestalten .rg-zeile > :last-child { justify-self: start; max-width: 100%; }
+html[data-skin="rasterglas"] .hv-gestalten .rg-zeile.kurz { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-skin="rasterglas"] .hv-gestalten .rg-zeile.kurz > :last-child { justify-self: end; }
+html[data-skin="rasterglas"] .hv-gestalten .rg-zeile > .rg-regler { width: 100%; }
+html[data-skin="rasterglas"] .hv-gestalten .rg-wahl { flex-wrap: wrap; }
+html[data-skin="rasterglas"] .hv-gestalten-fuss { flex: none; align-items: center; gap: var(--rg-a3); padding: var(--rg-a4) var(--rg-a5); border-top: 1px solid var(--rg-rille); background: var(--rg-flaeche); }
+html[data-skin="rasterglas"] .hv-anmelde-eintrag { display: grid; gap: var(--rg-a2); }
+
+/* ---------- Einstellungen → Darstellung: Personalisierung von Rasterglas ---------- */
+html[data-skin="rasterglas"] .hv-personal { display: grid; gap: var(--rg-a5); margin-top: var(--rg-a5); }
+html[data-skin="rasterglas"] .hv-personal > h3 { margin: 0; font-size: var(--rg-s-gross); font-weight: 500; }
+
+/* ---------- Breiten (nur 640 und 1024 px) ---------- */
+@media (max-width: 1024px) {
+  html[data-skin="rasterglas"] .top { flex-direction: column; align-items: flex-start; }
+  html[data-skin="rasterglas"] .hv-linse { display: none; }
+  html[data-skin="rasterglas"] .hv-anmeldung > main { margin-inline: auto; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  /* Klickziele auf Touch mindestens 44 px (Schutzregel „bedienbar“) */
+  html[data-skin="rasterglas"] :is(.btn.small, .fchip, .linklike, .badge[role=button], button.badge) { min-height: 44px; }
+  html[data-skin="rasterglas"] .linklike { display: inline-flex; align-items: center; }
+}
+@media (max-width: 640px) {
+  /* Breite Tabellen rollen in ihrem Behälter, statt die Seite breiter zu machen */
+  html[data-skin="rasterglas"] *:has(> table) { overflow-x: auto; }
+  html[data-skin="rasterglas"] .hv-seite { padding: var(--rg-a4) var(--rg-a4) 96px; }
+  html[data-skin="rasterglas"] .hv-anmeldung { padding: var(--rg-a4) var(--rg-a4) 0; }
+  html[data-skin="rasterglas"] .top h1, html[data-skin="rasterglas"] h1 { font-size: var(--rg-s-zahl); }
+  html[data-skin="rasterglas"] .hv-kopf .usermenu > button .hv-name { display: none; }
+  html[data-skin="rasterglas"] .hv-kopf .usermenu > button { padding: 0; width: var(--rg-h-leiste); justify-content: center; }
+}
+
+/* ---------- Bewegung (Abschnitt 6) ---------- */
+/* Bereichswechsel: tausche() legt die alte Seite absolut darüber, dafür braucht es einen positionierten Behälter */
+html[data-skin="rasterglas"] .hv-seite > main { position: relative; }
+/* Auswahlleisten des Standards als .rg-wahl: Glas kommt vom System (.rg-glas), Knöpfe liegen darüber */
+html[data-skin="rasterglas"] :is(.seg, .subnav).rg-wahl > :is(button, a) { position: relative; z-index: 1; background: none; box-shadow: none; }
+/* Ladeanzeige aus Punkten vor „Lade …“ */
+html[data-skin="rasterglas"] .laden { display: flex; align-items: center; gap: var(--rg-a2); }
+/* Benutzermenü und Zeitraum-Fenster: rein mit --rg-t-kurz, raus schneller */
+html[data-skin="rasterglas"] :is(.usermenu .menu, .range-pop) { transform-origin: top right; transition: opacity var(--rg-t-kurz) var(--rg-k-an), transform var(--rg-t-kurz) var(--rg-k-an), display var(--rg-t-kurz) allow-discrete; }
+html[data-skin="rasterglas"] :is(.usermenu .menu, .range-pop)[hidden] { display: none !important; opacity: 0; transform: translateY(-6px) scale(.97); transition-duration: var(--rg-t-druck); transition-timing-function: var(--rg-k-weg); }
+@starting-style { html[data-skin="rasterglas"] :is(.usermenu .menu, .range-pop):not([hidden]) { opacity: 0; transform: translateY(-6px) scale(.97); } }
+/* Bewegungen der Karte mit den Zeiten des Systems, dann wirkt „Animationen aus“ von selbst */
+html[data-skin="rasterglas"] .map .arc { animation-duration: var(--rg-t-fuellen); animation-timing-function: var(--rg-k-ruhig); }
+html[data-skin="rasterglas"] .map .pulse { animation-duration: calc(var(--rg-t-fuellen) * 1.5); animation-timing-function: var(--rg-k-weg); }
+html[data-skin="rasterglas"] .hw-bar i { transition: width var(--rg-t-auftritt) var(--rg-k-ruhig); }
+html[data-skin="rasterglas"] :is(.atk.fresh, .ar.fresh) { animation-duration: var(--rg-t-fuellen); animation-timing-function: var(--rg-k-ruhig); }
+/* Nie bewegt: Tabellen- und Listenzeilen blitzen nicht auf (Abschnitt 6.4, Regel 4) */
+html[data-skin="rasterglas"] :is(tr.new td, .alist .row.fresh, .map .active-line.flash) { animation: none; }
+/* Animationen aus (Personalisierung oder System): alles ruht, auch der Ring um den Honeypot */
+html[data-skin="rasterglas"][data-bewegung="aus"] :is(.map .home-ring, .map .pulse, .map .active-line, .map .arc, .map .arc-live, .fresh, .cg-new, .atk, .ar) { animation: none !important; }
+html[data-skin="rasterglas"][data-bewegung="aus"] .map .arc { stroke-dashoffset: 0; opacity: .6; }
+html[data-skin="rasterglas"][data-bewegung="aus"] :is(.map .active-line.spur, .hw-bar i, .hw-ring .hw-val, a.tile.link) { transition: none !important; }

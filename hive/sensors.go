@@ -38,7 +38,7 @@ type SensorConfig struct {
 var knownProfiles = []string{"", "linux-server", "nas", "router", "ip-camera", "smart-home", "dev-server"}
 
 // Köder des Web-Honeypots für häufig angegriffene Produkte (honeypot/lures.go, TestLureNamesInSync).
-var knownLures = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app"}
+var knownLures = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app", "iis"}
 
 // validLures: leer (passend zum Profil), "all", "off" oder eine Liste bekannter Köder.
 func validLures(v string) bool {

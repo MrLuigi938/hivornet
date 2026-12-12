@@ -131,7 +131,7 @@ func serveHTTP(s *Session, api *httpAPI) {
 		return
 	}
 	cr := &capReader{r: s.Conn}
-	br := bufio.NewReaderSize(cr, 4096)
+	br := bufio.NewReaderSize(cr, 8192) // 8 KiB: lange IIS-Anfragezeilen passen ganz hinein (lures_iis.go)
 	for i := 0; i < 20; i++ {
 		s.ReadDeadline(30 * time.Second)
 		cr.n = maxHTTPHeader          // Budget für Anfragezeile und Kopf, pro Anfrage neu
@@ -139,7 +139,13 @@ func serveHTTP(s *Session, api *httpAPI) {
 			return
 		}
 		order := headerOrder(br)
-		req, err := http.ReadRequest(br)
+		rd, rawTarget := br, "" // rawTarget: Anfrageziel, das nur IIS annimmt (%uXXXX usw.)
+		if api == nil && s.m.lureOn()["iis"] {
+			if r, raw, ok := iisLenientLine(br); ok {
+				rd, rawTarget = r, raw
+			}
+		}
+		req, err := http.ReadRequest(rd)
 		if err != nil {
 			if err != io.EOF && !errors.Is(err, io.ErrUnexpectedEOF) && !isTimeout(err) {
 				// kein gültiges HTTP: rohe Bytes festhalten, soweit noch im Puffer, und wie
@@ -150,6 +156,8 @@ func serveHTTP(s *Session, api *httpAPI) {
 				}
 				if api != nil {
 					s.WriteString("HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n400 Bad Request")
+				} else if s.m.iisAlone() {
+					iisBadRequest(s)
 				} else {
 					writeHTTP(s, "GET", 400, "text/html", errorPage(400, s.m.prof().HTTPServer, ""), nil, nil, true)
 				}
@@ -159,16 +167,23 @@ func serveHTTP(s *Session, api *httpAPI) {
 		// Body begrenzt lesen; Body.Close() absichtlich NICHT aufrufen (es liest bis zum Ende).
 		cr.n = maxHTTPBody + 4096
 		body, _ := io.ReadAll(io.LimitReader(req.Body, maxHTTPBody))
-		closeAfter := req.Close || req.ProtoMinor == 0 || req.ContentLength > maxHTTPBody
+		closeAfter := req.Close || req.ProtoMinor == 0 || req.ContentLength > maxHTTPBody || rawTarget != ""
+		if rawTarget != "" {
+			req.RequestURI = rawTarget // wie gesendet; der Köder wertet %uXXXX selbst aus
+		}
 		if one := make([]byte, 1); !closeAfter {
 			if n, _ := req.Body.Read(one); n > 0 { // Body länger als gelesen
 				closeAfter = true
 			}
 		}
 
+		target := req.URL.RequestURI()
+		if rawTarget != "" {
+			target = rawTarget
+		}
 		info := map[string]any{
 			"method":     pr(req.Method, 16),
-			"path":       pr(req.URL.RequestURI(), budgetPath),
+			"path":       pr(target, budgetPath),
 			"host":       pr(req.Host, budgetShort),
 			"user_agent": pr(req.UserAgent(), budgetShort),
 			"version":    pr(req.Proto, 16),
@@ -199,6 +214,10 @@ func serveHTTP(s *Session, api *httpAPI) {
 			}
 		}
 		s.Emit(Event{Type: "request", Data: info})
+		if rawTarget != "" && (lr == nil || lr.name != "iis") { // nur der IIS-Köder nimmt solche Ziele an
+			writeHTTP(s, "GET", 400, "text/html", errorPage(400, s.m.prof().HTTPServer, ""), nil, nil, true)
+			return
+		}
 
 		if user, pass, ok := extractCreds(req, body); ok {
 			s.Login(user, pass, map[string]any{"path": pr(req.URL.Path, budgetShort)})

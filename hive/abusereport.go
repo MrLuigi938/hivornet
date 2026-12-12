@@ -153,41 +153,157 @@ var abuseSvcName = map[string]string{"ssh": "SSH", "telnet": "Telnet", "ftp": "F
 
 var safeUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,24}$`)
 
-// abuseComment: kurze Beschreibung ohne Passwörter, IPs und Hostnamen.
+// abuseComment: Bericht für AbuseIPDB (höchstens 1.000 Zeichen, englisch), ohne Passwörter, eigene
+// Adressen und Hostnamen. Die Abschnitte stehen nach Wichtigkeit; was nicht mehr passt, fällt weg statt
+// mitten im Wort abgeschnitten zu werden. Adressen von Schadsoftware sind entschärft (hxxp, [.]).
 func abuseComment(a *Attack, scrub []string) string {
-	var parts []string
-	var svcs []string
-	for _, s := range a.Services {
-		if n, ok := abuseSvcName[s]; ok {
-			svcs = append(svcs, n)
+	// Passwörter aus den Anmeldeversuchen (mindestens 6 Zeichen, nicht zugleich ein Benutzername), damit sie
+	// nicht über Befehle, Pfade oder Adressen hinausgehen. Benutzernamen und Kopf bleiben unangetastet.
+	users := map[string]bool{}
+	for _, cr := range a.Creds {
+		u, _, _ := strings.Cut(cr.Key, " / ")
+		users[u] = true
+	}
+	var secrets []string
+	for _, k := range append(credKeys(a.Creds), a.SuccessCred) {
+		if _, pw, ok := strings.Cut(k, " / "); ok && len(pw) >= 6 && !users[pw] {
+			secrets = append(secrets, pw)
 		}
 	}
-	// Englische Plattform: keine deutschen Bezeichnungen (Art, Musternamen), sondern die Kennungen der Muster.
+	// san: Angreifer-Eingaben in dieser Reihenfolge säubern: Passwörter, eigene Adressen und Namen,
+	// dann entschärfen. Erst danach wird gekürzt, sonst erkennt der Filter eine halbe IP nicht mehr.
+	san := func(s string) string { return abuseDefang(scrubComment(abuseHidePasswords(s, secrets), scrub)) }
+	var parts []string
+	// 1. Wann, wie lange, welche Dienste
+	var svcs []string
+	for _, s := range a.Services {
+		n, ok := abuseSvcName[s]
+		if !ok {
+			n = strings.ToUpper(s)
+		}
+		svcs = append(svcs, n)
+	}
 	head := "Honeypot"
 	if len(svcs) > 0 {
 		head += " (" + strings.Join(svcs, ", ") + ")"
 	}
+	if a.First > 0 && a.Last >= a.First {
+		f, l := time.UnixMilli(a.First).UTC(), time.UnixMilli(a.Last).UTC()
+		head += ": " + f.Format("2006-01-02 15:04")
+		if l.Sub(f) >= time.Minute {
+			if l.Format("2006-01-02") == f.Format("2006-01-02") {
+				head += "-" + l.Format("15:04")
+			} else {
+				head += " to " + l.Format("2006-01-02 15:04")
+			}
+		}
+		head += " UTC"
+		if d := l.Sub(f); d >= time.Minute {
+			head += " (" + abuseDur(d) + ")"
+		}
+	}
+	if a.Events > 0 {
+		head += fmt.Sprintf(", %d events", a.Events)
+	}
 	parts = append(parts, head)
+
+	// 2. Lücken und Angriffsmuster
+	if len(a.CVEs) > 0 {
+		var ids []string
+		for _, c := range a.CVEs {
+			id := c.Key
+			if c.Label != "" && c.Label != c.Key && len(ids) < 3 {
+				id += " (" + clip(c.Label, 40) + ")"
+			}
+			ids = append(ids, id)
+		}
+		parts = append(parts, "Exploit attempt: "+strings.Join(ids, ", "))
+	} else if len(a.Exploits) > 0 {
+		var ps []string
+		for _, e := range a.Exploits {
+			if e.Kind == "exploit" && len(ps) < 3 {
+				ps = append(ps, clip(e.Product, 30))
+			}
+		}
+		if len(ps) > 0 {
+			parts = append(parts, "Exploit attempt against "+strings.Join(ps, ", "))
+		}
+	}
+
+	// 3. Anmeldeversuche
 	if n := a.Counts["login"]; n > 0 {
 		users := map[string]bool{}
 		var list []string
 		for _, cr := range a.Creds {
 			u, _, _ := strings.Cut(cr.Key, " / ")
 			u = strings.TrimSuffix(u, " (RDP-Cookie)")
-			if safeUser.MatchString(u) && !users[u] && len(list) < 6 {
+			if safeUser.MatchString(u) && !users[u] && len(list) < 8 {
 				users[u] = true
 				list = append(list, u)
 			}
 		}
-		t := fmt.Sprintf("%d login attempts", n)
+		t := fmt.Sprintf("Brute force: %d login attempts", n)
+		if a.CredsDistinct > 1 {
+			t += fmt.Sprintf(" with %d credential pairs", a.CredsDistinct)
+		}
 		if len(list) > 0 {
-			t += ", usernames: " + strings.Join(list, ", ")
+			t += ", users " + strings.Join(list, ", ")
+		}
+		if a.Success {
+			t += "; got a (fake) shell"
 		}
 		parts = append(parts, t)
 	}
 	if a.Counts["prompt"] > 0 {
-		parts = append(parts, "shell commands typed at the telnet login prompt")
+		parts = append(parts, "Shell commands typed at the telnet login prompt")
 	}
+
+	// 4. Befehle nach der Anmeldung, Nachladen, Prüfsummen
+	if n := a.Counts["command"]; n > 0 {
+		var cmds []string
+		used := 0
+		for _, c := range a.Commands {
+			c = strings.Join(strings.Fields(c), " ")
+			if c == "" {
+				continue
+			}
+			c = clip(san(c), 90)
+			if used+len(c) > 260 || len(cmds) >= 6 {
+				break
+			}
+			used += len(c) + 2
+			cmds = append(cmds, c)
+		}
+		t := fmt.Sprintf("%d commands", n)
+		if len(cmds) > 0 {
+			t += ": " + strings.Join(cmds, "; ")
+			if len(cmds) < len(a.Commands) {
+				t += " ..."
+			}
+		}
+		parts = append(parts, t)
+	}
+	if len(a.URLs) > 0 || a.Counts["download"] > 0 {
+		var us []string
+		for _, u := range a.URLs {
+			if len(us) < 3 {
+				us = append(us, clip(san(u), 100))
+			}
+		}
+		t := "Malware download"
+		if len(us) > 0 {
+			t += " from " + strings.Join(us, ", ")
+		}
+		parts = append(parts, t)
+	}
+	if len(a.Pools) > 0 {
+		parts = append(parts, "Crypto mining to "+clip(san(strings.Join(a.Pools[:min(2, len(a.Pools))], ", ")), 120))
+	}
+	if len(a.Forwards) > 0 {
+		parts = append(parts, fmt.Sprintf("Tried to use the host as SSH proxy (%d targets)", len(a.Forwards)))
+	}
+
+	// 5. Erkannte Muster (Kennungen, englische Plattform)
 	var tags []string
 	for _, t := range a.Tags {
 		if t.Key == "tls_on_plain" || t.Key == "recon" {
@@ -196,29 +312,127 @@ func abuseComment(a *Attack, scrub []string) string {
 		tags = append(tags, strings.ReplaceAll(t.Key, "_", " "))
 	}
 	if len(tags) > 0 {
-		parts = append(parts, "detected: "+strings.Join(tags, ", "))
+		parts = append(parts, "Detected: "+strings.Join(tags, ", "))
 	}
-	if len(a.CVEs) > 0 {
-		var ids []string
-		for _, c := range a.CVEs {
-			ids = append(ids, c.Key)
+
+	// 6. Web-Anfragen
+	if len(a.Paths) > 0 {
+		var ps []string
+		for _, p := range a.Paths {
+			if len(ps) < 4 {
+				ps = append(ps, clip(san(p.Key), 60))
+			}
 		}
-		parts = append(parts, "exploit attempt "+strings.Join(ids, ", "))
+		t := "Requests: " + strings.Join(ps, ", ")
+		if a.PathsDistinct > len(ps) {
+			t += fmt.Sprintf(" (+%d more)", a.PathsDistinct-len(ps))
+		}
+		parts = append(parts, t)
 	}
-	if n := a.Counts["command"]; n > 0 {
-		parts = append(parts, fmt.Sprintf("%d commands", n))
+
+	// 7. Werkzeug: Client-Kennung und Fingerabdrücke
+	var tool []string
+	for _, c := range a.Clients {
+		if len(tool) < 2 {
+			tool = append(tool, clip(san(c), 50))
+		}
 	}
-	if a.Counts["download"] > 0 {
-		parts = append(parts, "tried to download malware")
+	for _, f := range a.Fingerprints {
+		if strings.HasPrefix(f, "HASSH ") || strings.HasPrefix(f, "JA4 ") {
+			tool = append(tool, f)
+			if len(tool) >= 4 {
+				break
+			}
+		}
 	}
-	if len(a.Ports) > 0 && len(a.Ports) <= 8 {
+	if len(tool) > 0 {
+		parts = append(parts, "Client: "+strings.Join(tool, ", "))
+	}
+
+	// 8. Tarpit, Ports, MITRE
+	if a.TarpitConns > 0 && a.TarpitMs >= 60000 {
+		parts = append(parts, fmt.Sprintf("Held in tarpit for %s", abuseDur(time.Duration(a.TarpitMs)*time.Millisecond)))
+	}
+	if len(a.Ports) > 0 && len(a.Ports) <= 10 {
 		var ps []string
 		for _, p := range a.Ports {
 			ps = append(ps, strconv.Itoa(p))
 		}
-		parts = append(parts, "ports "+strings.Join(ps, ","))
+		parts = append(parts, "Ports "+strings.Join(ps, ","))
 	}
-	return scrubComment(strings.Join(parts, "; "), scrub)
+	if len(a.Mitre) > 0 {
+		parts = append(parts, "ATT&CK "+strings.Join(a.Mitre[:min(5, len(a.Mitre))], ", "))
+	}
+
+	out := ""
+	for _, p := range parts {
+		p = abuseDefang(scrubComment(p, scrub)) // übrige Abschnitte (Kopf, Muster, Ports): dieselbe Säuberung, ohne Passwörter
+		next := p
+		if out != "" {
+			next = out + ". " + p
+		}
+		if len(next) > 1000 {
+			continue // passt nicht mehr; ein späterer, kürzerer Abschnitt vielleicht schon
+		}
+		out = next
+	}
+	return out
+}
+
+// abuseDur: Dauer kurz und englisch (45 min, 3 h 10 min, 2 d).
+func abuseDur(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour:
+		return fmt.Sprintf("%d d", int(d.Hours()/24))
+	case d >= time.Hour:
+		h, m := int(d.Hours()), int(d.Minutes())%60
+		if m == 0 {
+			return fmt.Sprintf("%d h", h)
+		}
+		return fmt.Sprintf("%d h %d min", h, m)
+	default:
+		return fmt.Sprintf("%d min", max(1, int(d.Minutes())))
+	}
+}
+
+var (
+	defangURL      = regexp.MustCompile(`(?i)\b(https?|s?ftp|tftp|wss?)(:/+|:\\+)([^\s/\\'"]+)`)
+	defangBareHost = regexp.MustCompile(`(?i)(^|[\s'"=(])((?:[a-z0-9-]+\.)+[a-z]{2,})([/:])`)
+)
+
+// abuseDefang macht Adressen nicht anklickbar: http://u:pw@x.example/a -> hxxp://x[.]example/a,
+// auch bei Großschreibung, Backslashes und Domains ohne Schema vor einem / oder :.
+func abuseDefang(s string) string {
+	s = defangURL.ReplaceAllStringFunc(s, func(m string) string {
+		p := defangURL.FindStringSubmatch(m)
+		sch := strings.ToLower(p[1])
+		sch = strings.NewReplacer("https", "hxxps", "http", "hxxp", "sftp", "sfxp", "tftp", "tfxp", "ftp", "fxp", "wss", "wxs", "ws", "wx").Replace(sch)
+		host := p[3]
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:] // Zugangsdaten in der Adresse nie mitschicken
+		}
+		return sch + "://" + strings.ReplaceAll(host, ".", "[.]")
+	})
+	return defangBareHost.ReplaceAllStringFunc(s, func(m string) string {
+		p := defangBareHost.FindStringSubmatch(m)
+		return p[1] + strings.ReplaceAll(p[2], ".", "[.]") + p[3]
+	})
+}
+
+func credKeys(cs []Count) []string {
+	out := make([]string, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c.Key)
+	}
+	return out
+}
+
+// abuseHidePasswords ersetzt Passwörter aus den Anmeldeversuchen (falls sie in Befehlen auftauchen).
+func abuseHidePasswords(s string, secrets []string) string {
+	for _, pw := range secrets {
+		s = strings.ReplaceAll(s, pw, "[password]")
+	}
+	return s
 }
 
 var (

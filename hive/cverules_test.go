@@ -105,6 +105,10 @@ var ruleExamples = map[string]string{
 	"exchange-proxynotshell": "/autodiscover/autodiscover.json?@example.org/powershell/?serializationLevel=Full&Email=autodiscover/autodiscover.json%3F@example.org",
 	"exchange-probe":         "/owa/auth/logon.aspx",
 	"sharepoint-toolshell":   req("/_layouts/15/ToolPane.aspx?DisplayMode=Edit&a=/ToolPane.aspx", "MSOTlPn_DWP=x", "Referer: /_layouts/SignOut.aspx"),
+	"iis-nemesiis":           req("/(X(1)S(a1b2c3d4))/.../.../Windows/WinSxS/amd64_microsoft-windows-iis_10.0.20348.1_none/default.aspx..?x=%u201d%u2028Response.Write(%u201cNEMESIIS-RCE:%u201d)", "", "User-Agent: python-requests/2.32"),
+	"iis-pathequiv":          req("/(X(1))/admin/..%3F/WebResource.axd?d=abc", "", ""),
+	"iis-cookieless":         req("/(S(lit3py55t21z5v55vlm25s55))/default.aspx", "", ""),
+	"iis2bleed-shortname":    req("/WEB~1.CON", "", ""),
 	"coldfusion-locale":      "/CFIDE/administrator/enter.cfm?locale=../../../../../../../lib/password.properties%00en",
 	"coldfusion-cfclient":    "/CFIDE/wizards/common/utils.cfc?method=wizardHash&inPassword=foo&_cfclient=true&returnFormat=wddx",
 	"coldfusion-wddx":        req("/CFIDE/adminapi/accessmanager.cfc?method=foo&_cfclient=true", "argumentCollection=<wddxPacket version='1.0'><header/><data><struct type='x'></struct></data></wddxPacket>", ""),
@@ -283,7 +287,8 @@ func TestCVERulesNegative(t *testing.T) {
 	harmless := append([]string{"/index.html", "/wp-login.php", "/.env", "/robots.txt", "/version", "/api/v1/users", "/remote/",
 		"/manager", "/console", "/login", "/vpn/", "/cgi-bin/test.cgi?name=x", "/search?q=$5", "/index.php?lang=de", "/shell", "/actuator/health",
 		req("/login", "user=a&password=b", "Authorization: Basic YWRtaW46YWRtaW4="), req("/", "", "Cookie: SESSID=abc123; theme=dark"),
-		"/images/foo.jsp", "/app/rest", "/api/setup", "/containers", "/_search?q=test", "/nacos", "/geoserver", "/run/user/1000"}, benignRequests...)
+		"/images/foo.jsp", "/app/rest", "/api/setup", "/containers", "/_search?q=test", "/nacos", "/geoserver", "/run/user/1000",
+		"/WebResource.axd?d=pynGkmcFUV13He1Qd6_TZ&t=638000000000000000", "/ScriptResource.axd?d=x&t=1", "/default.aspx?id=(1)", "/docs/(draft)/a"}, benignRequests...)
 	for _, s := range harmless {
 		if m := eventRules(s, "web"); len(m) != 0 {
 			t.Errorf("%q löst %v aus", strings.SplitN(s, "\n", 2)[0], hitIDs(m))
@@ -309,6 +314,10 @@ func TestCVERulesCleanup(t *testing.T) {
 		ruleExamples["gpon-cmd"]:                                          {"gpon-cmd"},
 		"/GponForm/diag_Form?images/\nXWebPageName=diag&dest_host=`id`\n": {"gpon-bypass", "gpon-cmd"},
 		ruleExamples["php-pearcmd"]:                                       {"php-pearcmd", "thinkphp-lang"},
+		ruleExamples["iis-nemesiis"]:                                      {"iis-nemesiis"},
+		ruleExamples["iis-pathequiv"]:                                     {"iis-pathequiv"},
+		"/(X(1))/" + strings.Repeat("a", 260) + "/default.aspx":           {"iis-nemesiis"},
+		"/(X(1))/default.aspx..?%u2028Response.Write(1)":                  {"iis-nemesiis"},
 	}
 	for text, want := range cases {
 		if got := hitIDs(eventRules(text, "web")); strings.Join(got, ",") != strings.Join(want, ",") {

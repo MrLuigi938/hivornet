@@ -2,6 +2,22 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.9.9-beta] – 2026-12-12
+
+**Update:** Raspberry Pi per Knopf (Kanal Vorabversionen). Docker: `./update.sh`. Browser ohne eigene Theme-Wahl zeigen danach das neue Standard-Aussehen; wer vorher „Standard“ gewählt hatte, bekommt es ebenfalls. Die übrigen Themes bleiben wählbar.
+
+### Neu
+- **Neues Standard-Aussehen in der Designsprache Rasterglas**, unserer eigenen, programmübergreifenden Gestaltung für ein einheitliches Erlebnis über alle Systeme hinweg: matte Flächen auf einem geprägten Punktraster, das den Zustand des Hives zeigt (orange, solange der Hive warnt oder der Live-Strom getrennt ist), Weltkarte aus Punkten, Kopfleiste mit „Mehr“ für Bereiche, die nicht hineinpassen, auf dem Handy eine Leiste unten. Farbschema „Moos auf Schiefer“. Vollständige Personalisierung unter Einstellungen → Darstellung: Tag und Nacht, Akzent, Grundton, Farbigkeit, Helligkeit, Hintergrundbilder (auch eigene) mit Wechsel, Abdunkeln und Weichzeichnen, Bewegung im Hintergrund, Lichtfelder, Motiv, Tiefe, Ecken, Dichte, Animationen. Bewegungen nach dem Konzept: Punktblende beim Seitenwechsel (die neue Seite wird kurz vorbereitet), Auftritt der Kacheln, gleitendes Glas in Auswahlleisten, umlaufende Kennzahlen, Ladeanzeige aus Punkten; bei „Animationen aus“ steht alles still. Das frühere Aussehen ist nicht mehr wählbar und bleibt nur Rückfall, falls ein Theme nicht lädt.
+- **Anmeldeseite gestalten (Admins):** eigenes Aussehen für alle, die sich anmelden, mit derselben Personalisierung, dazu Position des Formulars, Titel und Satz; eigene Hintergrundbilder liegen auf dem Hive.
+- **Einmalanmeldung über OIDC** (Authentik, Keycloak, Pocket ID …) unter Einstellungen → Zugang und Sicherheit: Authorization Code Flow mit PKCE, Prüfung des ID-Tokens ohne fremde Bibliotheken, Zuordnung nur über die feste Kennung des Anbieters (nie über den Namen), auf Wunsch automatisches Anlegen und Admin-Gruppe. Verknüpfen des eigenen Kontos nur mit Passwort, Admins können Verknüpfungen lösen. Siehe `docs/OIDC.md`.
+- **Köder für Microsoft IIS (NemesIIS, CVE-2026-142748)** mit CVE-2026-105519 und der Vorstufe von CVE-2026-145705: Der Web-Honeypot antwortet auf ASP.NET- und IIS-Pfade wie ein ungepatchter IIS 10 mit ASP.NET 4.8, Prüfanfragen bekommen die „verwundbare“ Antwort, eingeschleuster Code, Befehle, Downloads und abgelegte Webshells werden aufgezeichnet und im Hive den CVEs zugeordnet. Neue Köder-Auswahl „Nur Microsoft IIS (ganzer Webserver)“. Siehe `docs/IIS.md`.
+
+### Geändert
+- **Meldungen an AbuseIPDB** sind ein ausführlicher Bericht (bis 1.000 Zeichen, nach Wichtigkeit gefüllt): Zeitraum in UTC, Dienste, Lücken, Anmeldeversuche mit Benutzernamen, Befehle, Nachlade-Adressen (entschärft als `hxxp://`), Mining, Muster, Anfragen, Client und Fingerabdrücke, Tarpit, Ports, ATT&CK. Passwörter, eigene Adressen und Hostnamen bleiben draußen.
+- **MalwareBazaar** bekommt statt eines festen Satzes den Zusammenhang der Datei: Adresse, Zeitraum, Zahl der Ereignisse und Quellen, Dienste, Befehl zum Nachladen und Dateiart; Dienste zusätzlich als Stichwort.
+- **Rückfragen** (Löschen, Verlassen mit ungespeicherten Änderungen, Update …) sind Dialoge mit Knöpfen, die sagen, was passiert, statt des Browser-Fensters; der sichere Knopf ist vorausgewählt.
+- Platzhalter der Suche auf der Seite Angriffe und des IP-Felds unter System sind kürzer; das vollständige Beispiel steht im Tooltip.
+
 ## [0.9.8-beta] – 2026-12-04
 
 **Update:** Raspberry Pi per Knopf (Kanal Vorabversionen); das Update trägt die neuen Cowrie-Anpassungen ohne neues Image nach. Docker: `./update.sh`. Die neuen Dienste sind zunächst aus; wer sie einschaltet, gibt ihre Ports im Router frei (Docker: Variablen `PORT_…` in `.env`, Vorgaben in `.env.example`).

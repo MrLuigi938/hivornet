@@ -36,6 +36,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -430,8 +431,16 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 		finish("skipped", "unbekannt; enthält die eigene Adresse oder den Namen des Honeypots, nicht hochgeladen")
 		return
 	}
-	meta, _ := json.Marshal(map[string]any{"anonymous": 0, "tags": bazaarTags(si), "delivery_method": "web_download",
-		"context": map[string]string{"comment": "Collected by a honeypot from a download URL used in an attack."}})
+	// Kommentar mit Zusammenhang (bazaarctx.go); Dienste zusätzlich als Stichwort
+	bc := h.bazaarContext(ctx, srcURL)
+	tags := bazaarTags(si)
+	for _, s := range bc.Services {
+		if s = strings.ToLower(cleanTag(s)); s != "" && !slices.Contains(tags, s) && len(tags) < 8 {
+			tags = append(tags, s)
+		}
+	}
+	meta, _ := json.Marshal(map[string]any{"anonymous": 0, "tags": tags, "delivery_method": "web_download",
+		"context": map[string]string{"comment": bazaarComment(si, srcURL, bc, h.ownMarkers())}})
 	name := bazaarFileName(sha, srcURL, si)
 	e.Sent += "\n\nPOST " + bazaarBase + "/api/v1/ (Auth-Key: •••, multipart)\njson_data=" + string(meta) +
 		fmt.Sprintf("\nfile=%s (%d Byte)", name, len(content))

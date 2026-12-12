@@ -3,7 +3,7 @@
 //
 // Wie überall: Angreiferdaten nur als Text (h() aus dom.js), nie als Link-Ziel außer
 // den eigenen Routen (#/attacker/…, #/attacks?q=…).
-import { h, s, mount, api, fmtNum, fmtDur, fmtTime, fmtDateTime, relTime, flag, hoverTip, panels, credText, plural } from "./dom.js";
+import { h, s, mount, api, frage, fmtNum, fmtDur, fmtTime, fmtDateTime, relTime, flag, hoverTip, panels, credText, plural } from "./dom.js";
 import { svcName, svcColor } from "./charts.js";
 import { state, header, card, tile, cc, ipLink, svcBadge, MODE_NAME, route } from "./app.js";
 import { cveInfo, cveBadges, cveDetails, kindChip, bruteStatsParam, bruteStatsNote } from "./attacks.js";
@@ -315,7 +315,7 @@ function exploitSection(ctx, tileNoCve, onData = () => {}) {
         h("div", { class: "row" }, kindChip(c.kind), h("b", null, c.product), h("span", null, c.name), c.cve ? h("span", { class: "mono" }, c.cve) : h("span", { class: "muted" }, "ohne CVE"),
           h("a", { class: "aw-right", href: find("regel:" + c.rule_id) }, "Angriffe"),
           isAdmin() ? h("button", { class: "linklike", onclick: async (e) => {
-            if (!confirm(`Regel „${c.name}“ löschen? Passende Anfragen sind danach wieder ohne Zuordnung.`)) return;
+            if (!(await frage(`Regel „${c.name}“ löschen?`, "Passende Anfragen sind danach wieder ohne Zuordnung.", { ja: "Löschen", nein: "Behalten", gefahr: true }))) return;
             e.target.disabled = true;
             try { await api("cve/rules/" + c.id, { method: "DELETE" }); await load(); } catch (err) { alert(err.message); e.target.disabled = false; }
           } }, "Löschen") : null),
@@ -720,7 +720,7 @@ export async function viewInsights(el, ctx) {
 
 export function exposureCard() {
   const body = h("div");
-  const ipIn = h("input", { placeholder: "öffentliche IP (leer = selbst ermitteln)", style: { width: "260px" } });
+  const ipIn = h("input", { placeholder: "Öffentliche IP", title: "Leer lassen: Der Hive ermittelt die öffentliche IP selbst.", "aria-label": "Öffentliche IP (leer lassen, um sie selbst zu ermitteln)", style: { width: "260px" } });
   const render = (e) => {
     if (!e || !e.ip) { mount(body, h("p", { class: "muted" }, "Noch nicht abgefragt.")); return; }
     if (!ipIn.value) ipIn.value = e.ip;

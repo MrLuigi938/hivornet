@@ -1001,3 +1001,11 @@ table.fd-mini tr.click { cursor: pointer; }
 .fd-filter { width: 100%; margin: 4px 0 2px; box-sizing: border-box; }
 .fd-scroll { overflow-x: auto; }
 .fd-pre.fd-hex { white-space: pre; word-break: normal; max-height: 420px; }
+
+/* Rückfrage (dom.js: frage) für alle Themes außer Rasterglas; dort gestaltet .rg-dialog */
+html:not([data-skin="rasterglas"]) dialog.frage { max-width: min(480px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 20px 22px; box-shadow: var(--shadow); }
+html:not([data-skin="rasterglas"]) dialog.frage::backdrop { background: rgba(0, 0, 0, .45); }
+html:not([data-skin="rasterglas"]) dialog.frage h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); }
+html:not([data-skin="rasterglas"]) dialog.frage p { margin: 0 0 16px; color: var(--text-2); }
+html:not([data-skin="rasterglas"]) .frage-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.btn.danger.voll { background: var(--critical); color: #fff; border-color: transparent; }

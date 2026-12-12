@@ -180,9 +180,9 @@ export function worldMap(points, { home = null, large = false, countries = null,
   if (controls) {
     const modeSeg = h("div", { class: "seg", role: "group", "aria-label": "Darstellung" });
     for (const [v, l] of [["laender", "Länder"], ["orte", "Orte"], ["beides", "Beides"]]) {
-      const b = h("button", { class: v === mode ? "on" : "", onclick: () => {
+      const b = h("button", { class: v === mode ? "on" : "", "aria-pressed": String(v === mode), onclick: () => {
         mode = v;
-        modeSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        modeSeg.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
         paint();
         drawDots();
       } }, l);

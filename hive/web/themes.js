@@ -19,7 +19,13 @@
 //        cleanup()           beim Wechsel auf ein anderes Theme: Tasten, Timer, Vollbild abräumen.
 //        einstellungen()     eigene Bedienelemente (Knoten) unter Einstellungen → Darstellung,
 //                            Karte „Theme“, unter der Liste; nur solange das Theme aktiv ist.
+//        login(app, teile)   baut die Anmeldeseite selbst; teile = { fehler, anmelden(user, pass,
+//                            { neuLaden }), oidc: { label, href } | null }. true = übernommen.
+//        wechsel({ tun, hash, navHash })  zeigt einen Seitenwechsel selbst (etwa als Blende); muss
+//                            tun() aufrufen, das die neue Seite einhängt. true = übernommen.
 //    - farbmodus: "dark" Theme gibt es nur dunkel; der gewählte Farbmodus bleibt gemerkt.
+//    - eigenerFarbmodus: true  das Theme bringt Tag/Nacht in seinen eigenen Einstellungen mit
+//                 (einstellungen()); die Karte „Farbmodus“ entfällt dann.
 // 2. Navigation: Links mit dem Attribut data-navlink bekommen beim Seitenwechsel die Klasse "on".
 // 3. Alle anderen Seiten bleiben unverändert und werden nur über die CSS-Datei angepasst.
 //
@@ -30,7 +36,8 @@
 import { store } from "./dom.js";
 
 export const THEMES = [
-  { id: "standard", name: "Standard", beschreibung: "Das gewohnte Aussehen: Navigation oben, Karten und Raster wie bisher." },
+  { id: "rasterglas", name: "Standard", css: true, modul: true, eigenerFarbmodus: true,
+    beschreibung: "Matte Flächen auf einem geprägten Punktraster, dessen Punkte den Zustand des Hives zeigen, Weltkarte aus Punkten. Tag und Nacht, Farben, Hintergrundbilder, Bewegung und Ecken stellst du darunter selbst ein." },
   { id: "leitstand", name: "Leitstand", css: true, modul: true, farbmodus: "dark",
     beschreibung: "Lagebild für den Wandmonitor: schmale Icon-Leiste links (Tasten 1–8), Übersicht als dichtes Raster ohne Scrollen mit Live-Ticker und Angriffslinien auf der Karte, Kiosk-Modus mit Taste K. Immer dunkel." },
   { id: "kacheln", name: "Kacheln", css: true, modul: true,
@@ -50,14 +57,20 @@ export const COLOR_MODES = [
 ];
 
 const ID_RE = /^[a-z0-9-]{1,32}$/;
+// Voreinstellung für Browser ohne eigene Wahl. Rückfall bei Fehlern ist immer "standard":
+// Er braucht keine Dateien und kann deshalb nicht scheitern.
+export const DEFAULT_THEME = "rasterglas";
+// Das frühere Aussehen ohne eigene Dateien. Nicht mehr wählbar, aber Rückfall, falls ein Theme nicht lädt;
+// ein gemerktes "standard" führt deshalb zur Voreinstellung.
+const STANDARD = { id: "standard", name: "Einfach", beschreibung: "Rückfall ohne eigene Dateien." };
 export const colorMode = () => (["light", "system"].includes(store("theme")) ? store("theme") : "dark");
-export const themeId = () => (THEMES.some((t) => t.id === store("skin")) ? store("skin") : THEMES[0].id);
-export const themeById = (id) => THEMES.find((t) => t.id === id && ID_RE.test(t.id)) || THEMES[0];
+export const themeId = () => (THEMES.some((t) => t.id === store("skin")) ? store("skin") : DEFAULT_THEME);
+export const themeById = (id) => THEMES.find((t) => t.id === id && ID_RE.test(t.id)) || STANDARD;
 
 const LAYOUT_ATTRS = ["nav", "raster"]; // Attribute, die ein Theme über layout: {…} setzen darf
 
 // Aktives Theme mit geladenem Modul; wechselt erst, wenn CSS und Modul da sind.
-let current = { theme: THEMES[0], mod: null, link: null };
+let current = { theme: STANDARD, mod: null, link: null };
 let loading = Promise.resolve(current), seq = 0;
 const listeners = new Set();
 export const activeSkin = () => current;
@@ -94,7 +107,9 @@ async function load(t) {
   if (t === current.theme) return current;
   const link = t.css ? await loadCSS(t) : null;
   try {
-    const mod = t.modul ? await import(`./skins/${t.id}.js`) : null;
+    // Mit Frist: Ein hängendes Modul darf weder Rahmen noch Anmeldeseite blockieren (Rückfall: Standard)
+    const mod = t.modul ? await Promise.race([import(`./skins/${t.id}.js`),
+      new Promise((_, nein) => setTimeout(() => nein(new Error("Zeitüberschreitung beim Laden des Moduls")), 15000))]) : null;
     return { theme: t, mod, link };
   } catch (e) { link?.remove(); throw e; }
 }
@@ -122,10 +137,10 @@ export function applyTheme(skin = themeId()) {
   setColor(t);
   loading = load(t).catch((e) => {
     console.error(`Theme „${t.id}“ ließ sich nicht laden, es gilt der Standard:`, e);
-    return { theme: THEMES[0], mod: null, link: null };
+    return { theme: STANDARD, mod: null, link: null };
   }).then((next) => {
     if (my !== seq) { if (next.link && next !== current) next.link.remove(); return current; } // inzwischen anders gewählt
-    if (next.theme === THEMES[0] && current.theme === THEMES[0]) next = current;
+    if (next.theme === STANDARD && current.theme === STANDARD) next = current;
     commit(next);
     return current;
   });

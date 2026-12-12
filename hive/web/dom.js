@@ -74,6 +74,30 @@ export function mount(el, ...kids) {
   return el;
 }
 
+// ---------- Rückfrage ----------
+// Statt confirm(): ein Dialog mit Knöpfen, die sagen, was passiert (Rasterglas, Abschnitt 7 und 13).
+// frage("„Home“ löschen?", "9 Kacheln verschwinden.", { ja: "Löschen", gefahr: true }) → Promise<boolean>
+// Esc und „nein“ ergeben false. Der sichere Knopf hat den Fokus, damit Enter nichts Unumkehrbares auslöst.
+let frageNr = 0;
+export function frage(titel, text, { ja = "Weiter", nein = "Abbrechen", gefahr = false } = {}) {
+  return new Promise((fertig) => {
+    const id = "hv-frage-" + (++frageNr);
+    const neinBtn = h("button", { type: "button", class: "btn", autofocus: true }, nein);
+    const jaBtn = h("button", { type: "button", class: gefahr ? "btn danger voll" : "btn primary" }, ja);
+    const d = h("dialog", { class: "rg-dialog frage", "aria-labelledby": id },
+      h("h2", { class: "rg-abschnitt", id }, titel),
+      text ? h("p", null, text) : null,
+      h("div", { class: "rg-reihe ende frage-knoepfe" }, neinBtn, jaBtn));
+    let antwort = false;
+    neinBtn.onclick = () => d.close();
+    jaBtn.onclick = () => { antwort = true; d.close(); };
+    d.addEventListener("close", () => { fertig(antwort); setTimeout(() => d.remove(), 400); }); // erst nach dem Ausblenden entfernen
+    document.body.append(d);
+    d.showModal();
+    neinBtn.focus();
+  });
+}
+
 // ---------- API ----------
 
 export class AuthError extends Error {}

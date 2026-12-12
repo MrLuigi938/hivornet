@@ -8,7 +8,7 @@
 // /api/password, /api/backup/*.
 //
 // Wie überall: nur h() und Textknoten, nie HTML aus Zeichenketten.
-import { h, mount, api, fmtNum, fmtBytes, fmtDateTime, relTime, store, panels } from "./dom.js";
+import { h, mount, api, frage, fmtNum, fmtBytes, fmtDateTime, relTime, store, panels } from "./dom.js";
 import { svcName } from "./charts.js";
 import { state, header, card, route, MODE_NAME } from "./app.js";
 import { forgetHome } from "./extra.js";
@@ -105,14 +105,14 @@ export async function viewSettings(el, ctx, tab) {
 
   // Rückfrage beim Verlassen mit ungespeicherten Änderungen (Unterseite, andere Seite, Neuladen)
   const names = () => [...dirtyCards].map((s) => "„" + s.title + "“").join(", ");
-  state.leaveGuard = () => !dirtyCards.size || confirm(`Ungespeicherte Änderungen in ${names()}. Seite trotzdem verlassen?`);
+  state.leaveGuard = async () => !dirtyCards.size || frage("Ungespeicherte Änderungen verwerfen?", `Nicht gespeichert: ${names()}.`, { ja: "Verwerfen und verlassen", nein: "Hierbleiben", gefahr: true });
   const beforeUnload = (e) => { if (dirtyCards.size) { e.preventDefault(); e.returnValue = ""; } };
   window.addEventListener("beforeunload", beforeUnload);
   ctx.onCleanup(() => { state.leaveGuard = null; window.removeEventListener("beforeunload", beforeUnload); dirtyCards.clear(); });
 
   const nav = h("nav", { class: "subnav", "aria-label": "Bereiche der Einstellungen" },
     tabs.map(([k, label]) => h("a", { href: "#/settings/" + k, class: k === tab ? "on" : null, "aria-current": k === tab ? "page" : null }, label)));
-  const body = h("div", { class: "stack" }, h("p", { class: "muted" }, "Lade …"));
+  const body = h("div", { class: "stack" }, h("p", { class: "muted laden" }, h("i", { class: "rg-laden", "aria-hidden": "true" }), "Lade …"));
   mount(el, h("div", { class: "settings" }, nav,
     h("p", { class: "lead" }, lead),
     isAdmin() || tab === "darstellung" ? null : h("div", { class: "msg" }, "Nur Lesezugriff: Ändern kann nur ein Admin. Dein eigenes Passwort kannst du unter „Zugang und Sicherheit“ ändern."),
@@ -138,11 +138,13 @@ function tabDarstellung() {
     THEMES.map((t) => h("button", { class: "th" + (t.id === themeId() ? " on" : ""), role: "radio", "aria-checked": String(t.id === themeId()), "data-v": t.id,
       onclick: () => { setTheme(t.id); markiere(themes, t.id); themes.querySelectorAll(".th").forEach((b) => b.classList.toggle("on", b.dataset.v === t.id)); } },
       t.name, h("span", null, t.beschreibung))));
-  const fest = THEMES.find((t) => t.id === themeId())?.farbmodus;
+  const aktiv = THEMES.find((t) => t.id === themeId());
+  const fest = aktiv?.farbmodus;
   if (fest) modus.querySelectorAll("button").forEach((b) => { b.disabled = true; });
   return [
-    card("Farbmodus", h("div", { class: "card-body" }, modus,
-      h("div", { class: "help" }, fest ? "Das gewählte Theme gibt es nur dunkel; dein Farbmodus gilt wieder beim Standard." : "„Wie das System“ folgt der Einstellung deines Geräts."))),
+    // Bringt das Theme Tag/Nacht selbst mit (Rasterglas: Personalisierung unter „Theme“), entfällt die Karte
+    aktiv?.eigenerFarbmodus ? null : card("Farbmodus", h("div", { class: "card-body" }, modus,
+      h("div", { class: "help" }, fest ? "Das gewählte Theme gibt es nur dunkel; dein Farbmodus gilt wieder in den anderen Themes." : "„Wie das System“ folgt der Einstellung deines Geräts."))),
     card("Karte im Dashboard", h("div", { class: "card-body" },
       h("label", { class: "inline" }, h("input", { type: "checkbox", checked: store("mapSpur") === "1", onchange: (e) => store("mapSpur", e.target.checked ? "1" : "0") }),
         "Angriffslinien als Spur: jede neue Verbindung zieht einen Bogen zum Honeypot, der einige Minuten sichtbar bleibt und langsam verblasst"),
@@ -192,8 +194,8 @@ async function tabHoneypot() {
 function sensorPicker(s, sensor) {
   return card("Sensor",
     h("div", { class: "filters" },
-      h("select", { "aria-label": "Sensor", onchange: (e) => {
-        if (state.leaveGuard && !state.leaveGuard()) { e.target.value = sensor; return; }
+      h("select", { "aria-label": "Sensor", onchange: async (e) => {
+        if (state.leaveGuard && !(await state.leaveGuard())) { e.target.value = sensor; return; }
         dirtyCards.clear();
         store("settingsSensor", e.target.value); route();
       } },
@@ -203,7 +205,7 @@ function sensorPicker(s, sensor) {
       sensor && s.own_config && isAdmin() ? h("button", {
         class: "btn small",
         onclick: async () => {
-          if (!confirm(`Eigene Konfiguration von ${sensor} löschen? Der Sensor nutzt danach wieder den Standard.`)) return;
+          if (!(await frage(`Eigene Konfiguration von ${sensor} löschen?`, "Der Sensor nutzt danach wieder die Konfiguration für alle Sensoren.", { ja: "Löschen", nein: "Behalten", gefahr: true }))) return;
           await api("settings", { method: "PUT", body: { sensor, reset_own: true } });
           dirtyCards.clear(); route();
         },
@@ -458,7 +460,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
         h("button", { type: "button", class: "btn small", onclick: () => { hostIn.value = sug; checkHost(); sec.markDirty(); } }, "Übernehmen")] : null));
   };
   // Köder des Web-Honeypots (honeypot/lures.go); eine eigene Liste aus der YAML-Datei bleibt erhalten
-  const lureOpts = { "": "Passend zum Profil", all: "Alle", off: "Aus" };
+  const lureOpts = { "": "Passend zum Profil", all: "Alle", iis: "Nur Microsoft IIS (ganzer Webserver)", off: "Aus" };
   if (saved.lures && !(saved.lures in lureOpts)) lureOpts[saved.lures] = "Eigene Auswahl: " + saved.lures;
   const lureSel = h("select", { "aria-label": "Köder" },
     Object.keys(lureOpts).map((k) => h("option", { value: k, selected: (saved.lures || "") === k }, lureOpts[k])));
@@ -489,7 +491,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
       const part = { profile: sel.value, hostname: hostIn.value.trim(), lures: lureSel.value };
       if (part.hostname !== saved.hostname && hostnameProblem(part.hostname)) {
         const sug = suggestHostname(part.hostname);
-        if (!sug || hostnameProblem(sug) || !confirm(`„${part.hostname}“ ist kein gültiger Hostname (${hostnameProblem(part.hostname)}). Stattdessen „${sug}“ speichern?`))
+        if (!sug || hostnameProblem(sug) || !(await frage(`„${sug}“ statt „${part.hostname}“ speichern?`, `„${part.hostname}“ ist kein gültiger Hostname (${hostnameProblem(part.hostname)}).`, { ja: `„${sug}“ speichern`, nein: "Abbrechen" })))
           throw new Error("Hostname ungültig: bitte korrigieren oder den Vorschlag übernehmen.");
         part.hostname = hostIn.value = sug;
         checkHost();
@@ -497,7 +499,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
       if (apply.checked && p.services) {
         if (ports.isDirty()) throw new Error("Bitte zuerst „Ports und Modi“ speichern; das Profil schaltet dort Dienste um.");
         const lost = offImpact(saved.listeners.filter((l) => l.enabled && !p.services.includes(l.service)), byPort);
-        if (lost && !confirm(`Das Profil schaltet Dienste aus: ${lost} Trotzdem speichern?`)) throw new Error("Nicht gespeichert.");
+        if (lost && !(await frage("Trotzdem speichern?", `Das Profil schaltet Dienste aus: ${lost}`, { ja: "Speichern", nein: "Abbrechen" }))) throw new Error("Nicht gespeichert.");
         part.listeners = saved.listeners.map((l) => ({ ...l, enabled: p.services.includes(l.service) }));
       }
       const r = await saveCfg(part);
@@ -511,7 +513,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
   row("Hostname", h("div", null, hostIn, hostHint),
     "Erscheint in Login-Seiten, Bannern, Zertifikaten sowie Docker- und Redis-Antworten und geht mit den Befehlen an den Anbieter des Sprachmodells, falls die KI-Antworten eingeschaltet sind. " +
     "Ein unauffälliger Name wie „web01“ oder „nas-backup01“ wirkt echt; ungültige oder seltsame Namen verraten den Honeypot. Bitte keine echten Personennamen oder Hinweise auf dich verwenden."),
-  row("Köder", lureSel, "Glaubwürdige Seiten für oft angegriffene Produkte (FortiGate, Ivanti, Cisco ASA, Hikvision, ONVIF, Tomcat, Jira und Keycloak). Passend zum Profil: Kamera zeigt Hikvision und ONVIF, Server zeigen Tomcat und Java-Anwendungen."),
+  row("Köder", lureSel, "Glaubwürdige Seiten für oft angegriffene Produkte (FortiGate, Ivanti, Cisco ASA, Hikvision, ONVIF, Tomcat, Jira, Keycloak und Microsoft IIS mit den Lücken NemesIIS und CVE-2026-105519). Passend zum Profil: Kamera zeigt Hikvision und ONVIF, Server zeigen Tomcat und Java-Anwendungen. „Nur Microsoft IIS“ lässt den ganzen Webserver wie einen ungepatchten Windows-IIS antworten."),
   applyRow, preview, impact);
   show();
   checkHost();
@@ -536,7 +538,7 @@ function tarpitCard(s, saved, saveCfg) {
 // SSH und Telnet (Cowrie): Anmelderegel. Raspberry Pi: über hivornet-cowrie-config (root)
 // angewendet; Docker: nur Anzeige, die Regel steht in der .env.
 function cowrieAuthCard() {
-  const body = h("div", null, h("p", { class: "muted" }, "Lade …"));
+  const body = h("div", null, h("p", { class: "muted laden" }, h("i", { class: "rg-laden", "aria-hidden": "true" }), "Lade …"));
   const box = card("SSH und Telnet (Cowrie): Anmeldung", body);
   box.classList.add("setting");
   const load = async () => {
@@ -593,7 +595,7 @@ function cowrieAuthCard() {
 // von tools/firewall.sh auf dem Host, den die Karte mit den gespeicherten Werten anzeigt.
 function bruteCard(ex) {
   const b = ex.x.brute = ex.x.brute || { condense: true, min_logins: 200, min_minutes: 30, max_clients: 3, limit: false, rate: 6, burst: 20, ban_minutes: 15 };
-  const state = h("div", null, h("p", { class: "muted" }, "Lade …"));
+  const state = h("div", null, h("p", { class: "muted laden" }, h("i", { class: "rg-laden", "aria-hidden": "true" }), "Lade …"));
   const show = async () => {
     let d;
     try { d = await api("brute"); } catch (e) { mount(state, h("div", { class: "msg err" }, e.message)); return; }
@@ -836,7 +838,7 @@ function mimicStatusBox() {
     d.recent.length ? panels([{ label: "Zuletzt erzeugt", count: d.recent.length,
       body: h("ul", { class: "mono-list" }, d.recent.map((r) => h("li", null, `[${r.kind}] ${r.input}`, r.hits ? h("span", { class: "muted" }, ` · ${fmtNum(r.hits)}× wiederverwendet`) : null))) }]) : null,
     h("button", { class: "btn small", onclick: async () => {
-      if (!confirm("Alle gespeicherten Antworten löschen? Sinnvoll nach einem Wechsel des Geräteprofils.")) return;
+      if (!(await frage("Alle gespeicherten Antworten löschen?", "Sinnvoll nach einem Wechsel des Geräteprofils.", { ja: "Alle löschen", nein: "Behalten", gefahr: true }))) return;
       await api("mimic/cache", { method: "DELETE" }); load();
     } }, "Gespeicherte Antworten löschen"))).catch((e) => mount(box, e.message));
   load();
@@ -1147,7 +1149,7 @@ function feedCard() {
           h("div", { class: "btnrow" },
             h("button", { class: "btn small", onclick: () => navigator.clipboard?.writeText(url) }, "Adresse kopieren"),
             h("button", { class: "btn small", onclick: async () => {
-              if (!confirm("Neues Token erzeugen? Die alte Adresse funktioniert sofort nicht mehr.")) return;
+              if (!(await frage("Neues Token erzeugen?", "Die alte Adresse funktioniert sofort nicht mehr.", { ja: "Neues Token erzeugen", nein: "Abbrechen", gefahr: true }))) return;
               try { const keep = c; load(await api("feed", { method: "PUT", body: { ...saved, rotate: true } })); c = { ...keep, token: c.token }; render(); sec.say("Neues Token gilt ab sofort.", "ok"); }
               catch (e) { sec.say(e.message, "err"); }
             } }, "Neues Token (sofort)")),
@@ -1178,14 +1180,146 @@ function feedCard() {
 // ---------- Zugang und Sicherheit ----------
 
 async function tabZugang() {
-  const out = [passwordCard()];
+  const out = [passwordCard(), await ssoLinkCard()];
   if (!isAdmin()) return out;
   const [s, ex] = await Promise.all([api("settings"), extrasCtx()]);
-  out.push(await usersCard(), sensorTokensCard(), ownNetsCard(ex).el, ownIPCard(ex).el, accessCard(s).el);
+  out.push(await usersCard(), await oidcCard(), sensorTokensCard(), ownNetsCard(ex).el, ownIPCard(ex).el, accessCard(s).el);
   return out;
 }
 
+// ---------- Einmalanmeldung (OIDC, hive/oidc.go) ----------
+
+// Eigenes Konto mit dem Anmeldedienst verknüpfen oder die Verknüpfung lösen (auch für die Leserolle).
+async function ssoLinkCard() {
+  const info = await api("oidc/info").catch(() => null);
+  const linked = !!state.user.oidc_linked;
+  const msg = state.oidcMsg || "";
+  state.oidcMsg = "";
+  if (!linked && !(info && info.enabled) && !msg) return null;
+  const status = h("div", { class: "msg " + (msg.startsWith("Dein Konto ist jetzt") ? "ok" : "err"), hidden: !msg }, msg);
+  const noPw = state.user.has_password === false;
+  const unlink = h("button", {
+    class: "btn", type: "button", disabled: noPw,
+    title: noPw ? "Dieses Konto hat kein Passwort. Ohne Verknüpfung könnte sich niemand mehr damit anmelden." : null,
+    onclick: async () => {
+      if (!(await frage("Verknüpfung mit dem Anmeldedienst lösen?", "Danach meldest du dich nur noch mit Passwort an.", { ja: "Verknüpfung lösen", nein: "Behalten", gefahr: true }))) return;
+      unlink.disabled = true;
+      try {
+        await api("oidc/link", { method: "DELETE" });
+        state.user.oidc_linked = false;
+        route();
+      } catch (e) { status.className = "msg err"; status.textContent = e.message; status.hidden = false; unlink.disabled = false; }
+    },
+  }, "Verknüpfung lösen");
+  // Verknüpfen nur mit dem aktuellen Passwort: Eine kurz geliehene oder gestohlene Sitzung soll keine
+  // dauerhafte Hintertür anlegen können. Der Hive prüft es und nennt die Adresse des Anbieters; dorthin
+  // navigiert der Browser selbst (kein Formular: form-action der CSP erlaubt keine fremde Adresse).
+  const linkPw = h("input", { type: "password", autocomplete: "current-password", maxlength: 72, required: true });
+  const linkBtn = h("button", { class: "btn primary", type: "submit" }, info && info.label ? info.label.replace(/anmelden$/i, "verknüpfen") : "Mit SSO verknüpfen");
+  const link = h("form", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      linkBtn.disabled = true;
+      try {
+        const r = await api("oidc/link", { method: "POST", body: { password: linkPw.value }, noAuthRedirect: true }); // 401 heißt hier meist „Passwort falsch“
+        linkPw.value = "";
+        if (!r || typeof r.url !== "string" || !/^https?:\/\//.test(r.url)) throw new Error("Der Hive hat keine Adresse des Anbieters geliefert.");
+        location.href = r.url;
+      } catch (ex) { status.className = "msg err"; status.textContent = ex.message; status.hidden = false; linkBtn.disabled = false; }
+    },
+  }, row("Dein Passwort", linkPw, "Zur Bestätigung. Danach geht es kurz zum Anbieter und zurück."), h("div", { class: "card-foot" }, linkBtn));
+  const box = card("Einmalanmeldung (SSO)",
+    h("p", { class: "sub" }, linked
+      ? (noPw ? "Dein Konto meldet sich nur über den Anmeldedienst an. Ein Passwort gibt es dafür nicht."
+        : "Dein Konto ist mit dem Anmeldedienst verknüpft. Du kannst dich damit oder mit deinem Passwort anmelden.")
+      : "Verknüpfe dein Konto mit dem Anmeldedienst, dann kannst du dich ohne Passwort anmelden. Du wirst dafür kurz zum Anbieter weitergeleitet."),
+    status,
+    linked ? h("div", { class: "card-foot" }, unlink) : (info && info.enabled && !noPw ? link : null));
+  box.classList.add("setting");
+  return box;
+}
+
+// Einrichtung der Einmalanmeldung (nur Admin). Das Client-Secret kommt nie zurück, nur ob es gesetzt ist.
+async function oidcCard() {
+  let c;
+  try { c = await api("oidc/config"); } catch (e) { return h("div", { class: "msg err" }, "Einmalanmeldung nicht abrufbar: " + e.message); }
+  const callback = location.origin + location.pathname.replace(/[^/]*$/, "") + "api/oidc/callback";
+  const enabled = h("input", { type: "checkbox", checked: !!c.enabled });
+  const issuer = h("input", { class: "wide", value: c.issuer || "", placeholder: "https://…", autocomplete: "off", spellcheck: false });
+  const clientId = h("input", { class: "wide", value: c.client_id || "", autocomplete: "off", spellcheck: false });
+  const secret = h("input", { class: "wide", type: "password", autocomplete: "new-password", placeholder: c.secret_set ? "gespeichert" : "" });
+  const clearSecret = h("input", { type: "checkbox" });
+  const redirect = h("input", { class: "wide", value: c.redirect_url || callback, autocomplete: "off", spellcheck: false });
+  const scopes = h("input", { class: "wide", value: c.scopes || "openid profile email", autocomplete: "off", spellcheck: false });
+  const label = h("input", { class: "wide", value: c.label || "", maxlength: 40, placeholder: "Mit SSO anmelden" });
+  const userClaim = h("input", { value: c.username_claim || "preferred_username", autocomplete: "off", spellcheck: false, "aria-label": "Claim für den Benutzernamen" });
+  const autoCreate = h("input", { type: "checkbox", checked: !!c.auto_create });
+  const defRole = h("select", { "aria-label": "Rolle neuer Konten" },
+    h("option", { value: "viewer", selected: c.default_role !== "admin" }, "Nur ansehen"), h("option", { value: "admin", selected: c.default_role === "admin" }, "Admin"));
+  const groupsClaim = h("input", { value: c.groups_claim || "groups", autocomplete: "off", spellcheck: false, "aria-label": "Claim für die Gruppen" });
+  const adminGroup = h("input", { value: c.admin_group || "", autocomplete: "off", spellcheck: false, "aria-label": "Gruppe für Admins" });
+  const status = h("span", { class: "save-status", role: "status" });
+  const say = (text, ok) => { status.className = "save-status " + (ok ? "ok" : "err"); status.textContent = text; };
+  // Auto-Anlegen als Admin ohne Admin-Gruppe macht jeden Nutzer des Anbieters zum Admin
+  const gefahr = h("div", { class: "msg err", hidden: true }, "Achtung: So wird jedes Konto beim Anbieter, das sich anmeldet, Admin in Hivornet. Wähle „Nur ansehen“ oder trage eine Gruppe für Admins ein, besonders wenn sich beim Anbieter jeder selbst registrieren kann.");
+  const pruefeGefahr = () => { gefahr.hidden = !(autoCreate.checked && defRole.value === "admin" && !adminGroup.value.trim()); };
+  for (const el of [autoCreate, defRole, adminGroup]) { el.addEventListener("change", pruefeGefahr); el.addEventListener("input", pruefeGefahr); }
+  pruefeGefahr();
+  const save = async (e) => {
+    e.preventDefault();
+    const body = {
+      enabled: enabled.checked, issuer: issuer.value.trim(), client_id: clientId.value.trim(), redirect_url: redirect.value.trim(),
+      scopes: scopes.value.trim(), label: label.value.trim(), username_claim: userClaim.value.trim(), auto_create: autoCreate.checked,
+      default_role: defRole.value, groups_claim: groupsClaim.value.trim(), admin_group: adminGroup.value.trim(),
+    };
+    if (clearSecret.checked) body.clear_secret = true;
+    else if (secret.value) body.client_secret = secret.value;
+    try {
+      c = await api("oidc/config", { method: "PUT", body });
+      secret.value = ""; clearSecret.checked = false;
+      secret.placeholder = c.secret_set ? "gespeichert" : "";
+      say(c.enabled ? "Gespeichert. Auf der Anmeldeseite erscheint jetzt der Knopf." : "Gespeichert.", true);
+    } catch (ex) { say(ex.message, false); }
+  };
+  const test = h("button", {
+    class: "btn", type: "button",
+    onclick: async () => {
+      test.disabled = true; say("Prüfe …", true);
+      try {
+        const r = await api("oidc/test", { method: "POST", body: { issuer: issuer.value.trim() } });
+        say(`Anbieter erreichbar: ${r.keys} Schlüssel, ${r.pkce_s256 ? "PKCE S256" : "ohne PKCE-Angabe"}, Anmeldung am Token-Endpunkt per ${r.auth_method}.`, true);
+      } catch (ex) { say(ex.message, false); } finally { test.disabled = false; }
+    },
+  }, "Verbindung prüfen");
+  const box = card("Einmalanmeldung einrichten (OIDC)",
+    h("p", { class: "sub" }, "Anmeldung über einen eigenen Anmeldedienst wie Authentik, Keycloak oder Pocket ID. Lege dort eine Anwendung (vertraulicher Client) an und trage diese Weiterleitungsadresse ein: ",
+      h("code", null, callback), ". Konten werden nur über die feste Kennung des Anbieters zugeordnet, nie über den Namen."),
+    h("form", { onsubmit: save },
+      h("label", { class: "inline" }, enabled, "Einmalanmeldung einschalten"),
+      row("Issuer", issuer, "Adresse des Anbieters, etwa https://auth.example.de/application/o/hivornet/. Nur https, außer für localhost."),
+      row("Client-ID", clientId),
+      row("Client-Secret", secret, c.secret_set ? "Leer lassen, um das gespeicherte zu behalten." : "Leer lassen bei einem öffentlichen Client."),
+      c.secret_set ? h("label", { class: "inline" }, clearSecret, "Gespeichertes Secret löschen") : null,
+      row("Weiterleitungsadresse", redirect, "So beim Anbieter eintragen. Muss auf /api/oidc/callback enden."),
+      row("Scopes", scopes, "Muss openid enthalten. Für Gruppen oft zusätzlich groups."),
+      row("Text des Knopfs", label),
+      row("Claim für den Benutzernamen", userClaim, "Meist preferred_username. Erlaubt sind Kleinbuchstaben und _."),
+      h("label", { class: "inline" }, autoCreate, "Unbekannte Konten beim ersten Anmelden anlegen"),
+      row("Rolle neuer Konten", defRole),
+      row("Claim für Gruppen", groupsClaim),
+      row("Gruppe für Admins", adminGroup, "Optional. Automatisch angelegte Konten in dieser Gruppe werden Admin, die Rolle wird bei jeder Anmeldung angeglichen. Verknüpfte Konten behalten ihre Rolle."),
+      gefahr,
+      h("p", { class: "help" }, "Wird ein Konto beim Anbieter gesperrt, bleiben schon offene Sitzungen im Hive bis zu 7 Tage gültig. Dann das Konto hier löschen."),
+      h("div", { class: "card-foot" }, status, test, h("button", { class: "btn primary", type: "submit" }, "Speichern"))));
+  box.classList.add("setting");
+  return box;
+}
+
 function passwordCard() {
+  if (state.user.has_password === false) {
+    return card(`Eigenes Passwort (${state.user.username})`,
+      h("p", { class: "sub" }, "Dieses Konto wurde über die Einmalanmeldung angelegt und hat kein Passwort. Du meldest dich über den Anmeldedienst an."));
+  }
   const pwCur = h("input", { type: "password", autocomplete: "current-password", maxlength: 72, required: true });
   const pwNew = h("input", { type: "password", autocomplete: "new-password", minlength: 10, maxlength: 72, required: true });
   const status = h("span", { class: "save-status", role: "status" });
@@ -1213,10 +1347,17 @@ async function usersCard() {
     const list = await api("users");
     body.replaceChildren(...list.map((u) => h("tr", null,
       h("td", null, u.username), h("td", null, u.role === "admin" ? "Admin" : "Nur ansehen"),
-      h("td", null, h("button", {
+      h("td", null, u.oidc ? (u.has_password === false ? "SSO" : "Passwort und SSO") : "Passwort"),
+      h("td", null, u.oidc && u.has_password !== false ? h("button", {
+        class: "btn small", title: "Die Verknüpfung mit dem Anmeldedienst entfernen. Das Konto meldet sich dann nur noch mit Passwort an.",
+        onclick: async () => {
+          if (!(await frage(`Verknüpfung von ${u.username} lösen?`, "Das Konto meldet sich danach nur noch mit Passwort an.", { ja: "Verknüpfung lösen", nein: "Behalten", gefahr: true }))) return;
+          try { await api("users/" + encodeURIComponent(u.username) + "/oidc", { method: "DELETE" }); await load(); show("Verknüpfung gelöst.", true); } catch (e) { show(e.message, false); }
+        },
+      }, "SSO lösen") : null, " ", h("button", {
         class: "btn small",
         onclick: async () => {
-          if (!confirm(`Benutzer ${u.username} löschen?`)) return;
+          if (!(await frage(`Benutzer ${u.username} löschen?`, "Das Konto und seine Sitzungen verschwinden sofort.", { ja: "Löschen", nein: "Behalten", gefahr: true }))) return;
           try { await api("users/" + encodeURIComponent(u.username), { method: "DELETE" }); await load(); show("Gelöscht.", true); } catch (e) { show(e.message, false); }
         },
       }, "Löschen")))));
@@ -1240,7 +1381,7 @@ async function usersCard() {
   try { await load(); } catch (e) { return h("div", { class: "msg err" }, "Benutzer nicht abrufbar: " + e.message); }
   return card("Benutzer",
     h("p", { class: "sub" }, "Weitere Konten für die Web-UI. „Nur ansehen“ sieht alle Auswertungen, kann aber nichts ändern und keine KI-Auswertung starten. Anlegen und Löschen gelten sofort."),
-    h("div", { class: "tablewrap" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Rolle"), h("th", null, ""))), body)),
+    h("div", { class: "tablewrap" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Name"), h("th", null, "Rolle"), h("th", null, "Anmeldung"), h("th", null, ""))), body)),
     h("h3", null, "Neuer Benutzer"), add, msg);
 }
 
@@ -1263,7 +1404,7 @@ function sensorTokensCard() {
             catch (err) { e.target.checked = !e.target.checked; show("err", err.message); }
           } }), "vertrauen")),
         h("td", null, h("button", { class: "btn small", onclick: async () => {
-          if (!confirm(`Token von „${s.name}“ widerrufen? Der Sensor kann danach nichts mehr melden.`)) return;
+          if (!(await frage(`Token von „${s.name}“ widerrufen?`, "Der Sensor kann danach nichts mehr melden.", { ja: "Widerrufen", nein: "Behalten", gefahr: true }))) return;
           try { await api("sensor-tokens/" + encodeURIComponent(s.name), { method: "DELETE" }); show("ok", "Widerrufen."); load(); } catch (e) { show("err", e.message); }
         } }, "Widerrufen")))))))
       : h("p", { class: "muted" }, "Noch keine weiteren Sensoren."));
@@ -1412,7 +1553,7 @@ function dbLimitCard(d0) {
         const gb = Number(input.value);
         if (!(gb > 0)) throw new Error("Bitte eine Grenze in GB eingeben.");
         body.db_limit_mb = Math.round(gb * 1024);
-        if (body.db_limit_mb * 1024 * 1024 < d.used && !confirm(`Die Datenbank belegt schon ${fmtBytes(d.used)}. Bei ${gbText(body.db_limit_mb * 1024 * 1024)} löscht der Hive beim nächsten Aufräumen die ältesten Ereignisse. Trotzdem speichern?`)) throw new Error("Nicht gespeichert.");
+        if (body.db_limit_mb * 1024 * 1024 < d.used && !(await frage("Älteste Ereignisse löschen lassen?", `Die Datenbank belegt schon ${fmtBytes(d.used)}. Bei ${gbText(body.db_limit_mb * 1024 * 1024)} löscht der Hive beim nächsten Aufräumen die ältesten Ereignisse.`, { ja: "Trotzdem speichern", nein: "Abbrechen", gefahr: true }))) throw new Error("Nicht gespeichert.");
       }
       const r = await api("settings", { method: "PUT", body });
       d = r.db_limit; touched = false; useDefault = false;
@@ -1485,12 +1626,12 @@ function backupCard() {
     show("Der Hive meldet sich nicht zurück. Startet er nicht von selbst neu (z. B. ohne Docker oder systemd), bitte von Hand starten.", "err");
   }
 
-  function doImport(e) {
+  async function doImport(e) {
     e.preventDefault();
     const f = file.files && file.files[0];
     if (!f) { show("Bitte eine Sicherungsdatei (.hvbak) auswählen.", "err"); return; }
     if (!pwIn.value) { show("Bitte das Passwort der Sicherung eingeben.", "err"); return; }
-    if (!confirm("Alle aktuellen Daten, Einstellungen und Benutzer werden durch die Sicherung ersetzt. Die bisherige Datenbank wird vorher unter backups/ aufgehoben. Fortfahren?")) return;
+    if (!(await frage("Sicherung einspielen?", "Alle aktuellen Daten, Einstellungen und Benutzer werden durch die Sicherung ersetzt. Die bisherige Datenbank wird vorher unter backups/ aufgehoben.", { ja: "Sicherung einspielen", nein: "Abbrechen", gefahr: true }))) return;
     const fd = new FormData();
     fd.append("password", pwIn.value); // zuerst: der Hive liest die Felder in dieser Reihenfolge
     fd.append("file", f);

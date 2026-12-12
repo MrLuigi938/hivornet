@@ -1,0 +1,89 @@
+/* Rasterglas: Bewegung. Nach rasterglas.css laden. Regeln und Beispiele: bewegung.html
+   Jedes Material hat seine eigene Art: Glas gleitet, Flächen kommen an, Punkte füllen sich. */
+
+/* ---- Glas gleitet */
+.rg-wahl.bereit > .rg-glas { transition: transform var(--rg-t-lang) var(--rg-k-glas), width var(--rg-t-lang) var(--rg-k-glas), height var(--rg-t-lang) var(--rg-k-glas); }
+.rg-schalter { transition: background var(--rg-t-mittel); }
+.rg-schalter i { transition: transform var(--rg-t-lang) var(--rg-k-glas), width var(--rg-t-kurz); }
+.rg-schalter:active:not(:disabled) i { width: 38px; }
+.rg-schalter[aria-checked="true"]:active:not(:disabled) i { transform: translateX(22px); }
+.rg-regler b { transition: scale var(--rg-t-kurz) var(--rg-k-glas); }
+.rg-regler:active b { scale: 1.1; }
+
+/* ---- Drücken: sofort runter, weich zurück */
+.rg-knopf { transition: transform var(--rg-t-mittel) var(--rg-k-glas), box-shadow var(--rg-t-kurz), filter var(--rg-t-kurz); }
+.rg-knopf:active:not(:disabled) { transition-duration: var(--rg-t-druck); }
+
+/* ---- Haken zeichnen sich */
+.rg-haken input { transition: background var(--rg-t-kurz), border-color var(--rg-t-kurz); }
+.rg-haken input[type="checkbox"]:checked::after { animation: rg-haken var(--rg-t-mittel) var(--rg-k-an); }
+.rg-haken input[type="radio"]:checked::after { animation: rg-wachse var(--rg-t-mittel) var(--rg-k-glas); }
+@keyframes rg-haken { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes rg-wachse { from { scale: 0; } }
+
+/* ---- Flächen kommen an: aus der Richtung ihres Auslösers, raus schneller als rein */
+.rg-menue[popover] {
+  opacity: 0; transform: translateY(var(--rg-weg, -6px)) scale(.97); transform-origin: var(--rg-ursprung, top left);
+  transition: opacity var(--rg-t-druck) var(--rg-k-weg), transform var(--rg-t-druck) var(--rg-k-weg), overlay var(--rg-t-druck) allow-discrete, display var(--rg-t-druck) allow-discrete;
+}
+.rg-menue[popover]:popover-open { opacity: 1; transform: none; transition-duration: var(--rg-t-kurz); transition-timing-function: var(--rg-k-an); }
+@starting-style { .rg-menue[popover]:popover-open { opacity: 0; transform: translateY(var(--rg-weg, -6px)) scale(.97); } }
+
+.rg-dialog {
+  opacity: 0; transform: translateY(14px);
+  transition: opacity var(--rg-t-kurz) var(--rg-k-weg), transform var(--rg-t-kurz) var(--rg-k-weg), overlay var(--rg-t-kurz) allow-discrete, display var(--rg-t-kurz) allow-discrete;
+}
+.rg-dialog[open] { opacity: 1; transform: none; transition-duration: var(--rg-t-mittel); transition-timing-function: var(--rg-k-an); }
+.rg-dialog::backdrop { opacity: 0; transition: opacity var(--rg-t-kurz), overlay var(--rg-t-kurz) allow-discrete, display var(--rg-t-kurz) allow-discrete; }
+.rg-dialog[open]::backdrop { opacity: 1; transition-duration: var(--rg-t-mittel); }
+@starting-style {
+  .rg-dialog[open] { opacity: 0; transform: translateY(14px); }
+  .rg-dialog[open]::backdrop { opacity: 0; }
+}
+
+/* Seitenpanel: ein Dialog am rechten Rand */
+.rg-dialog.seite { margin: 0 0 0 auto; width: min(420px, 100vw); height: 100dvh; max-height: none; border-radius: calc(22px * var(--rg-ecken)) 0 0 calc(22px * var(--rg-ecken)); transform: translateX(60px); }
+.rg-dialog.seite[open] { transform: none; transition-duration: var(--rg-t-lang); }
+@starting-style { .rg-dialog.seite[open] { opacity: 0; transform: translateX(60px); } }
+
+.rg-hinweis { animation: rg-hoch var(--rg-t-mittel) var(--rg-k-an); }
+@keyframes rg-hoch { from { opacity: 0; transform: translateY(16px); } }
+
+/* Auftritt: Kacheln heben sich nacheinander aus dem Grund, stark überlappend, damit nichts aufblitzt.
+   Nur beim ersten Öffnen einer Ansicht. */
+.rg-auftritt > * { animation: rg-auftritt var(--rg-t-auftritt) var(--rg-k-sanft) backwards; animation-delay: calc(var(--rg-t-auftritt) * .08 * var(--i, 8)); }
+.rg-auftritt > :nth-child(1) { --i: 0; } .rg-auftritt > :nth-child(2) { --i: 1; } .rg-auftritt > :nth-child(3) { --i: 2; } .rg-auftritt > :nth-child(4) { --i: 3; }
+.rg-auftritt > :nth-child(5) { --i: 4; } .rg-auftritt > :nth-child(6) { --i: 5; } .rg-auftritt > :nth-child(7) { --i: 6; } .rg-auftritt > :nth-child(8) { --i: 7; }
+@keyframes rg-auftritt { from { opacity: 0; transform: translateY(18px) scale(.975); box-shadow: 0 0 0 transparent; } }
+.rg-auftritt > .rg-kachel > .rg-kante { animation: rg-kante var(--rg-t-punkte) var(--rg-k-sanft) backwards; animation-delay: calc(var(--rg-t-auftritt) * (.35 + .08 * var(--i, 8))); }
+
+/* Bereich wechseln: Eine Front aus Punkten zieht in die Richtung, in die man navigiert, und deckt das Neue auf.
+   --richtung: 1 nach rechts, -1 nach links. Gesetzt von Rasterglas.tausche() */
+@property --rg-front { syntax: "<percentage>"; inherits: false; initial-value: 140%; }
+.rg-wechsel {
+  --weg: calc((1 - var(--richtung, 1)) * 90deg + 90deg);
+  --m: linear-gradient(var(--weg), #000 calc(var(--rg-front) - 34%), transparent calc(var(--rg-front) - 14%)),
+    radial-gradient(circle, #000 3.4px, transparent 4.2px) 0 0 / 11px 11px,
+    linear-gradient(var(--weg), #000 calc(var(--rg-front) - 14%), transparent var(--rg-front));
+  -webkit-mask: var(--m); mask: var(--m); mask-composite: add, intersect;
+  animation: rg-wechsel var(--rg-t-punkte) var(--rg-k-sanft);
+}
+@keyframes rg-wechsel { from { --rg-front: 0%; transform: translateX(calc(var(--richtung, 1) * 26px)); } to { --rg-front: 140%; transform: none; } }
+
+/* ---- Punkte füllen sich */
+.rg-leiste, .rg-kachel > .rg-kante { transition: --stand calc(var(--rg-t-auftritt) * 1.2) var(--rg-k-ruhig), height var(--rg-t-kurz); }
+.rg-regler .rg-leiste { transition: none; }
+.rg-kachel:is(.warnung, .fehler) > .rg-kante { animation: rg-kante var(--rg-t-fuellen) var(--rg-k-ruhig); }
+.rg-kachel::after { animation: rg-blass var(--rg-t-fuellen) var(--rg-k-ruhig); }
+@keyframes rg-kante { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes rg-blass { from { opacity: 0; } }
+
+/* Punktbild im Hauptknopf: eine Welle beim Draufzeigen, einmal */
+.rg-punktbild circle { transform-box: fill-box; transform-origin: center; }
+.rg-knopf.haupt:hover:not(:disabled) .rg-punktbild circle, .rg-punktbild.welle circle { animation: rg-welle var(--rg-t-lang) var(--rg-k-an); animation-delay: calc(var(--x, 0) * var(--rg-t-kurz) * .22); }
+@keyframes rg-welle { 40% { scale: 1.35; opacity: 1; } }
+
+/* Punktblende: Bilder und große Wechsel öffnen sich durch wachsende Punkte. Einmal, über Rasterglas.blende(element) */
+@property --rg-loch { syntax: "<length>"; inherits: false; initial-value: 11px; }
+.rg-blende { -webkit-mask: radial-gradient(circle, #000 calc(var(--rg-loch) - .7px), #0000 var(--rg-loch)) 0 0 / 15px 15px; mask: radial-gradient(circle, #000 calc(var(--rg-loch) - .7px), #0000 var(--rg-loch)) 0 0 / 15px 15px; animation: rg-blende var(--rg-t-fuellen) var(--rg-k-ruhig); }
+@keyframes rg-blende { from { --rg-loch: 0px; opacity: .2; } to { --rg-loch: 11px; opacity: 1; } }
