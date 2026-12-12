@@ -1,6 +1,6 @@
 # Hivornet Honeypot: ein Prozess für alle Protokolle, läuft ohne Root.
 # Basis-Images per Digest festgelegt; Aktualisierung über Dependabot (.github/dependabot.yml).
-FROM golang:1.26-alpine@sha256:30b1e546a9c7fa3b747c2bdba3a0c7bdf3a02ebb4c5b8405d2f948d7e8aac4ec AS build
+FROM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
