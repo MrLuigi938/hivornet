@@ -169,7 +169,7 @@ services:
   # SSH/Telnet-Honeypot mit gefälschter Shell (Version per Digest festgelegt).
   cowrie:
     <<: *hardening
-    image: cowrie/cowrie:3.1.6@sha256:99dc2531f317b0d1a44feccd1cdd2a5ec8fc456b31cb0ed59e7bed1a35dbd345
+    image: cowrie/cowrie:3.1.13@sha256:fc0be12a90824fbda8d0b943a1402f23f75c001371b71b4021d7eef5fdbdddb6
     profiles: [cowrie]
     read_only: true
     environment:
