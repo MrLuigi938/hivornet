@@ -20,7 +20,8 @@
 //        einstellungen()     eigene Bedienelemente (Knoten) unter Einstellungen → Darstellung,
 //                            Karte „Theme“, unter der Liste; nur solange das Theme aktiv ist.
 //        login(app, teile)   baut die Anmeldeseite selbst; teile = { fehler, anmelden(user, pass,
-//                            { neuLaden }), oidc: { label, href } | null }. true = übernommen.
+//                            { neuLaden, code }), oidc: { label, href } | null }. true = übernommen.
+//                            anmelden ergibt "code", wenn der zweite Faktor fehlt: dann mit code wiederholen.
 //        wechsel({ tun, hash, navHash })  zeigt einen Seitenwechsel selbst (etwa als Blende); muss
 //                            tun() aufrufen, das die neue Seite einhängt. true = übernommen.
 //    - farbmodus: "dark" Theme gibt es nur dunkel; der gewählte Farbmodus bleibt gemerkt.
@@ -33,27 +34,28 @@
 // Adresse); die CSP der Web-UI erlaubt nur Dateien vom Hive selbst (script-src/style-src 'self'),
 // also keine <style>-Blöcke und kein style="…" im HTML, Stile nur über el.style oder die CSS-Datei.
 // Fehler beim Laden (Datei fehlt, Modul wirft): Standard, Meldung nur in der Konsole.
+import { _ } from "./i18n.js";
 import { store } from "./dom.js";
 
 export const THEMES = [
-  { id: "rasterglas", name: "Standard", css: true, modul: true, eigenerFarbmodus: true,
-    beschreibung: "Matte Flächen auf einem geprägten Punktraster, dessen Punkte den Zustand des Hives zeigen, Weltkarte aus Punkten. Tag und Nacht, Farben, Hintergrundbilder, Bewegung und Ecken stellst du darunter selbst ein." },
-  { id: "leitstand", name: "Leitstand", css: true, modul: true, farbmodus: "dark",
-    beschreibung: "Lagebild für den Wandmonitor: schmale Icon-Leiste links (Tasten 1–8), Übersicht als dichtes Raster ohne Scrollen mit Live-Ticker und Angriffslinien auf der Karte, Kiosk-Modus mit Taste K. Immer dunkel." },
-  { id: "kacheln", name: "Kacheln", css: true, modul: true,
-    beschreibung: "Weicher Look mit schwebender Pillen-Leiste: Übersicht aus abgerundeten Kacheln, die sich umsortieren, vergrößern und ausblenden lassen (Anordnen); Klick auf eine Kachel öffnet die volle Seite. Hell und dunkel, Akzentfarbe wählbar." },
-  { id: "taschenformat", name: "Taschenformat", css: true, modul: true,
-    beschreibung: "Mobil zuerst: Ampel oben, Tableiste unten in Daumen-Reichweite, Übersicht als Kartenstapel mit „Seit deinem letzten Besuch“ und Weltkarte im Vollbild-Blatt, große Touch-Flächen. Am Desktop eine ruhige, zentrierte Zweispaltenansicht. Hell und dunkel." },
-  { id: "terminal", name: "Terminal", css: true, modul: true, farbmodus: "dark",
-    beschreibung: "Retro-Konsole wie htop oder Midnight Commander: nur Monospace, Rahmen aus Box-Zeichen, Balken und Sparklines aus Blockzeichen, Live-Feed als Log. Befehlszeile oben (/ip, /land, /stufe, /hilfe …), Fußzeile mit Tasten 1–0. Phosphor-Grün oder Bernstein, CRT-Effekt abschaltbar. Immer dunkel." },
-  { id: "weltlage", name: "Weltlage", css: true, modul: true,
-    beschreibung: "Die Weltkarte ist die Seite: Übersicht als Vollbild-Karte mit Angriffsbögen, darüber schwebende Glas-Bereiche (Kennzahlen, Live-Ticker, Stufenverlauf, Top-Länder, Top-Angreifer, Funde) zum Einklappen, Andocken links, rechts oder oben und Ausblenden. Navigation als schwebende Leiste unten, Befehlspalette mit Strg+K. Dunkel oder hell, auf dem Handy als Blatt von unten." },
+  { id: "rasterglas", name: _("Standard"), css: true, modul: true, eigenerFarbmodus: true,
+    beschreibung: _("Matte Flächen auf einem geprägten Punktraster, dessen Punkte den Zustand des Hives zeigen, Weltkarte aus Punkten. Tag und Nacht, Farben, Hintergrundbilder, Bewegung und Ecken stellst du darunter selbst ein.") },
+  { id: "leitstand", name: _("Leitstand"), css: true, modul: true, farbmodus: "dark",
+    beschreibung: _("Lagebild für den Wandmonitor: schmale Icon-Leiste links (Tasten 1–8), Übersicht als dichtes Raster ohne Scrollen mit Live-Ticker und Angriffslinien auf der Karte, Kiosk-Modus mit Taste K. Immer dunkel.") },
+  { id: "kacheln", name: _("Kacheln"), css: true, modul: true,
+    beschreibung: _("Weicher Look mit schwebender Pillen-Leiste: Übersicht aus abgerundeten Kacheln, die sich umsortieren, vergrößern und ausblenden lassen (Anordnen); Klick auf eine Kachel öffnet die volle Seite. Hell und dunkel, Akzentfarbe wählbar.") },
+  { id: "taschenformat", name: _("Taschenformat"), css: true, modul: true,
+    beschreibung: _("Mobil zuerst: Ampel oben, Tableiste unten in Daumen-Reichweite, Übersicht als Kartenstapel mit „Seit deinem letzten Besuch“ und Weltkarte im Vollbild-Blatt, große Touch-Flächen. Am Desktop eine ruhige, zentrierte Zweispaltenansicht. Hell und dunkel.") },
+  { id: "terminal", name: _("Terminal"), css: true, modul: true, farbmodus: "dark",
+    beschreibung: _("Retro-Konsole wie htop oder Midnight Commander: nur Monospace, Rahmen aus Box-Zeichen, Balken und Sparklines aus Blockzeichen, Live-Feed als Log. Befehlszeile oben (/ip, /land, /stufe, /hilfe …), Fußzeile mit Tasten 1–0. Phosphor-Grün oder Bernstein, CRT-Effekt abschaltbar. Immer dunkel.") },
+  { id: "weltlage", name: _("Weltlage"), css: true, modul: true,
+    beschreibung: _("Die Weltkarte ist die Seite: Übersicht als Vollbild-Karte mit Angriffsbögen, darüber schwebende Glas-Bereiche (Kennzahlen, Live-Ticker, Stufenverlauf, Top-Länder, Top-Angreifer, Funde) zum Einklappen, Andocken links, rechts oder oben und Ausblenden. Navigation als schwebende Leiste unten, Befehlspalette mit Strg+K. Dunkel oder hell, auf dem Handy als Blatt von unten.") },
 ];
 
 export const COLOR_MODES = [
-  ["dark", "Dunkel", "Dunkler Hintergrund, schont die Augen am Abend."],
-  ["light", "Hell", "Heller Hintergrund."],
-  ["system", "Wie das System", "Folgt der Einstellung des Geräts."],
+  ["dark", _("Dunkel"), _("Dunkler Hintergrund, schont die Augen am Abend.")],
+  ["light", _("Hell"), _("Heller Hintergrund.")],
+  ["system", _("Wie das System"), _("Folgt der Einstellung des Geräts.")],
 ];
 
 const ID_RE = /^[a-z0-9-]{1,32}$/;
@@ -62,7 +64,7 @@ const ID_RE = /^[a-z0-9-]{1,32}$/;
 export const DEFAULT_THEME = "rasterglas";
 // Das frühere Aussehen ohne eigene Dateien. Nicht mehr wählbar, aber Rückfall, falls ein Theme nicht lädt;
 // ein gemerktes "standard" führt deshalb zur Voreinstellung.
-const STANDARD = { id: "standard", name: "Einfach", beschreibung: "Rückfall ohne eigene Dateien." };
+const STANDARD = { id: "standard", name: _("Einfach"), beschreibung: _("Rückfall ohne eigene Dateien.") };
 export const colorMode = () => (["light", "system"].includes(store("theme")) ? store("theme") : "dark");
 export const themeId = () => (THEMES.some((t) => t.id === store("skin")) ? store("skin") : DEFAULT_THEME);
 export const themeById = (id) => THEMES.find((t) => t.id === id && ID_RE.test(t.id)) || STANDARD;
@@ -95,9 +97,9 @@ function loadCSS(t) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.dataset.skinCss = t.id;
-    const timer = setTimeout(() => reject(new Error("Zeitüberschreitung")), 8000);
+    const timer = setTimeout(() => reject(new Error(_("Zeitüberschreitung"))), 8000);
     link.onload = () => { clearTimeout(timer); resolve(link); };
-    link.onerror = () => { clearTimeout(timer); link.remove(); reject(new Error("nicht gefunden")); };
+    link.onerror = () => { clearTimeout(timer); link.remove(); reject(new Error(_("nicht gefunden"))); };
     link.href = `skins/${t.id}.css`;
     document.head.appendChild(link);
   });
@@ -109,7 +111,7 @@ async function load(t) {
   try {
     // Mit Frist: Ein hängendes Modul darf weder Rahmen noch Anmeldeseite blockieren (Rückfall: Standard)
     const mod = t.modul ? await Promise.race([import(`./skins/${t.id}.js`),
-      new Promise((_, nein) => setTimeout(() => nein(new Error("Zeitüberschreitung beim Laden des Moduls")), 15000))]) : null;
+      new Promise((ok, nein) => setTimeout(() => nein(new Error(_("Zeitüberschreitung beim Laden des Moduls"))), 15000))]) : null;
     return { theme: t, mod, link };
   } catch (e) { link?.remove(); throw e; }
 }

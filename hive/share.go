@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -281,11 +282,25 @@ func pauseFor(code int) time.Duration {
 
 // ownPublicIP: aktuelle eigene öffentliche Adresse (ownip.go), sonst die zuletzt bei Shodan
 // abgefragte (System → "Wie Shodan dich sieht"); leer, wenn unbekannt.
+//
+// Für den Schutz beim Abrufen fremder Adressen gilt ownAddrs: alle bekannten Adressen und die der
+// eigenen Schnittstellen.
 func (h *Hive) ownPublicIP() string {
 	if l := h.knownOwnIPs(); len(l) > 0 {
 		return l[0]
 	}
 	return ""
+}
+
+func (h *Hive) ownAddrs() string {
+	out := h.knownOwnIPs()
+	ifs, _ := net.InterfaceAddrs()
+	for _, a := range ifs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() {
+			out = append(out, n.IP.String())
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 // ownMarkers: Zeichenfolgen, die nie nach außen gehen: die eigene öffentliche Adresse und die
@@ -346,19 +361,19 @@ type urlRules struct {
 }
 
 func (h *Hive) urlRules() urlRules {
-	return urlRules{untrusted: h.untrustedSensors(), own: h.ownPublicIP(), marks: h.ownMarkers()}
+	return urlRules{untrusted: h.untrustedSensors(), own: h.ownAddrs(), marks: h.ownMarkers()}
 }
 
 // source: Eigene Tests, nicht vertrauenswürdige Sensoren und Forschungsscanner liefern keine
 // Funde; leer, wenn der Absender zählt.
 func (r urlRules) source(ip, sensor, asOrg string) string {
 	switch {
-	case isOwnIP(ip) || ip == r.own:
-		return "stammt von einer eigenen Adresse (Test)"
+	case isOwnIP(ip) || contains(strings.Split(r.own, ","), ip):
+		return N("stammt von einer eigenen Adresse (Test)")
 	case r.untrusted[sensor]:
-		return "stammt von einem nicht vertrauenswürdigen Sensor"
+		return N("stammt von einem nicht vertrauenswürdigen Sensor")
 	case researchScanner(asOrg) != "":
-		return "stammt von einem Forschungsscanner"
+		return N("stammt von einem Forschungsscanner")
 	}
 	return ""
 }
@@ -368,11 +383,11 @@ func (r urlRules) check(raw string) (u, shown, why string) {
 	u, why = shareURLProblem(strings.ReplaceAll(raw, `\`, ""), r.own)
 	switch {
 	case why != "":
-		return "", raw, "Adresse nicht zulässig: " + why
+		return "", raw, N("Adresse nicht zulässig: " + why)
 	// Eigene Adresse oder Name des Honeypots irgendwo in der Adresse (Pfad, Parameter):
 	// nie öffentlich melden und nicht holen.
 	case containsMarker(u, r.marks):
-		return "", "(ausgeblendet)", "enthält die eigene Adresse oder den Namen des Honeypots"
+		return "", N("(ausgeblendet)"), N("enthält die eigene Adresse oder den Namen des Honeypots")
 	}
 	return u, raw, ""
 }
@@ -631,15 +646,15 @@ func (h *Hive) urlhausSubmit(ctx context.Context, x Extras, finds []urlFinding) 
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := shareHTTP.Do(req)
 	if err != nil {
-		h.share.setErr("urlhaus", "URLhaus nicht erreichbar", 0)
-		logAll("error", "", "URLhaus nicht erreichbar")
+		h.share.setErr("urlhaus", N("URLhaus nicht erreichbar"), 0)
+		logAll("error", "", N("URLhaus nicht erreichbar"))
 		return
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
 	answer := strings.Join(strings.Fields(strings.ToValidUTF8(string(raw), "?")), " ")
 	if resp.StatusCode != 200 {
-		msg := "URLhaus antwortet " + resp.Status
+		msg := N("URLhaus antwortet " + resp.Status)
 		h.share.setErr("urlhaus", msg, pauseFor(resp.StatusCode))
 		logAll("error", "", msg+" "+clip(answer, 150))
 		return
@@ -648,7 +663,7 @@ func (h *Hive) urlhausSubmit(ctx context.Context, x Extras, finds []urlFinding) 
 	// "gesendet" im Protokoll, und die Adressen galten als gemeldet.
 	if msg := urlhausRefusal(answer); msg != "" {
 		if strings.Contains(strings.ToLower(answer), "user unknown") {
-			msg += urlhausKeyCheck(ctx, x.AbuseChKey)
+			msg = urlhausKeyCheck(ctx, x.AbuseChKey, clip(answer, 120))
 		}
 		h.share.setErr("urlhaus", msg, time.Hour)
 		logAll("error", "", msg)
@@ -669,26 +684,26 @@ func urlhausRefusal(answer string) string {
 	a := strings.ToLower(answer)
 	switch {
 	case strings.Contains(a, "user unknown"):
-		return "URLhaus ordnet die Meldung keinem Konto zu (Antwort: " + clip(answer, 120) + ")."
+		return fmt.Sprintf(N("URLhaus ordnet die Meldung keinem Konto zu (Antwort: %s)."), clip(answer, 120))
 	case strings.Contains(a, "unknown_auth_key"), strings.Contains(a, "invalid_auth_key"), strings.Contains(a, "missing_auth_key"), strings.Contains(a, "no_api_key"):
-		return "URLhaus lehnt den abuse.ch-Schlüssel ab. Schlüssel unter https://auth.abuse.ch/ prüfen und neu eintragen (Antwort: " + clip(answer, 120) + ")"
+		return fmt.Sprintf(N("URLhaus lehnt den abuse.ch-Schlüssel ab. Schlüssel unter https://auth.abuse.ch/ prüfen und neu eintragen (Antwort: %s)"), clip(answer, 120))
 	case strings.Contains(a, "blacklist"), strings.Contains(a, "banned"), strings.Contains(a, "blocked"):
-		return "URLhaus hat das Konto gesperrt (Antwort: " + clip(answer, 120) + ")"
+		return fmt.Sprintf(N("URLhaus hat das Konto gesperrt (Antwort: %s)"), clip(answer, 120))
 	case strings.Contains(a, "error"), strings.Contains(a, "invalid"), strings.Contains(a, "expected"):
-		return "URLhaus lehnt die Meldung ab: " + clip(answer, 150)
+		return N("URLhaus lehnt die Meldung ab: " + clip(answer, 150))
 	}
 	return ""
 }
 
 var urlhausQueryURL = "https://urlhaus-api.abuse.ch/v1/urls/recent/limit/1/"
 
-// urlhausKeyCheck: Gilt der Schlüssel für Abfragen? Ergänzt die Meldung zu "User unknown".
-func urlhausKeyCheck(ctx context.Context, key string) string {
+// urlhausKeyCheck: Gilt der Schlüssel für Abfragen? Vollständige Meldung zu "User unknown".
+func urlhausKeyCheck(ctx context.Context, key, answer string) string {
 	req, _ := http.NewRequestWithContext(ctx, "GET", urlhausQueryURL, nil)
 	req.Header.Set("Auth-Key", key)
 	resp, err := shareHTTP.Do(req)
 	if err != nil {
-		return " Ob der Schlüssel für Abfragen gilt, ließ sich nicht prüfen (urlhaus-api.abuse.ch nicht erreichbar)."
+		return fmt.Sprintf(N("URLhaus ordnet die Meldung keinem Konto zu (Antwort: %s). Ob der Schlüssel für Abfragen gilt, ließ sich nicht prüfen (urlhaus-api.abuse.ch nicht erreichbar)."), answer)
 	}
 	defer resp.Body.Close()
 	var out struct {
@@ -696,9 +711,9 @@ func urlhausKeyCheck(ctx context.Context, key string) string {
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
 	if resp.StatusCode == 200 && out.Status == "ok" {
-		return " Der Schlüssel selbst ist gültig (Abfragen bei URLhaus gehen); abgelehnt wird nur das Einreichen. Prüfe unter https://urlhaus.abuse.ch/ (angemeldet, Profil), ob dasselbe Konto dort Meldungen abgeben darf, sonst bitte das Protokoll an abuse.ch melden."
+		return fmt.Sprintf(N("URLhaus ordnet die Meldung keinem Konto zu (Antwort: %s). Der Schlüssel selbst ist gültig (Abfragen bei URLhaus gehen); abgelehnt wird nur das Einreichen. Prüfe unter https://urlhaus.abuse.ch/ (angemeldet, Profil), ob dasselbe Konto dort Meldungen abgeben darf, sonst bitte das Protokoll an abuse.ch melden."), answer)
 	}
-	return " Auch Abfragen mit diesem Schlüssel lehnt URLhaus ab (" + resp.Status + "): Schlüssel unter https://auth.abuse.ch/ neu erzeugen und eintragen."
+	return fmt.Sprintf(N("URLhaus ordnet die Meldung keinem Konto zu (Antwort: %s). Auch Abfragen mit diesem Schlüssel lehnt URLhaus ab (%s): Schlüssel unter https://auth.abuse.ch/ neu erzeugen und eintragen."), answer, resp.Status)
 }
 
 // shareHTTP: Verbindungen zu den Diensten selbst (URLhaus, MalwareBazaar, DShield).

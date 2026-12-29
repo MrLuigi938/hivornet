@@ -86,6 +86,8 @@ type Attack struct {
 	Strip         []stripEvent `json:"strip,omitempty"` // Zeitstreifen: höchstens stripMax Ereignisse
 	// nur zum Aufbau
 	creds, paths, tags, loginSvc map[string]int
+	softSvc                      map[string]int // Logins ohne echte Zugangsdaten je Dienst (realLogins)
+	okSvc                        string         // Dienst des zuletzt angenommenen Logins
 	cves                         map[string]int
 	rules                        ruleHits
 	svc                          map[string]bool
@@ -161,7 +163,7 @@ func (a *Attack) addStrip(ms int64, typ string) {
 func newAttack(e *Event) *Attack {
 	ms := e.TS.UnixMilli()
 	return &Attack{ID: e.SrcIP + "@" + strconv.FormatInt(ms, 10), IP: e.SrcIP, First: ms, Last: ms, Counts: map[string]int{},
-		creds: map[string]int{}, paths: map[string]int{}, tags: map[string]int{}, loginSvc: map[string]int{}, cves: map[string]int{},
+		creds: map[string]int{}, paths: map[string]int{}, tags: map[string]int{}, loginSvc: map[string]int{}, softSvc: map[string]int{}, cves: map[string]int{},
 		svc: map[string]bool{}, port: map[int]bool{}, seenCmd: map[string]bool{}, seenSess: map[string]bool{}, seenCli: map[string]bool{},
 		okSess: map[string]bool{}}
 }
@@ -257,7 +259,7 @@ func (a *Attack) add(e *Event) {
 	case kind == kindPrompt:
 		lines, _ := promptLines(e)
 		for _, l := range lines {
-			a.addCommand(&a.ProtoCommands, "an der Login-Abfrage: "+l)
+			a.addCommand(&a.ProtoCommands, N("an der Login-Abfrage: "+l))
 		}
 	case (kind == kindTLSPlain || kind == kindForeign) && e.Type == "command":
 		// kein Befehl; das Merkmal tls_on_plain setzt die Musterprüfung unten
@@ -275,14 +277,17 @@ func (a *Attack) add(e *Event) {
 			break
 		}
 		a.loginSvc[e.Service]++
+		if str("cookie") != "" || e.Service == "ftp" && (strings.EqualFold(e.Username, "anonymous") || strings.EqualFold(e.Username, "ftp")) {
+			a.softSvc[e.Service]++
+		}
 		var k string
 		switch {
 		case e.Service == "snmp":
-			k = "SNMP-Community " + e.Password
+			k = N("SNMP-Community " + e.Password)
 		case str("cookie") != "":
 			k = e.Username + " (RDP-Cookie)"
 		case flag("password_hashed"):
-			k = e.Username + " / (gehasht)"
+			k = N(e.Username + " / (gehasht)")
 		default:
 			k = e.Username + " / " + e.Password
 		}
@@ -295,7 +300,7 @@ func (a *Attack) add(e *Event) {
 			a.tags["bait_used"]++
 		}
 		if flag("success") || flag("accepted") {
-			a.Success, a.SuccessCred = true, clip(k, 200)
+			a.Success, a.SuccessCred, a.okSvc = true, clip(k, 200), e.Service
 			if e.Session != "" {
 				a.okSess[e.Session] = true
 			}
@@ -386,8 +391,8 @@ func topCounts(m map[string]int, max int) []Count {
 }
 
 var loginProfile = map[string]string{
-	"ssh": "SSH-Brute-Force", "telnet": "Telnet-Brute-Force", "ftp": "FTP-Brute-Force", "mysql": "MySQL-Brute-Force",
-	"vnc": "VNC-Brute-Force", "rdp": "RDP-Abtastung", "smtp": "SMTP-Anmeldeversuche", "http": "Web-Anmeldeversuche", "https": "Web-Anmeldeversuche",
+	"ssh": N("SSH-Brute-Force"), "telnet": N("Telnet-Brute-Force"), "ftp": N("FTP-Brute-Force"), "mysql": N("MySQL-Brute-Force"),
+	"vnc": N("VNC-Brute-Force"), "rdp": N("RDP-Abtastung"), "smtp": N("SMTP-Anmeldeversuche"), "http": N("Web-Anmeldeversuche"), "https": N("Web-Anmeldeversuche"),
 }
 
 // finish berechnet Listen, Stufe und vermutete Art.
@@ -459,15 +464,15 @@ func (a *Attack) classify() string {
 	c := a.Counts
 	switch {
 	case has("bait_used"):
-		return "Köder benutzt"
+		return N("Köder benutzt")
 	case has("iot_botnet"):
-		return "IoT-Botnetz (Mirai-Art)"
+		return N("IoT-Botnetz (Mirai-Art)")
 	case has("miner"):
-		return "Krypto-Miner"
+		return N("Krypto-Miner")
 	case has("redis_takeover") || a.svc["redis"] && c["command"] > 0:
-		return "Redis-Übernahme"
+		return N("Redis-Übernahme")
 	case has("docker_escape") || a.svc["dockerapi"] && c["command"] > 0:
-		return "Docker-API-Angriff"
+		return N("Docker-API-Angriff")
 	case c["command"] > 0 || c["download"] > 0:
 		best, n := "", 0
 		for s, k := range a.loginSvc {
@@ -478,13 +483,13 @@ func (a *Attack) classify() string {
 		if best == "" && len(a.Services) > 0 {
 			best = a.Services[0]
 		}
-		return strings.ToUpper(svcShort(best)) + "-Einbruch"
+		return N(strings.ToUpper(svcShort(best)) + "-Einbruch")
 	case a.svc["snmp"] && len(a.svc) == 1:
-		return "SNMP-Abtastung"
+		return N("SNMP-Abtastung")
 	case a.svc["sip"] && len(a.svc) == 1:
-		return "SIP-Scan"
+		return N("SIP-Scan")
 	case a.svc["dns"] && len(a.svc) == 1:
-		return "DNS-Abfragen"
+		return N("DNS-Abfragen")
 	case c["login"] > 0:
 		best, n := "", 0
 		for s, k := range a.loginSvc {
@@ -495,23 +500,23 @@ func (a *Attack) classify() string {
 		if p, ok := loginProfile[best]; ok {
 			return p
 		}
-		return "Anmeldeversuche"
+		return N("Anmeldeversuche")
 	case c["request"] > 0:
 		if a.svc["dockerapi"] && len(a.svc) == 1 {
-			return "Docker-API-Abfrage"
+			return N("Docker-API-Abfrage")
 		}
 		if has("web_rce") || has("iot_exploit") || has("log4shell") || has("java4shell") || has("known_exploit") || has("traversal") || has("sqli") {
-			return "Web-Exploit"
+			return N("Web-Exploit")
 		}
-		return "Web-Scanner"
+		return N("Web-Scanner")
 	case c["payload"] > 0 || c["proto_command"] > 0 || c["prompt"] > 0 || c["probe_command"] > 0 || c["foreign"] > 0:
-		return "Protokoll-Probe"
+		return N("Protokoll-Probe")
 	case c["tls_plain"] > 0:
-		return "TLS-Scan"
+		return N("TLS-Scan")
 	case len(a.port) >= 3:
-		return "Port-Scan"
+		return N("Port-Scan")
 	}
-	return "Verbindungsversuch"
+	return N("Verbindungsversuch")
 }
 
 // svcShort: Dienstname für "XY-Einbruch".
@@ -851,7 +856,8 @@ func (h *Hive) series(w http.ResponseWriter, r *http.Request) {
 	case d > 2*24*time.Hour:
 		bucket = 6
 	}
-	from := since.UnixMilli() / 3600000
+	from := hourFrom(since)
+	since = time.UnixMilli(from * 3600000)
 	hours := int64(d / time.Hour)
 	nb := int((hours + bucket - 1) / bucket)
 	if nb < 1 {

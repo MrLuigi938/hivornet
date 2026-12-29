@@ -46,7 +46,7 @@ const (
 
 // Stufen als Text und als Kurzform für Tags und Labels (wie STUFE in web/attacks.js)
 var (
-	exportStufeName = []string{"Abtasten", "Versuche", "Login angenommen", "Befehle ausgeführt", "Datei nachgeladen"}
+	exportStufeName = []string{N("Abtasten"), N("Versuche"), N("Login angenommen"), N("Befehle ausgeführt"), N("Datei nachgeladen")}
 	exportStufeTag  = []string{"abtasten", "versuche", "login-angenommen", "befehle-ausgefuehrt", "datei-nachgeladen"}
 	exportStufeConf = []int{40, 60, 80, 90, 95} // STIX confidence je Stufe
 )
@@ -253,9 +253,9 @@ func (h *Hive) exportCollect(ctx context.Context, rng string, dur time.Duration)
 	protected := append([]*net.IPNet(nil), builtinProtected...)
 	nets, _ := parseNets(h.feedConfig().NeverBlock)
 	protected = append(protected, nets...)
-	own := h.ownPublicIP()
+	own := h.ownAddrs()
 	ips := exportIPs(list, func(a *Attack) bool {
-		if !trustedAttack(a, untrusted) || a.IP == own || isOwnIP(a.IP) {
+		if !trustedAttack(a, untrusted) || contains(strings.Split(own, ","), a.IP) || isOwnIP(a.IP) {
 			return true
 		}
 		p := net.ParseIP(a.IP)
@@ -300,6 +300,7 @@ type exportOpts struct {
 	MinStufe int
 	Limit    int
 	TLP      string // clear | green | amber
+	lang     string // Sprache der Beschreibungen (i18n.go), leer = Deutsch
 }
 
 // exportRange: nur 24h, 7d und 30d (wie die Blockliste); andere Angaben auf den nächsten
@@ -369,6 +370,7 @@ func (d *exportData) pick(o exportOpts) exportSel {
 // exportPrepare liest die Parameter und sammelt die Daten; schreibt bei Fehlern die Antwort.
 func (h *Hive) exportPrepare(w http.ResponseWriter, r *http.Request) (exportOpts, *exportData, exportSel, bool) {
 	o := parseExportOpts(r)
+	o.lang = h.downloadSprache(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	d, err := h.exportCollect(ctx, o.Range, o.Dur)
@@ -399,14 +401,14 @@ func exportFileName(kind string, o exportOpts, t time.Time) string {
 }
 
 // ipComment: Land, ASN, Stufe und Dienste in einer Zeile.
-func ipComment(x expIP) string {
+func ipComment(lang string, x expIP) string {
 	var p []string
 	if x.Country != "" {
-		c := "Land " + x.Country
-		if x.CountryName != "" {
-			c += " (" + x.CountryName + ")"
+		if x.CountryName != "" && istDeutsch(lang) { // Ländernamen sind deutsch gespeichert (geo.go)
+			p = append(p, trans(lang, "Land %s (%s)", x.Country, x.CountryName))
+		} else {
+			p = append(p, trans(lang, "Land %s", x.Country))
 		}
-		p = append(p, c)
 	}
 	if x.ASN > 0 || x.ASOrg != "" {
 		a := "AS"
@@ -418,11 +420,11 @@ func ipComment(x expIP) string {
 		}
 		p = append(p, a)
 	}
-	p = append(p, "Stufe: "+exportStufeName[x.Stufe])
+	p = append(p, trans(lang, "Stufe: %s", transFertig(lang, exportStufeName[x.Stufe])))
 	if len(x.Services) > 0 {
-		p = append(p, "Dienste: "+strings.Join(x.Services, ", "))
+		p = append(p, trans(lang, "Dienste: %s", strings.Join(x.Services, ", ")))
 	}
-	p = append(p, fmt.Sprintf("%d Ereignisse", x.Events))
+	p = append(p, trans(lang, "%d Ereignisse", x.Events))
 	return clip(strings.Join(p, " · "), 500)
 }
 
@@ -481,8 +483,9 @@ func mispSeen(ms int64) string {
 // Wer weiter teilen will, entscheidet das in MISP.
 func buildMISP(d *exportData, s exportSel, o exportOpts, now time.Time) map[string]mispEvent {
 	ev := mispEvent{
-		UUID:          randUUID(),
-		Info:          fmt.Sprintf("Hivornet-Honeypot: Angreifer ab Stufe „%s“, Nachlade-Adressen und Dateien (%s bis %s)", exportStufeName[o.MinStufe], o.Range, now.In(hiveLoc()).Format("02.01.2006 15:04")),
+		UUID: randUUID(),
+		Info: trans(o.lang, "Hivornet-Honeypot: Angreifer ab Stufe „%s“, Nachlade-Adressen und Dateien (%s bis %s)",
+			transFertig(o.lang, exportStufeName[o.MinStufe]), o.Range, now.In(hiveLoc()).Format(datumsformat(o.lang, "02.01.2006 15:04", "2006-01-02 15:04"))),
 		Date:          now.UTC().Format("2006-01-02"),
 		ThreatLevelID: "3", // niedrig: Honeypot-Beobachtung, kein Vorfall
 		Analysis:      "2", // abgeschlossen
@@ -492,7 +495,7 @@ func buildMISP(d *exportData, s exportSel, o exportOpts, now time.Time) map[stri
 		Attribute:     []mispAttribute{},
 	}
 	if d.Truncated || s.Cut {
-		ev.Info += " (gekürzt)"
+		ev.Info = trans(o.lang, "%s (gekürzt)", ev.Info)
 	}
 	add := func(typ, cat, val string, ids bool, comment string, first, last int64, tags ...string) {
 		a := mispAttribute{
@@ -507,19 +510,19 @@ func buildMISP(d *exportData, s exportSel, o exportOpts, now time.Time) map[stri
 		ev.Attribute = append(ev.Attribute, a)
 	}
 	for _, x := range s.IPs {
-		add("ip-src", "Network activity", x.IP, true, ipComment(x), x.First, x.Last, `hivornet:stufe="`+exportStufeTag[x.Stufe]+`"`)
+		add("ip-src", "Network activity", x.IP, true, ipComment(o.lang, x), x.First, x.Last, `hivornet:stufe="`+exportStufeTag[x.Stufe]+`"`)
 	}
 	for _, u := range s.URLs {
-		add("url", "Payload delivery", u.URL, true, clip(fmt.Sprintf("Nachlade-Adresse: %d Aufrufe von %d Angreifern (%s)", u.Uses, u.NIPs, strings.Join(u.Services, ", ")), 500), u.First, u.Last)
+		add("url", "Payload delivery", u.URL, true, clip(trans(o.lang, "Nachlade-Adresse: %d Aufrufe von %d Angreifern (%s)", u.Uses, u.NIPs, strings.Join(u.Services, ", ")), 500), u.First, u.Last)
 	}
 	for _, f := range s.Files {
-		c := "Von Angreifern nachgeladene Datei"
+		c := trans(o.lang, "Von Angreifern nachgeladene Datei")
 		if f.Malware {
-			c += ", als Schadsoftware erkannt"
+			c = trans(o.lang, "Von Angreifern nachgeladene Datei, als Schadsoftware erkannt")
 		}
 		add("sha256", "Payload delivery", f.SHA256, true, c, f.First, f.Last)
 		if n := safeFileName(f.Name); n != "" {
-			add("filename|sha256", "Payload delivery", n+"|"+f.SHA256, false, clip("Quelle: "+f.Source, 500), f.First, f.Last)
+			add("filename|sha256", "Payload delivery", n+"|"+f.SHA256, false, clip(trans(o.lang, "Quelle: %s", f.Source), 500), f.First, f.Last)
 		}
 	}
 	return map[string]mispEvent{"Event": ev}
@@ -591,7 +594,7 @@ func buildSTIX(d *exportData, s exportSel, o exportOpts, in exportInstance) stix
 	created := stixTS(in.Created)
 	identity := stixObject{
 		Type: "identity", SpecVersion: "2.1", ID: "identity--" + uuidV5(instNS, "identity"), Created: created, Modified: created,
-		Name: "Hivornet-Instanz " + in.UUID[:8], Description: "Honeypot-Auswertung Hivornet", IdentityClass: "system",
+		Name: trans(o.lang, "Hivornet-Instanz %s", in.UUID[:8]), Description: trans(o.lang, "Honeypot-Auswertung Hivornet"), IdentityClass: "system",
 	}
 	tlp := stixTLP[o.TLP]
 	if tlp.ID == "" {
@@ -612,25 +615,25 @@ func buildSTIX(d *exportData, s exportSel, o exportOpts, in exportInstance) stix
 		})
 	}
 	for _, x := range s.IPs {
-		add("Angreifer "+x.IP, ipComment(x), stixIPPattern(x.IP), x.First, x.Last, exportStufeConf[x.Stufe], "stufe-"+exportStufeTag[x.Stufe])
+		add(trans(o.lang, "Angreifer %s", x.IP), ipComment(o.lang, x), stixIPPattern(x.IP), x.First, x.Last, exportStufeConf[x.Stufe], "stufe-"+exportStufeTag[x.Stufe])
 	}
 	for _, u := range s.URLs {
-		add("Nachlade-Adresse", clip(fmt.Sprintf("Angreifer wollten von dieser Adresse Dateien laden: %d Aufrufe von %d Angreifern (%s)", u.Uses, u.NIPs, strings.Join(u.Services, ", ")), 500),
+		add(trans(o.lang, "Nachlade-Adresse"), clip(trans(o.lang, "Angreifer wollten von dieser Adresse Dateien laden: %d Aufrufe von %d Angreifern (%s)", u.Uses, u.NIPs, strings.Join(u.Services, ", ")), 500),
 			"[url:value = '"+stixString(u.URL)+"']", u.First, u.Last, 80, "nachlade-adresse")
 	}
 	for _, f := range s.Files {
-		desc := "Von Angreifern auf den Honeypot geladene Datei"
+		desc := trans(o.lang, "Von Angreifern auf den Honeypot geladene Datei")
 		if f.Name != "" {
-			desc += " „" + safeFileName(f.Name) + "“"
+			desc = trans(o.lang, "Von Angreifern auf den Honeypot geladene Datei „%s“", safeFileName(f.Name))
 		}
 		if f.Source != "" {
-			desc += ", Quelle: " + clip(f.Source, 300)
+			desc = trans(o.lang, "%s, Quelle: %s", desc, clip(f.Source, 300))
 		}
 		conf := 85
 		if f.Malware {
 			conf = 95
 		}
-		add("Heruntergeladene Datei", desc, "[file:hashes.'SHA-256' = '"+stixString(f.SHA256)+"']", f.First, f.Last, conf, "datei")
+		add(trans(o.lang, "Heruntergeladene Datei"), desc, "[file:hashes.'SHA-256' = '"+stixString(f.SHA256)+"']", f.First, f.Last, conf, "datei")
 	}
 	return stixBundle{Type: "bundle", ID: "bundle--" + randUUID(), Objects: objects}
 }

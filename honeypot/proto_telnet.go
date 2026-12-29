@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -216,8 +217,51 @@ func telnetReadLine(br *bufio.Reader, max int) (string, error) {
 // telnetReply liefert die Antwort der Schein-Shell auf eine Eingabezeile. uname, /proc/cpuinfo
 // und /proc/mounts kommen aus dem Geräteprofil, damit sie zu Redis und Docker passen.
 func telnetReply(p deviceProfile, host, line string) string {
+	return telnetFiles{}.reply(p, host, line)
+}
+
+// telnetFiles: Dateien, die der Angreifer in seiner Sitzung angelegt hat (Pfad → Inhalt).
+// Bots schreiben zur Probe eine Datei und lesen sie zurück, bevor sie weitermachen.
+type telnetFiles map[string]string
+
+const (
+	telnetMaxFiles = 16
+	telnetFileSize = 2 << 10
+)
+
+var telnetRedirRe = regexp.MustCompile(`\s*(>>?)\s*([^\s<>"'` + "`" + `]+)\s*$`)
+
+func (t telnetFiles) write(name, content string, add bool) {
+	if strings.HasPrefix(name, "/dev/") {
+		return
+	}
+	old, had := t[name]
+	if !had && len(t) >= telnetMaxFiles {
+		return
+	}
+	if add {
+		content = old + content
+	}
+	t[name] = content[:min(len(content), telnetFileSize)]
+}
+
+func (t telnetFiles) has(name string) bool { _, ok := t[name]; return ok }
+
+func (t telnetFiles) reply(p deviceProfile, host, line string) string {
 	var out strings.Builder
 	for _, part := range strings.FieldsFunc(line, func(r rune) bool { return r == ';' || r == '&' || r == '|' }) {
+		if m := telnetRedirRe.FindStringSubmatchIndex(part); m != nil {
+			// umgeleitete Ausgabe landet in der Datei, nicht auf dem Bildschirm
+			text := ""
+			if cmd := strings.TrimSpace(part[:m[0]]); cmd != "" {
+				if text = t.reply(p, host, cmd); telnetUnknown(text) { // Fehlermeldungen gehen nach stderr
+					out.WriteString(text)
+					text = ""
+				}
+			}
+			t.write(part[m[4]:m[5]], text, m[3]-m[2] == 2)
+			continue
+		}
 		f := strings.Fields(part)
 		if len(f) == 0 {
 			continue
@@ -231,8 +275,22 @@ func telnetReply(p deviceProfile, host, line string) string {
 				continue
 			}
 		}
+		if _, ok := t[strings.TrimPrefix(f[0], "./")]; ok {
+			continue // selbst angelegte Datei gestartet: läuft ohne Ausgabe
+		}
 		switch f[0] {
-		case "enable", "system", "shell", "sh", "linuxshell", "cd", "export", "rm", "chmod", "cp", "mv", "kill", ">", "dd":
+		case "rm":
+			for _, n := range f[1:] {
+				delete(t, n)
+			}
+		case "cp", "mv":
+			if len(f) == 3 {
+				t.write(f[2], t[f[1]], false)
+				if f[0] == "mv" {
+					delete(t, f[1])
+				}
+			}
+		case "enable", "system", "shell", "sh", "linuxshell", "cd", "export", "chmod", "kill", "dd":
 		case "echo":
 			out.WriteString(echoArgs(f[1:]))
 		case "uname":
@@ -247,6 +305,8 @@ func telnetReply(p deviceProfile, host, line string) string {
 				out.WriteString(telnetLines(p.CPUInfo))
 			case len(f) > 1 && f[1] == "/proc/mounts":
 				out.WriteString(telnetLines(p.Mounts))
+			case len(f) > 1 && t.has(f[1]):
+				out.WriteString(t[f[1]])
 			case len(f) > 1:
 				out.WriteString("cat: can't open '" + clip(f[1], 64) + "': No such file or directory\r\n")
 			}
@@ -335,6 +395,7 @@ func handleTelnet(s *Session) {
 	if s.WriteString("\r\n\r\n"+s.m.prof().TelnetShell+"\r\n\r\n") != nil {
 		return
 	}
+	files := telnetFiles{}
 	for i := 0; i < telnetMaxCommands; i++ {
 		line, ok := ask("# ")
 		if !ok {
@@ -348,7 +409,7 @@ func handleTelnet(s *Session) {
 		if line == "exit" || line == "quit" || line == "logout" {
 			return
 		}
-		if s.WriteString("\r\n"+s.mimicShell(host, line)) != nil { // Unbekanntes ggf. vom Sprachmodell (mimic.go)
+		if s.WriteString("\r\n"+s.mimicShell(host, line, files)) != nil { // Unbekanntes ggf. vom Sprachmodell (mimic.go)
 			return
 		}
 	}

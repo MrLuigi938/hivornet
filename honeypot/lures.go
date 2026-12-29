@@ -6,6 +6,7 @@ package main
 // "verwundbare" Antwort. Das Ziel: Er schickt seinen echten Exploit samt Nutzlast (die steht
 // dann im Ereignis "request" oder "command") und verliert dabei Zeit.
 //
+//   loot       Gestohlene Zugangsdaten (lures_loot.go): /.env, /backup/, endlose Datensicherungen, /admin
 //   fortinet   FortiGate SSL-VPN: /remote/login, /remote/logincheck, /remote/fgt_lang
 //              (CVE-2018-13379: das "ausgelesene" Sitzungsfile enthält die Köder-Zugangsdaten)
 //   ivanti     Ivanti Connect Secure: /dana-na/…, /api/v1/totp/… (CVE-2023-46805/CVE-2024-21887),
@@ -21,6 +22,8 @@ package main
 //   iis        Microsoft IIS 10.0 mit ASP.NET 4.8 (lures_iis.go): NemesIIS (CVE-2026-142748),
 //              Pfadäquivalenz (CVE-2026-105519), WEB~1.CON (CVE-2026-145705); allein
 //              eingeschaltet spielt er den ganzen Webserver
+//   nextjs     Next.js mit React Server Components (lures_next.go): React2Shell (CVE-2025-55182)
+//   ai-apps    Langflow, ComfyUI, LiteLLM, n8n und MCP-Server (lures_ai.go, lures_mcp.go)
 //
 // Alles ist statisch, nichts wird ausgeführt; kein Sprachmodell (die Seiten müssen bei jedem
 // Aufruf gleich aussehen). Anmeldeversuche zeichnet serveHTTP über extractCreds als "login"
@@ -44,15 +47,15 @@ import (
 )
 
 // lureNames: alle Köder (Reihenfolge = Prüfreihenfolge). Muss zu hive/sensors.go passen.
-var lureNames = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app", "iis"}
+var lureNames = []string{"loot", "fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "ai-apps", "tomcat", "java-app", "iis", "nextjs"}
 
 // profileLures: Köder, die ohne eigene Auswahl zum Geräteprofil passen. Das bisherige
 // gemischte Profil zeigt alle; ein Heimrouter oder eine Smart-Home-Zentrale keine.
 var profileLures = map[string][]string{
 	"":             lureNames,
-	"linux-server": {"tomcat", "java-app"},
-	"dev-server":   {"tomcat", "java-app"},
-	"nas":          {"tomcat"},
+	"linux-server": {"loot", "tomcat", "java-app"},
+	"dev-server":   {"loot", "tomcat", "java-app", "nextjs", "ai-apps"},
+	"nas":          {"loot", "tomcat"},
 	"ip-camera":    {"hikvision", "onvif"},
 	"router":       {},
 	"smart-home":   {},
@@ -94,7 +97,8 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// lureResp: Antwort eines Köders. hdr["Server"] ersetzt die Kopfzeile des Profils ("" = keine).
+// lureResp: Antwort eines Köders. status 0: Der Köder hat selbst (oder bewusst gar nicht) geantwortet, Verbindung beenden.
+// hdr["Server"] ersetzt die Kopfzeile des Profils ("" = keine).
 type lureResp struct {
 	status int
 	ctype  string
@@ -112,21 +116,31 @@ var lures []lure // in init: die Funktionen verweisen auf lureFor
 
 func init() {
 	lures = []lure{
+		{"loot", matchLoot, serveLoot}, // zuerst: /.env, /backup/ und /admin gehören immer ihm
 		{"fortinet", func(_ *Session, r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/remote/") }, serveFortinet},
 		{"ivanti", matchIvanti, serveIvanti},
 		{"cisco-asa", matchCisco, serveCisco},
 		{"hikvision", matchHikvision, serveHikvision},
 		{"onvif", func(_ *Session, r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/onvif/") }, serveONVIF},
+		{"ai-apps", matchAI, serveAI}, // vor tomcat und java-app: /manager/reboot, /rest/settings
 		{"tomcat", matchTomcat, serveTomcat},
 		{"java-app", matchJavaApp, serveJavaApp},
 		{"iis", matchIIS, serveIIS},
+		{"nextjs", matchNext, serveNext}, // zuletzt: nimmt ggf. alle übrigen Pfade
 	}
 }
 
 // lureFor: der zuständige, eingeschaltete Köder für diese Anfrage (nil = keiner).
 func (s *Session) lureFor(req *http.Request) *lure {
 	on := s.m.lureOn()
+	fixed := s.aiPortApp() != "" // Port einer KI-Anwendung: immer dieser Köder
 	for i := range lures {
+		if fixed {
+			if lures[i].name == "ai-apps" {
+				return &lures[i]
+			}
+			continue
+		}
 		if on[lures[i].name] && lures[i].match(s, req) {
 			return &lures[i]
 		}

@@ -55,9 +55,9 @@ func (h *Hive) greynoise(w http.ResponseWriter, r *http.Request) {
 	var out map[string]any
 	// 404 heißt hier: Die IP ist GreyNoise nicht als Scanner bekannt. Das ist eine gültige Antwort.
 	if (resp.StatusCode != 200 && resp.StatusCode != 404) || json.Unmarshal(raw, &out) != nil {
-		msg := "GreyNoise antwortet " + resp.Status
+		msg := N("GreyNoise antwortet " + resp.Status)
 		if resp.StatusCode == 429 {
-			msg = "Tageskontingent von GreyNoise erschöpft; mit kostenlosem Schlüssel (Einstellungen) gibt es mehr."
+			msg = N("Tageskontingent von GreyNoise erschöpft; mit kostenlosem Schlüssel (Einstellungen) gibt es mehr.")
 		}
 		httpErr(w, 502, msg)
 		return

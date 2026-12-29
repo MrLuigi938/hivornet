@@ -105,7 +105,7 @@ func (h *Hive) credSummary(w http.ResponseWriter, r *http.Request) {
 // die Zeitleiste der zehn Angreifer mit der längsten Gesamtzeit.
 func (h *Hive) tarpitExtras(ctx context.Context, since time.Time, d time.Duration, byIP []map[string]any) map[string]any {
 	ms := since.UnixMilli()
-	from, hours := ms/3600000, max(int64(d.Hours()), 1)
+	from, hours := hourFrom(since), max(int64(d.Hours()), 1)
 	series := make([]int64, seriesBuckets)
 	if rows, err := h.st.db.QueryContext(ctx, `SELECT hour, SUM(tarpit_ms) FROM hourly WHERE hour >= ? AND tarpit_ms > 0 GROUP BY hour`, from); err == nil {
 		for rows.Next() {

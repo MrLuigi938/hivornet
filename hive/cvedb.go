@@ -243,7 +243,7 @@ func (h *Hive) cveInfosQ(ctx context.Context, ids []string, enqueue bool) map[st
 // kennt sie nicht), "offen" (noch nicht geprüft) oder "ungültig".
 func (h *Hive) cveCheck(ctx context.Context, id string) string {
 	if !cveIDRe.MatchString(id) {
-		return "ungültig"
+		return N("ungültig")
 	}
 	x := h.cveInfos(ctx, []string{id})[id]
 	switch {

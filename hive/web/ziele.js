@@ -10,6 +10,8 @@
 // active (Aktiv, 15 Min), tarpit, countries (Herkunft), services (Dienste), creds (Zugangsdaten),
 // insights (Erkenntnisse), analysis (Analyse). Dazu ip(), land(), dienst(), stufe(), fund().
 
+import { _ } from "./i18n.js";
+
 const enc = encodeURIComponent;
 
 export const ZIELE = {
@@ -31,10 +33,10 @@ export const ZIELE = {
 };
 
 const TITEL = {
-  connect: "die Angriffe", ips: "die Angriffe", attacks: "die Angriffe", active: "die gerade aktiven Angriffe",
-  login: "die Login-Versuche", request: "die Web-Anfragen", success: "die Angriffe mit angenommenem Login",
-  fetch: "die Angriffe mit Nachladeversuch", funde: "die Funde", tarpit: "den Tarpit", countries: "die Analyse",
-  services: "die Analyse", creds: "die Zugangsdaten", insights: "die Erkenntnisse", analysis: "die Analyse",
+  connect: _("die Angriffe"), ips: _("die Angriffe"), attacks: _("die Angriffe"), active: _("die gerade aktiven Angriffe"),
+  login: _("die Login-Versuche"), request: _("die Web-Anfragen"), success: _("die Angriffe mit angenommenem Login"),
+  fetch: _("die Angriffe mit Nachladeversuch"), funde: _("die Funde"), tarpit: _("den Tarpit"), countries: _("die Analyse"),
+  services: _("die Analyse"), creds: _("die Zugangsdaten"), insights: _("die Erkenntnisse"), analysis: _("die Analyse"),
 };
 
 /** Adresse für einen Schlüssel; r ist der Zeitraum der Übersicht (z. B. "24h"). */
@@ -43,7 +45,7 @@ export function ziel(key, r = "24h") {
   return f ? f(r) : "#/";
 }
 
-export const zielTitel = (key) => `Klick zeigt ${TITEL[key] || "die Liste dazu"}`;
+export const zielTitel = (key) => _`Klick zeigt ${TITEL[key] || _("die Liste dazu")}`;
 
 // Einzelne Dinge: immer dieselbe Seite wie im Standard
 export const ip = (a) => "#/attacker/" + enc(a);

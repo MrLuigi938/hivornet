@@ -203,7 +203,7 @@ func (m *Manager) serveUDP(rl *runListener) {
 		if pip := net.ParseIP(ip); pip != nil && m.fromOwnNet(pip) {
 			m.proxied.Add(1)
 		}
-		if n == 0 || !m.udpRate.Allow("") || !m.rate.Allow(ip) {
+		if n == 0 || !m.udpIPs.Allow(ip) || !m.udpRate.Allow("") {
 			m.em.throttled.Add(1)
 			continue
 		}

@@ -33,6 +33,7 @@ type Hive struct {
 	geo              *Geo
 	auth             *Auth
 	broker           *Broker
+	ownKnown         ownKnownCache
 	sensors          *Sensors
 	cowrie           *CowrieTail
 	dbPath           string
@@ -185,6 +186,8 @@ func (h *Hive) routes(sensorOnUI bool, metricsToken string, files http.Handler) 
 	ui.HandleFunc("GET /api/anmeldung/bilder/{id}", h.loginImgGet)
 	ui.HandleFunc("POST /api/anmeldung/bilder", a.Require(h.loginImgPost))
 	ui.HandleFunc("DELETE /api/anmeldung/bilder/{id}", a.Require(h.loginImgDelete))
+	ui.HandleFunc("GET /api/sprache", h.spracheGet) // Systemsprache (i18n.go): lesen ohne Anmeldung
+	ui.HandleFunc("PUT /api/sprache", a.Require(h.sprachePut))
 	ui.HandleFunc("GET /api/setup", h.setupStatus) // ohne Anmeldung: nur solange kein Konto existiert
 	ui.HandleFunc("POST /api/setup", h.setupRun)
 	ui.HandleFunc("POST /api/update", a.Require(h.updateRun))
@@ -203,6 +206,10 @@ func (h *Hive) routes(sensorOnUI bool, metricsToken string, files http.Handler) 
 	ui.HandleFunc("POST /api/oidc/link", a.Require(h.oidcLinkStart))
 	ui.HandleFunc("DELETE /api/oidc/link", a.Require(h.oidcUnlink))
 	ui.HandleFunc("DELETE /api/users/{name}/oidc", a.Require(h.usersUnlinkOIDC))
+	ui.HandleFunc("DELETE /api/users/{name}/totp", a.Require(h.totpAdminOff))
+	ui.HandleFunc("POST /api/totp/start", a.Require(h.totpStart))
+	ui.HandleFunc("POST /api/totp/confirm", a.Require(h.totpConfirm))
+	ui.HandleFunc("DELETE /api/totp", a.Require(h.totpOff))
 	ui.HandleFunc("GET /api/stats/summary", a.Require(h.summary))
 	ui.HandleFunc("GET /api/stats/timeline", a.Require(h.timeline))
 	ui.HandleFunc("GET /api/stats/top", a.Require(h.top))
@@ -382,10 +389,12 @@ func main() {
 	h.loadExtras()
 	h.oidc = newOIDCState(st)
 	h.notifier = NewNotifier(func() NotifyConfig { return h.Extras().Notify })
+	h.notifier.lang = h.ausgabesprache
 	bgStop := make(chan struct{})
 	go h.notifier.Run(bgStop)
 	go h.watchWarnings(bgStop)
 	go h.checkUpdates(bgStop)
+	h.broker.allowed = func(r *http.Request) bool { return h.auth.User(r) != "" }
 	h.abuse.load(st)
 	go h.runAbuseReports(bgStop)
 	h.share.load(st)
@@ -434,6 +443,7 @@ func main() {
 	if h.auth.sensorToken == "" {
 		log.Printf("WARNUNG: HIVORNET_TOKEN ist leer, Sensoren können nichts senden")
 	}
+	setLootSecret(h.auth.sensorToken) // verfolgbare Köderdaten (lootcode.go)
 	setBaitSecret(h.auth.sensorToken) // Köder-Zugangsdaten wie der Honeypot (bait.go)
 	h.auth.EnsureAdmin(env("HIVE_ADMIN_USER", "admin"), os.Getenv("HIVE_ADMIN_PASSWORD"))
 
@@ -477,11 +487,7 @@ func main() {
 	h.reloadHosts()
 
 	sensorAddr := os.Getenv("HIVE_SENSOR_LISTEN")
-	sub, _ := fs.Sub(webFS, "web")
-	files := http.FileServer(http.FS(sub))
-	if dir := os.Getenv("HIVE_WEB_DIR"); dir != "" { // nur für Entwicklung: UI direkt vom Datenträger
-		files = http.FileServer(http.Dir(dir))
-	}
+	files := h.webFiles(os.Getenv("HIVE_WEB_DIR")) // HIVE_WEB_DIR nur für Entwicklung: UI direkt vom Datenträger (i18n.go)
 	ui, sensorMux := h.routes(sensorAddr == "", os.Getenv("HIVE_METRICS_TOKEN"), files)
 
 	baseCtx, cancelBase := context.WithCancel(context.Background())

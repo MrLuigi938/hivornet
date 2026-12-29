@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -46,15 +47,25 @@ type Session struct {
 	inTarpit    atomic.Bool // für die Gesamtfrist in handle (anderer Goroutine)
 	tarpitStart time.Time
 	bytesOut    int64
+	announced   bool // das connect-Ereignis kam durch die Drossel
 }
+
+// tarpitCounts: ab dieser Haltezeit (ms) wird das Ende immer gemeldet.
+const tarpitCounts = 5000
 
 func (s *Session) Emit(ev Event) {
 	ev.Service = s.Service
 	ev.SrcIP, ev.SrcPort, ev.DstPort, ev.Session = s.SrcIP, s.SrcPort, s.DstPort, s.ID
-	// Drossel pro IP; das Verbindungsende eines Tarpits zählt immer (für die Statistik).
-	if !(ev.Type == "disconnect" && ev.Tarpit) && !s.m.rate.Allow(s.SrcIP) {
+	// Drossel pro IP. Das Ende einer festgehaltenen Verbindung zählt für die Statistik auch
+	// darüber hinaus, aber nur, wenn schon ihr Anfang gemeldet wurde oder sie wirklich gehalten
+	// hat. Sonst käme ein Absender mit schnellen Verbindungen an der Drossel vorbei (Audit 5).
+	held := ev.Type == "disconnect" && ev.Tarpit && (s.announced || ev.TarpitMs >= tarpitCounts)
+	if !held && !s.m.rate.Allow(s.SrcIP) {
 		s.m.em.throttled.Add(1)
 		return
+	}
+	if ev.Type == "connect" {
+		s.announced = true
 	}
 	s.m.em.Emit(ev)
 }
@@ -338,22 +349,34 @@ func (c *capReader) Read(p []byte) (int, error) {
 }
 
 func selfSignedTLS(host string) (*tls.Config, time.Time, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), crand.Reader)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
 	serial, _ := crand.Int(crand.Reader, big.NewInt(1<<62))
-	notAfter := time.Now().Add(365 * 24 * time.Hour)
+	notBefore, notAfter := time.Now().Add(-30*24*time.Hour), time.Now().Add(365*24*time.Hour)
+	random := crand.Reader
+	key := identityKey(host)
+	if key != nil {
+		// Je Installation beständig, wie bei einem Gerät mit eigenem Zertifikat ab Werk (identity.go).
+		// Ohne Zufallsquelle entsteht die Signatur deterministisch (RFC 6979), der Fingerabdruck bleibt gleich.
+		h, _ := identityHash("tls-cert-" + host)
+		serial = new(big.Int).SetBytes(h[:8])
+		notBefore = time.Date(2023, 3, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(binary.BigEndian.Uint32(h[8:])%(900*86400)) * time.Second)
+		notAfter = notBefore.AddDate(20, 0, 0)
+		random = nil
+	} else {
+		var err error
+		if key, err = ecdsa.GenerateKey(elliptic.P256(), crand.Reader); err != nil {
+			return nil, time.Time{}, err
+		}
+	}
 	tpl := &x509.Certificate{
 		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: host, Organization: []string{host}},
 		DNSNames:     []string{host},
-		NotBefore:    time.Now().Add(-30 * 24 * time.Hour),
+		NotBefore:    notBefore,
 		NotAfter:     notAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	der, err := x509.CreateCertificate(crand.Reader, tpl, tpl, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(random, tpl, tpl, &key.PublicKey, key)
 	if err != nil {
 		return nil, time.Time{}, err
 	}

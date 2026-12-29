@@ -117,9 +117,9 @@ func cowrieHint(ctx context.Context) string {
 	}
 	switch {
 	case strings.Contains(text, "BadKeyError") || strings.Contains(text, "cannot guess the type of"):
-		return "Ein SSH-Host-Schlüssel von Cowrie ist leer oder beschädigt (meist ein Stromausfall beim ersten Start)."
+		return N("Ein SSH-Host-Schlüssel von Cowrie ist leer oder beschädigt (meist ein Stromausfall beim ersten Start).")
 	case strings.Contains(text, "Address already in use") || strings.Contains(text, "CannotListenError"):
-		return "Ein anderes Programm belegt den Port."
+		return N("Ein anderes Programm belegt den Port.")
 	}
 	return ""
 }
@@ -202,16 +202,16 @@ func (p *portProbe) warnings() []warning {
 			continue
 		}
 		_, port, _ := net.SplitHostPort(r.Addr)
-		t := fmt.Sprintf("Cowrie-%s (Port %s) lauscht nicht; Angriffe auf diesen Port werden nicht aufgezeichnet.", probeLabel[r.Name], port)
+		t := S("Cowrie-%s (Port %s) lauscht nicht; Angriffe auf diesen Port werden nicht aufgezeichnet.", probeLabel[r.Name], port)
 		if r.Hint != "" {
-			t += " Ursache laut Cowrie-Protokoll: " + r.Hint
+			t = S("%s Ursache laut Cowrie-Protokoll: %s", t, fertig(r.Hint))
 			if strings.Contains(r.Hint, "Host-Schlüssel") {
-				t += " Ein Update über die Web-UI behebt das nicht; nötig ist ein neues Image (Sicherung exportieren, Image aufspielen, Sicherung einspielen; siehe README)."
+				t = S("%s Ein Update über die Web-UI behebt das nicht; nötig ist ein neues Image (Sicherung exportieren, Image aufspielen, Sicherung einspielen; siehe README).", t)
 			}
 		} else {
-			t += " Einzelheiten zeigt die Seite Protokolle (Quelle Cowrie)."
+			t = S("%s Einzelheiten zeigt die Seite Protokolle (Quelle Cowrie).", t)
 		}
-		out = append(out, warning{"critical", t})
+		out = append(out, neueWarnung("critical", t))
 	}
 	return out
 }
@@ -232,7 +232,7 @@ func listenerWarnings(hb Heartbeat) []warning {
 		if l.Running || l.Error == "" {
 			continue
 		}
-		out = append(out, warning{"warn", fmt.Sprintf("Sensor %s: Port %d (%s) lauscht nicht: %s", hb.Sensor, l.Port, l.Service, clip(l.Error, 200))})
+		out = append(out, neueWarnung("warn", S("Sensor %s: Port %d (%s) lauscht nicht: %s", hb.Sensor, l.Port, l.Service, clip(l.Error, 200))))
 	}
 	return out
 }

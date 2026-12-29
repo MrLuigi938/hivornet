@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-var chainPhases = []string{"Erkundung", "Zugang", "Ausführung", "Persistenz & Tarnung", "Nachladen", "Ziel"}
+var chainPhases = []string{N("Erkundung"), N("Zugang"), N("Ausführung"), N("Persistenz & Tarnung"), N("Nachladen"), N("Ziel")}
 
 const (
 	phRecon = iota
@@ -88,7 +88,7 @@ func (b *chainBuilder) node(id string, phase int, kind, label string, sev int, e
 	n := b.nodes[id]
 	ms := e.TS.UnixMilli()
 	if n == nil && len(b.nodes) >= chainMaxNodes { // zu viele: Sammelknoten je Phase
-		id, kind, label, example = fmt.Sprintf("more:%d", phase), "more", "weitere", label
+		id, kind, label, example = fmt.Sprintf("more:%d", phase), "more", N("weitere"), label
 		n = b.nodes[id]
 	}
 	if n == nil {
@@ -172,7 +172,7 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 		cves := eventCVEs(text, on)
 		switch e.Type {
 		case "connect":
-			n := b.node(fmt.Sprintf("svc:%s:%d", e.Service, e.DstPort), phRecon, "service", fmt.Sprintf("Port %d", e.DstPort), 0, e, "")
+			n := b.node(fmt.Sprintf("svc:%s:%d", e.Service, e.DstPort), phRecon, "service", fmt.Sprintf(N("Port %d"), e.DstPort), 0, e, "")
 			if n.Kind == "service" {
 				n.Sub = strings.ToUpper(svc)
 			}
@@ -180,7 +180,7 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			continue
 		case "client_version":
 			if n := b.nodes[fmt.Sprintf("svc:%s:%d", e.Service, e.DstPort)]; n != nil {
-				if v := clip("Client "+dataString(e.Data, "version"), 200); len(n.Examples) < chainMaxExamples && !contains(n.Examples, v) {
+				if v := clip(N("Client "+dataString(e.Data, "version")), 200); len(n.Examples) < chainMaxExamples && !contains(n.Examples, v) {
 					n.Examples = append(n.Examples, v)
 				}
 			}
@@ -196,21 +196,21 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			b.c.Events += d.N - 1          // die Sammelzeile selbst ist schon gezählt
 			condSess += d.Types["connect"] // jede verdichtete Verbindung war eine Sitzung
 			if c := d.Types["connect"]; c > 0 {
-				sn := b.node(fmt.Sprintf("svc:%s:%d", e.Service, e.DstPort), phRecon, "service", fmt.Sprintf("Port %d", e.DstPort), 0, e, "")
+				sn := b.node(fmt.Sprintf("svc:%s:%d", e.Service, e.DstPort), phRecon, "service", fmt.Sprintf(N("Port %d"), e.DstPort), 0, e, "")
 				if sn.Kind == "service" {
 					sn.Sub = strings.ToUpper(svc)
 				}
 				sn.N += c - 1
 				for _, v := range d.Clients {
-					if v = clip("Client "+v, 200); len(sn.Examples) < chainMaxExamples && !contains(sn.Examples, v) {
+					if v = clip(N("Client "+v), 200); len(sn.Examples) < chainMaxExamples && !contains(sn.Examples, v) {
 						sn.Examples = append(sn.Examples, v)
 					}
 				}
 				step(e, sn)
 			}
 			if l := d.Types["login"]; l > 0 {
-				n := b.node("login:"+e.Service, phAccess, "login", "Anmeldeversuche "+strings.ToUpper(svc), 1, e,
-					fmt.Sprintf("Dauer-Brute-Force: %d Versuche verdichtet", l))
+				n := b.node("login:"+e.Service, phAccess, "login", N("Anmeldeversuche "+strings.ToUpper(svc)), 1, e,
+					fmt.Sprintf(N("Dauer-Brute-Force: %d Versuche verdichtet"), l))
 				n.N += l - 1
 				step(e, n)
 			}
@@ -219,13 +219,13 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			// Antwort des Sprachmodells: hängt am Schritt davor, ohne die Reihenfolge der
 			// Angreifer-Schritte zu unterbrechen
 			r := aiReplyFrom(e)
-			n := b.node("ai:"+e.Service, phExec, "ai", "Antworten der KI", 1, e, r.Input+" → "+strings.Join(strings.Fields(r.Output), " "))
+			n := b.node("ai:"+e.Service, phExec, "ai", N("Antworten der KI"), 1, e, r.Input+" → "+strings.Join(strings.Fields(r.Output), " "))
 			setSub(n, strings.ToUpper(svc))
 			key := e.Session
 			if key == "" {
 				key = e.Service
 			}
-			b.edge(last[key], n, "KI antwortet")
+			b.edge(last[key], n, N("KI antwortet"))
 			continue
 		}
 		var n *ChainNode
@@ -233,30 +233,30 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 		case e.Type == "command" && strings.TrimSpace(text) == "":
 			// leere Eingabe (einstufung.go, Regel 1c): kein Schritt
 		case kind == kindTLSPlain:
-			n = b.node("tlsplain:"+e.Service, phRecon, "pattern", "TLS am Klartext-Port", 0, e, svc)
+			n = b.node("tlsplain:"+e.Service, phRecon, "pattern", N("TLS am Klartext-Port"), 0, e, svc)
 		case kind == kindForeign && contains(ids, "http_on_raw"):
 			n = b.node("pat:http_on_raw", patternPhase["http_on_raw"], "pattern", patternByID["http_on_raw"].Name, patternByID["http_on_raw"].Sev, e, text)
 			setMitre(n, "http_on_raw")
 		case kind == kindForeign:
-			n = b.node("foreign:"+e.Service, phRecon, "pattern", "Fremdes Protokoll am Port", 0, e, svc)
+			n = b.node("foreign:"+e.Service, phRecon, "pattern", N("Fremdes Protokoll am Port"), 0, e, svc)
 		case kind == kindPrompt:
 			lines, _ := promptLines(e)
-			n = b.node("prompt:"+e.Service, phAccess, "prompt", "Befehle an der Login-Abfrage", 1, e, strings.Join(lines, " ⏎ "))
+			n = b.node("prompt:"+e.Service, phAccess, "prompt", N("Befehle an der Login-Abfrage"), 1, e, strings.Join(lines, " ⏎ "))
 		case e.Type == "login":
 			cred := credShow(e.Username, e.Password)
 			if dataBool(e.Data, "password_hashed") {
-				cred = e.Username + " / (gehasht)"
+				cred = N(e.Username + " / (gehasht)")
 			}
 			if dataBool(e.Data, "success") || dataBool(e.Data, "accepted") {
 				okSess[e.Session] = true
-				n = b.node("loginok:"+e.Service+":"+cred, phAccess, "login_ok", "Login angenommen", 2, e, cred)
+				n = b.node("loginok:"+e.Service+":"+cred, phAccess, "login_ok", N("Login angenommen"), 2, e, cred)
 				setSub(n, clip(cred, 60))
 			} else {
-				n = b.node("login:"+e.Service, phAccess, "login", "Anmeldeversuche "+strings.ToUpper(svc), 1, e, cred)
+				n = b.node("login:"+e.Service, phAccess, "login", N("Anmeldeversuche "+strings.ToUpper(svc)), 1, e, cred)
 			}
 		case e.Type == "request" && dataString(e.Data, "forward_to") != "":
 			fw := dataString(e.Data, "forward_to")
-			n = b.node("fwd:"+fw, phImpact, "forward", "Weiterleitung", 3, e, fw)
+			n = b.node("fwd:"+fw, phImpact, "forward", N("Weiterleitung"), 3, e, fw)
 			setSub(n, clip(fw, 60))
 		case e.Type == "request":
 			if len(cves) > 0 {
@@ -280,7 +280,7 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 				n = b.node("pat:"+best, patternPhase[best], "exploit", p.Name, p.Sev, e, requestKey(e))
 				setMitre(n, best)
 			} else {
-				n = b.node("web:"+e.Service, phRecon, "web", "Anfragen "+strings.ToUpper(svc), 0, e, requestKey(e))
+				n = b.node("web:"+e.Service, phRecon, "web", N("Anfragen "+strings.ToUpper(svc)), 0, e, requestKey(e))
 			}
 		case e.Type == "command" || e.Type == "payload":
 			best := ""
@@ -299,13 +299,13 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 				n = b.node("pat:"+best, patternPhase[best], "pattern", p.Name, sev, e, text)
 				setMitre(n, best)
 			case kind == kindExec:
-				n = b.node("cmd:"+e.Service, phExec, "commands", "Befehle "+strings.ToUpper(svc), 3, e, text)
+				n = b.node("cmd:"+e.Service, phExec, "commands", N("Befehle "+strings.ToUpper(svc)), 3, e, text)
 			default:
-				n = b.node("proto:"+e.Service, phRecon, "commands", "Protokoll-Befehle "+strings.ToUpper(svc), 0, e, text)
+				n = b.node("proto:"+e.Service, phRecon, "commands", N("Protokoll-Befehle "+strings.ToUpper(svc)), 0, e, text)
 			}
 			if contains(ids, "obfuscation") && n != nil {
-				ob := b.node("pat:obfuscation", phPersist, "pattern", "Verschleierung", 2, e, strings.Join(revealed, " ⏎ "))
-				b.edge(n, ob, "verschleiert")
+				ob := b.node("pat:obfuscation", phPersist, "pattern", N("Verschleierung"), 2, e, strings.Join(revealed, " ⏎ "))
+				b.edge(n, ob, N("verschleiert"))
 				setMitre(ob, "obfuscation")
 			}
 		case e.Type == "download":
@@ -313,11 +313,11 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			label := nonEmptyFirst(dataString(e.Data, "filename"), u)
 			id := "file:" + nonEmptyFirst(dataString(e.Data, "sha256"), label)
 			failed := strings.Contains(string(e.Data), `"failed":true`)
-			title := "Datei geladen"
+			title := N("Datei geladen")
 			if dataBool(e.Data, "upload") {
-				title = "Datei hochgeladen"
+				title = N("Datei hochgeladen")
 			} else if failed {
-				title = "Download gescheitert"
+				title = N("Download gescheitert")
 			}
 			n = b.node(id, phIngress, "file", title, 4, e, label)
 			if h := dataString(e.Data, "sha256"); h != "" {
@@ -325,7 +325,7 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			}
 			if host := hostOf(u); host != "" {
 				hn := b.node("host:"+host, phIngress, "host", host, 4, e, u)
-				b.edge(hn, n, "liefert")
+				b.edge(hn, n, N("liefert"))
 			}
 		}
 		if n == nil {
@@ -359,7 +359,7 @@ func BuildChain(evs []*Event, truncated bool) *Chain {
 			for _, u := range allURLs(src, revealed, 4) {
 				if host := hostOf(u); host != "" {
 					hn := b.node("host:"+host, phIngress, "host", host, 3, e, u)
-					b.edge(n, hn, "lädt von")
+					b.edge(n, hn, N("lädt von"))
 				}
 			}
 		}

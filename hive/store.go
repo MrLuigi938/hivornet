@@ -84,7 +84,7 @@ func (e *Event) Sanitize() error {
 	e.Username = clip(e.Username, 256)
 	e.Password = clip(e.Password, 256)
 	if len(e.Data) > 0 {
-		if !json.Valid(e.Data) {
+		if !plainData(e.Data) {
 			e.Data = nil
 		} else if len(e.Data) > maxDataBytes {
 			e.Data = truncateData(e.Data)
@@ -102,6 +102,40 @@ func (e *Event) Sanitize() error {
 	e.TarpitMs = clampMs(e.TarpitMs)
 	e.DurationMs = clampMs(e.DurationMs)
 	return nil
+}
+
+// plainData: gültiges JSON-Objekt, höchstens 32 Ebenen tief, "success" und "accepted" nur als Wahrheitswert.
+// SQLite liest JSON nur bis zu einer Tiefe von 1.000 und bricht sonst jede Abfrage ab, die das Ereignis berührt.
+func plainData(d json.RawMessage) bool {
+	depth, str := 0, false
+	for i := 0; i < len(d); i++ {
+		switch c := d[i]; {
+		case str:
+			if c == '\\' {
+				i++
+			} else if c == '"' {
+				str = false
+			}
+		case c == '"':
+			str = true
+		case c == '{' || c == '[':
+			if depth++; depth > 32 {
+				return false
+			}
+		case c == '}' || c == ']':
+			depth--
+		}
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(d, &m) != nil || m == nil {
+		return false
+	}
+	for _, k := range []string{"success", "accepted"} {
+		if v, ok := m[k]; ok && string(v) != "true" && string(v) != "false" && string(v) != "null" {
+			return false
+		}
+	}
+	return true
 }
 
 // maxEventMs: längste glaubhafte Dauer eines Ereignisses (ein Tag).
@@ -210,6 +244,10 @@ var migrations = []string{
 	// 8: eigene Hintergrundbilder der Anmeldeseite (loginlook.go), öffentlich lesbar, nur Admins legen ab
 	`CREATE TABLE IF NOT EXISTS login_images (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL,
 	  data BLOB NOT NULL, created INTEGER NOT NULL);`,
+	// 9: zweiter Faktor (totp.go): Geheimnis, zuletzt benutzter Zeitschritt, Hashes der Notfallcodes (JSON)
+	`ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN totp_codes TEXT NOT NULL DEFAULT '[]';`,
 }
 
 func OpenStore(path string) (*Store, error) {
@@ -533,13 +571,62 @@ type Writer struct {
 	Interval time.Duration
 	stop     chan struct{}
 	done     chan struct{}
+	topSeen  map[topSlot]map[string]struct{} // nur writeBatch
+}
+
+// Neue Schlüssel je Stunde und Feld in top_hourly (topKeep). Ohne Grenze legte ein Angreifer mit immer neuen
+// Zugangsdaten Zähler an, die die Datenbank füllen und am Ende alle Ereignisse verdrängen.
+const topKeysPerHour = 3000
+
+type topSlot struct {
+	hour  int64
+	field string
+}
+
+// Felder mit von Natur aus begrenzter Zahl; Kennzahlen zählen sie vollständig.
+var topUncapped = map[string]bool{"ip": true, "country": true, "asn": true, "service": true, "port": true, "tag": true, "cve": true}
+
+func (w *Writer) topKeep(hour int64, field, key string) bool {
+	if topUncapped[field] {
+		return true
+	}
+	s := topSlot{hour, field}
+	m := w.topSeen[s]
+	if m == nil {
+		if w.topSeen == nil || len(w.topSeen) > 500 {
+			w.topSeen = map[topSlot]map[string]struct{}{}
+		}
+		m = map[string]struct{}{}
+		w.topSeen[s] = m
+	}
+	if _, ok := m[key]; ok {
+		return true
+	}
+	if len(m) >= topKeysPerHour {
+		return false
+	}
+	m[key] = struct{}{}
+	return true
 }
 
 // hourlyType: Art in den Stundenzählern. SSH-Weiterleitungen (Cowrie direct-tcpip) kommen als
-// "request" an, sind aber keine Web-Anfragen; sie zählen unter "forward".
+// "request" an, sind aber keine Web-Anfragen; sie zählen unter "forward". Ebenso getrennt: Abfragen anderer Protokolle
+// und Eingaben an einer Login-Abfrage, die keine Zugangsdaten sind (wie in topKeys und auf der Seite Angriffe).
 func hourlyType(e *Event) string {
 	if e.Type == "request" && dataString(e.Data, "forward_to") != "" {
 		return "forward"
+	}
+	switch {
+	case e.Type == "request" && dataString(e.Data, "path") == "" && dataString(e.Data, "method") == "", e.Type == "request" && udpServices[e.Service]:
+		return "query" // DNS, SIP, RDP, NTP …: keine Web-Anfrage
+	case e.Type == "login" && e.Service == "snmp":
+		return "query"
+	case e.Type == "login" && foreignEvent(e):
+		return "foreign"
+	case e.Type == "login":
+		if _, ok := promptLines(e); ok {
+			return "prompt"
+		}
 	}
 	return e.Type
 }
@@ -732,6 +819,9 @@ func (w *Writer) writeBatch(batch []*Event) error {
 			return fmt.Errorf("attackers: %w", err)
 		}
 		for _, k := range topKeys(e) {
+			if !w.topKeep(ms/3600000, k[0], k[1]) {
+				continue
+			}
 			if _, err := top.Exec(ms/3600000, k[0], k[1], k[2]); err != nil {
 				return fmt.Errorf("top: %w", err)
 			}
@@ -788,21 +878,38 @@ func (s *Store) Retention(p RetentionPolicy) RetentionStatus {
 	s.db.Exec(`DELETE FROM hourly WHERE hour < ?`, time.Now().Add(-400*24*time.Hour).UnixMilli()/3600000)
 	s.db.Exec(`DELETE FROM auth_sessions WHERE expires < ?`, time.Now().Unix())
 
-	// Nach Größe: älteste Ereignisse löschen, bis wieder Luft ist.
+	// Nach Größe: älteste Ereignisse löschen, bis wieder Luft ist. Gibt es mehr Zählzeilen als Ereignisse
+	// (Flut immer neuer Zugangsdaten), müssen zuerst die einmaligen Zähler weichen.
+	topRows, evRows := int64(-1), int64(0)
 	for i := 0; i < 200; i++ {
 		_, used := s.Size()
 		free := diskFree(s.path)
 		reason := ""
 		switch {
 		case p.MaxDBBytes > 0 && used > p.MaxDBBytes:
-			reason = fmt.Sprintf("Datenbank über %d MB", p.MaxDBBytes>>20)
+			reason = fmt.Sprintf(N("Datenbank über %d MB"), p.MaxDBBytes>>20)
 		case p.MinFreeBytes > 0 && free >= 0 && free < p.MinFreeBytes:
-			reason = fmt.Sprintf("weniger als %d MB frei", p.MinFreeBytes>>20)
+			reason = fmt.Sprintf(N("weniger als %d MB frei"), p.MinFreeBytes>>20)
 		}
 		if reason == "" {
 			break
 		}
 		st.Pressure = reason
+		if topRows < 0 {
+			s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM top_hourly), (SELECT COUNT(*) FROM events)`).Scan(&topRows, &evRows)
+		}
+		if topRows > evRows {
+			res, err := s.db.Exec(`DELETE FROM top_hourly WHERE (hour, field, key) IN (SELECT hour, field, key FROM top_hourly WHERE n = 1
+				AND field NOT IN ('ip','country','asn','service','port','tag','cve') AND hour < ? ORDER BY hour LIMIT 50000)`, time.Now().Add(-24*time.Hour).UnixMilli()/3600000)
+			if err == nil {
+				if n, _ := res.RowsAffected(); n > 0 {
+					topRows -= n
+					s.db.Exec(`PRAGMA incremental_vacuum`)
+					continue
+				}
+			}
+			topRows = 0 // nichts mehr zu holen
+		}
 		res, err := s.db.Exec(`DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY id LIMIT 20000)`)
 		if err != nil {
 			break

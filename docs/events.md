@@ -36,7 +36,7 @@ Geo-Felder (`country`, `city`, `lat`, `lon`, `asn`, `as_org`) ergänzt der Hive 
 | `connect` | `mode` |
 | `disconnect` | `bytes_out` |
 | `login` | `success` (Cowrie), `path` (HTTP), `password_hashed`, `auth_hex`, `database`, `plugin` (MySQL); `accepted` (Telnet und FTP des Honeypots: Login wurde zum Schein angenommen); `bait` (Köder-Zugangsdaten benutzt, bei MySQL am Hash erkannt); `password_hashed`, `challenge`, `response` (VNC, Hex; in den Desktop-Modi zusätzlich `accepted`); `cookie`, `protocols` (RDP: nur Benutzername aus dem Cookie); `client_id`, `protocol` (MQTT); `database`, `application`, `success` (PostgreSQL) |
-| `command` | `input`, optional `truncated`; bei FTP nach dem Login `cwd` und bei `STOR`/`APPE` `upload: true`; bei ADB `channel` (`shell`, `sync` für Datei-Ablagen, `service`); bei PostgreSQL `extended` (Abfrage im erweiterten Protokoll); beim VNC-Desktop `desktop: "terminal"`; beim IIS-Köder `lure: "iis"`, `cve`, `via` (`Process.Start`, `ProcessStartInfo`, `WScript.Shell`, `Assembly.Load`, `file.writealltext` …, dazu `sample` bzw. `content`), bei Webshells `webshell` (Pfad), bei ViewState `viewstate` |
+| `command` | `input`, optional `truncated`; bei FTP nach dem Login `cwd` und bei `STOR`/`APPE` `upload: true`; bei ADB `channel` (`shell`, `sync` für Datei-Ablagen, `service`); bei PostgreSQL `extended` (Abfrage im erweiterten Protokoll); beim VNC-Desktop `desktop: "terminal"`; beim IIS-Köder `lure: "iis"`, `cve`, `via` (`Process.Start`, `ProcessStartInfo`, `WScript.Shell`, `Assembly.Load`, `file.writealltext` …, dazu `sample` bzw. `content`), bei Webshells `webshell` (Pfad), bei ViewState `viewstate`; bei den Ködern `nextjs` und `ai-apps` siehe unten |
 | `request` | `method`, `path`, `host`, `user_agent`, `version`, `headers`, `body`, `body_truncated`, `header_order` (Namen der Kopfzeilen in gesendeter Reihenfolge, ab 0.5.3); bei Cowrie `forward_to` |
 | `download` | `url`, `sha256`, `failed`, bzw. `filename`, `upload` |
 | `client_version` | `version`; bei RDP zusätzlich `client_name`, `keyboard_layout` |
@@ -58,6 +58,16 @@ Geo-Felder (`country`, `city`, `lat`, `lon`, `asn`, `as_org`) ergänzt der Hive 
 | `mssql` | `client_version`: `version`, `prelogin_version`, `encryption`, `instance`, `tds_version`, `library`, `tls_attempt`. `login`: `success: false`, `tds_version`, `client_name`, `application`, `server`, `library`, `database`, `language`, optional `sspi`, `malformed` |
 | `modbus`, `s7` | `command`: Modbus `function`, `function_name`, `unit`, `address`, `quantity`, `values`, `write`, `read_device_id` …; S7 `rosctr`, `function`, `szl_id`, `szl_index`, `items`, `write` …, `hex` (höchstens 256 Bytes). S7 `login`: `protocol: "s7"` (Passwort der Schutzstufe). Am Ende `fingerprint` |
 | `ntp`, `ssdp`, `memcached`, `cldap` (UDP, antworten nie) | `request`: `method` (z. B. `NTP monlist`, `SSDP M-SEARCH ssdp:all`, `memcached stats`, `CLDAP rootDSE`), `reflection` (sieht nach Reflexions-Scan aus), `bytes`, `hex` (erste 64 Bytes); dazu je Dienst `ntp_mode`, `reqcode`, `st`, `man`, `framed`, `filter`, `attributes` u. a. Unbekanntes als `payload` |
+
+### Neu seit 1.0.0
+
+| Quelle | Ereignisse und Felder in `data` |
+|---|---|
+| `mongodb` | `client_version`: `version`, `application`, `platform`, `os` (aus dem Gruß des Treibers). `command`: `input` (Befehl als JSON, ohne die Verwaltungsfelder der Treiber), `command` (Name), `database`. `login`: `success: false`, `mech`, `database`, bei SCRAM `password_hashed`, `challenge`, `response`, bei PLAIN das Passwort im Klartext, `bait` beim Köder-Passwort. `payload`: Erpressernotiz mit `ransom_note: true`, `database`, `collection` (Text beginnt mit `ransom note in`); MongoBleed mit `cve`, `claimed_size`, `actual_size`, `compressor` (Text beginnt mit `OP_COMPRESSED`); Unlesbares mit `opcode` |
+| Köder `nextjs` (Dienste `http`, `https`) | `payload`: `lure: "nextjs"`, `cve`, `text` (eingeschleuster JavaScript-Code). `command`: `lure`, `cve` bzw. bei einer angelegten Webshell `webshell` (Pfad) |
+| Köder `ai-apps` (Dienste `http`, `https`) | `payload` und `command`: `lure: "ai-apps"`, `app` (`langflow`, `comfyui`, `litellm`, `n8n`, `mcp`), `cve` (falls es eine gibt); LiteLLM zusätzlich `env`, n8n `file` (verlangte Dateien), MCP `method` und `tool`. MCP-Clients als `client_version` mit `version`, `protocol` |
+
+Die beiden Textanfänge bei `mongodb` wertet der Hive aus (Regeln `mongobleed` und `mongodb-ransom`); sie gehören zum Format.
 
 ## Kompatibilität
 

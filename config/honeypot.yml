@@ -6,7 +6,7 @@
 #
 # Dienste: ftp, http, https, dockerapi, mysql, redis, smtp, telnet, rdp, vnc,
 #          ssh-tarpit, raw (generisch: zeichnet die ersten Bytes auf),
-#          adb, mqtt, postgres, elasticsearch, ollama, kubernetes (API-Server und Kubelet);
+#          adb, mqtt, postgres, elasticsearch, ollama, kubernetes (API-Server und Kubelet), mongodb;
 #          UDP, nur aufzeichnen: sip, snmp, dns
 #
 # Modi:  emulate = nachspielen und aufzeichnen
@@ -17,7 +17,8 @@
 # docker-compose.yml / .env auf einen NAS-Port gelegt werden (siehe README).
 # Ports unter 1024 lauschen im Container auf Port+10000; 80 und 10080 gleichzeitig geht daher nicht.
 
-hostname: nas-backup01
+# auto = eigener Name je Installation (z. B. ds-media07), damit sich Hivornet nicht am Namen erkennen lässt
+hostname: auto
 
 listeners:
   - { service: ftp,        port: 21,   mode: emulate }
@@ -44,6 +45,12 @@ listeners:
   - { service: ollama,        port: 11434, mode: emulate, enabled: false }
   - { service: kubernetes,    port: 6443,  mode: emulate, enabled: false }
   - { service: kubernetes,    port: 10250, mode: emulate, enabled: false }
+  # seit 1.0.0, zunächst aus; http auf diesen Ports spielt fest die genannte Anwendung
+  - { service: mongodb,       port: 27017, mode: emulate, enabled: false }
+  - { service: http,          port: 7860,  mode: emulate, enabled: false }   # Langflow
+  - { service: http,          port: 8188,  mode: emulate, enabled: false }   # ComfyUI
+  - { service: http,          port: 4000,  mode: emulate, enabled: false }   # LiteLLM
+  - { service: http,          port: 5678,  mode: emulate, enabled: false }   # n8n
 
 tarpit:
   interval_ms: 10000     # alle 10 s ein winziges Datenstück

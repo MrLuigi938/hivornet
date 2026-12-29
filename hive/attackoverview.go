@@ -47,8 +47,8 @@ type attackOverview struct {
 
 // Reihenfolge und Titel der Felder; der Suchbegriff je Feld steht in overviewQuery.
 var overviewFields = []struct{ key, title string }{
-	{"art", "Vermutete Art"}, {"tag", "Erkannte Muster"}, {"service", "Dienste"}, {"country", "Länder"},
-	{"asn", "Netzbetreiber"}, {"cred", "Zugangsdaten"}, {"cmd", "Befehle"}, {"host", "Nachlade-Hosts"},
+	{"art", N("Vermutete Art")}, {"tag", N("Erkannte Muster")}, {"service", N("Dienste")}, {"country", N("Länder")},
+	{"asn", N("Netzbetreiber")}, {"cred", N("Zugangsdaten")}, {"cmd", N("Befehle")}, {"host", N("Nachlade-Hosts")},
 }
 
 func newOverview(from, to int64) *attackOverview {

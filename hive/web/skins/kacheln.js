@@ -3,8 +3,9 @@
 // (Übergang von der Kachel zur vollen Seite), dashboard (Bento-Raster aus Kacheln mit Anordnen-Modus),
 // cleanup. Alle übrigen Seiten bleiben die des Standards und werden nur über skins/kacheln.css angepasst.
 // Gemerkt im Browser (store): Anordnung der Kacheln ("kcLayout") und Akzentfarbe ("kcAkzent").
-import { h, s, mount, api, fmtNum, flag, store, hoverTip, relTime, credText, ACTIVE_MS } from "../dom.js";
-import { worldMap, sparkline, svcName, countryName, REGIONS } from "../charts.js";
+import { LOCALE, _ } from "../i18n.js";
+import { h, s, mount, api, fmtNum, flag, store, hoverTip, relTime, credText, ACTIVE_MS, fmtTagKurz, plural } from "../dom.js";
+import { worldMap, sparkline, svcName, countryName, REGIONS, regionName } from "../charts.js";
 import { STUFE, STUFE_KURZ, sevColor, liveAttacks, summary } from "../attacks.js";
 import { state, loadDashboard, warningsBox } from "../app.js";
 import { colorMode, setColorMode } from "../themes.js";
@@ -21,7 +22,7 @@ const svgi = (k) => s("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", clas
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Akzentfarben: ein Farbwinkel (--h) für Akzent, Kopfkachel und Karte
-const AKZENTE = [["285", "Violett"], ["18", "Koralle"], ["160", "Smaragd"], ["235", "Azur"], ["340", "Beere"]];
+const AKZENTE = [["285", _("Violett")], ["18", _("Koralle")], ["160", _("Smaragd")], ["235", _("Azur")], ["340", _("Beere")]];
 const akzent = () => (AKZENTE.some(([v]) => v === store("kcAkzent")) ? store("kcAkzent") : AKZENTE[0][0]);
 const applyAkzent = () => { document.documentElement.dataset.kcAkzent = akzent(); };
 
@@ -36,15 +37,15 @@ function modeIcon() {
   if (!R) return;
   const dark = isDark();
   mount(R.modeBtn, svgi(dark ? "sun" : "moon"));
-  R.modeBtn.setAttribute("aria-label", dark ? "Hell anzeigen" : "Dunkel anzeigen");
-  R.modeBtn.title = dark ? "Hell anzeigen (Farbmodus gilt für diesen Browser)" : "Dunkel anzeigen (Farbmodus gilt für diesen Browser)";
+  R.modeBtn.setAttribute("aria-label", dark ? _("Hell anzeigen") : _("Dunkel anzeigen"));
+  R.modeBtn.title = dark ? _("Hell anzeigen (Farbmodus gilt für diesen Browser)") : _("Dunkel anzeigen (Farbmodus gilt für diesen Browser)");
 }
 
 // ---------- Einhängepunkt: Rahmen ----------
 export function shell(app, teile) {
   cleanup();
   applyAkzent();
-  const pills = h("nav", { class: "kc-pills", "aria-label": "Hauptnavigation" },
+  const pills = h("nav", { class: "kc-pills", "aria-label": _("Hauptnavigation") },
     teile.nav.map(([href, label]) => h("a", { class: "kc-pill", href, "data-navlink": "" }, label)));
   const modeBtn = h("button", { class: "kc-ib", type: "button", onclick: () => { setColorMode(isDark() ? "light" : "dark"); modeIcon(); } });
   const top = h("div", { class: "top kc-head" });
@@ -108,23 +109,23 @@ function openTile(el, href) {
 // ---------- Bausteine ----------
 function rangeText(r) {
   const m = /^(\d+)([hdwm])$/.exec(r || "");
-  if (!m) return "im Zeitraum";
+  if (!m) return _("im Zeitraum");
   const n = Number(m[1]);
-  const t = { h: ["in der letzten Stunde", "Stunden"], d: ["im letzten Tag", "Tagen"], w: ["in der letzten Woche", "Wochen"], m: ["im letzten Monat", "Monaten"] }[m[2]];
-  return n === 1 ? t[0] : `in den letzten ${fmtNum(n)} ${t[1]}`;
+  const t = { h: [_("in der letzten Stunde"), _("Stunden")], d: [_("im letzten Tag"), _("Tagen")], w: [_("in der letzten Woche"), _("Wochen")], m: [_("im letzten Monat"), _("Monaten")] }[m[2]];
+  return n === 1 ? t[0] : _`in den letzten ${fmtNum(n)} ${t[1]}`;
 }
-const greet = () => { const hr = new Date().getHours(); return hr < 11 ? "Guten Morgen" : hr < 18 ? "Guten Tag" : "Guten Abend"; };
+const greet = () => { const hr = new Date().getHours(); return hr < 11 ? _("Guten Morgen") : hr < 18 ? _("Guten Tag") : _("Guten Abend"); };
 const chip = (text, c, href, key, extra) => h("a", { class: "kc-chip", href, title: zielTitel(key), style: c ? { "--c": c } : null, ...extra }, text);
 const empty = (t) => h("p", { class: "kc-empty" }, t);
 
 // Verlauf nach Stufe (gestapelt), zeichnet sich in Kachelgröße neu
 function stufenChart(box) {
-  const svg = s("svg", { class: "kc-chart", role: "img", "aria-label": "Verlauf der Angriffe nach Stufe" });
+  const svg = s("svg", { class: "kc-chart", role: "img", "aria-label": _("Verlauf der Angriffe nach Stufe") });
   box.append(svg);
   let ov = null;
   const fmtAx = (ms, span) => {
     const d = new Date(ms);
-    return span > 2 * 86400e3 ? `${d.getDate()}.${d.getMonth() + 1}.` : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return span > 2 * 86400e3 ? fmtTagKurz(d) : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   };
   function draw() {
     const W = box.clientWidth, H = box.clientHeight;
@@ -147,7 +148,7 @@ function stufenChart(box) {
         acc += v;
       });
       const hit = s("rect", { x: L + i * bw, width: bw, y: T, height: H - T - B, fill: "transparent" });
-      hoverTip(hit, () => [`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
+      hoverTip(hit, () => [_`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
       k.push(hit);
     });
     const per = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 70))));
@@ -165,19 +166,19 @@ function stufenChart(box) {
 // to(r): volle Seite des Hive zur Kachel (r = Zeitraum der Übersicht).
 // z: Schlüssel in ziele.js (gleiche Wege wie im Standard); to(r) wird daraus abgeleitet.
 const TILES = {
-  hero: { title: "Lage", sizes: ["6x4", "12x4"], z: "attacks", cls: "kc-hero" },
-  adr: { title: "Angreifer-IPs", sizes: ["3x2", "6x2"], z: "ips", kpi: "ips", color: "var(--sev1)" },
-  login: { title: "Login-Versuche", sizes: ["3x2", "6x2"], z: "login", kpi: "login", color: "var(--sev1)" },
-  ok: { title: "Logins angenommen", sizes: ["3x2", "6x2"], z: "success", kpi: "success", color: "var(--sev2)", alarm: true },
-  fetch: { title: "Nachladeversuche", sizes: ["3x2", "6x2"], z: "fetch", kpi: "fetch", color: "var(--sev4)", alarm: true },
-  verlauf: { title: "Verlauf nach Stufe", sizes: ["8x4", "12x4", "6x4"], z: "attacks" },
-  aktiv: { title: "Aktiv (15 Min)", sizes: ["4x4", "4x5", "6x4"], z: "active" },
-  karte: { title: "Herkunft der Angriffe", sizes: ["8x6", "12x6", "6x4"], z: "countries" },
-  trichter: { title: "Wie weit kamen sie?", sizes: ["4x3", "6x3", "4x4"], z: "attacks" },
-  laender: { title: "Länder", sizes: ["4x3", "4x4", "6x3"], z: "countries" },
-  dienste: { title: "Angegriffene Dienste", sizes: ["4x3", "4x4"], z: "services" },
-  zugang: { title: "Zugangsdaten", sizes: ["4x3", "6x3"], z: "creds" },
-  funde: { title: "Funde", sizes: ["4x3", "4x4", "6x4", "12x3"], z: "funde" },
+  hero: { title: _("Lage"), sizes: ["6x4", "12x4"], z: "attacks", cls: "kc-hero" },
+  adr: { title: _("Angreifer-IPs"), sizes: ["3x2", "6x2"], z: "ips", kpi: "ips", color: "var(--sev1)" },
+  login: { title: _("Login-Versuche"), sizes: ["3x2", "6x2"], z: "login", kpi: "login", color: "var(--sev1)" },
+  ok: { title: _("Logins angenommen"), sizes: ["3x2", "6x2"], z: "success", kpi: "success", color: "var(--sev2)", alarm: true },
+  fetch: { title: _("Nachladeversuche"), sizes: ["3x2", "6x2"], z: "fetch", kpi: "fetch", color: "var(--sev4)", alarm: true },
+  verlauf: { title: _("Verlauf nach Stufe"), sizes: ["8x4", "12x4", "6x4"], z: "attacks" },
+  aktiv: { title: _("Aktiv (15 Min)"), sizes: ["4x4", "4x5", "6x4"], z: "active" },
+  karte: { title: _("Herkunft der Angriffe"), sizes: ["8x6", "12x6", "6x4"], z: "countries" },
+  trichter: { title: _("Wie weit kamen sie?"), sizes: ["4x3", "6x3", "4x4"], z: "attacks" },
+  laender: { title: _("Länder"), sizes: ["4x3", "4x4", "6x3"], z: "countries" },
+  dienste: { title: _("Angegriffene Dienste"), sizes: ["4x3", "4x4"], z: "services" },
+  zugang: { title: _("Zugangsdaten"), sizes: ["4x3", "6x3"], z: "creds" },
+  funde: { title: _("Funde"), sizes: ["4x3", "4x4", "6x4", "12x3"], z: "funde" },
 };
 for (const t of Object.values(TILES)) t.to = (r) => ziel(t.z, r);
 const DEFAULT_ORDER = Object.keys(TILES);
@@ -210,12 +211,12 @@ export async function dashboard(el, ctx, d) {
   const say = (t) => { sr.textContent = t; };
 
   // ---- Kopfzeile: Begrüßung, Zeitraum (aus header()), Anordnen ----
-  const editBtn = h("button", { class: "btn kc-editbtn", type: "button", "aria-pressed": "false", onclick: () => setEdit(!edit) }, svgi("grid"), "Anordnen");
+  const editBtn = h("button", { class: "btn kc-editbtn", type: "button", "aria-pressed": "false", onclick: () => setEdit(!edit) }, svgi("grid"), _("Anordnen"));
   const top = el.closest(".kc-app")?.querySelector(".kc-head");
   if (top && state.user) {
     const h1 = top.querySelector("h1");
     if (h1) h1.textContent = `${greet()}, ${state.user.username}`;
-    top.querySelector(".range-pick")?.before(h("span", { class: "kc-sub" }, "Zeitraum"));
+    top.querySelector(".range-pick")?.before(h("span", { class: "kc-sub" }, _("Zeitraum")));
     top.append(editBtn);
   }
 
@@ -231,23 +232,23 @@ export async function dashboard(el, ctx, d) {
       conn = Number(D.ser.totals.connect || 0);
       mount(b,
         h("a", { class: "kc-big num", href: ziel("attacks", r), title: zielTitel("attacks") }, total === null ? "…" : fmtNum(total)),
-        h("p", { class: "kc-lede" }, `Angriffe ${rangeText(r)}, `, total === null ? "…" : zug ? `davon ${fmtNum(zug)} mit angenommenem Login.` : "keiner mit angenommenem Login."),
+        h("p", { class: "kc-lede" }, _`Angriffe ${rangeText(r)}, `, total === null ? "…" : zug ? _`davon ${fmtNum(zug)} mit angenommenem Login.` : _("keiner mit angenommenem Login.")),
         h("div", { class: "kc-chips" },
-          chip(lage >= 0 ? `Lage: ${STUFE[lage]}` : "Lage: ruhig", lage >= 0 ? sevColor(lage) : "var(--good)", ziel("active"), "active"),
-          chip(`${fmtNum(D.ser.totals.ips || 0)} Angreifer-IPs`, null, ziel("ips", r), "ips"),
-          chip(`${fmtNum(act.length)} aktiv (15 Min)`, null, ziel("active"), "active"),
-          chip(`${fmtNum(conn)} Verbindungen`, null, ziel("connect", r), "connect", { "data-conn": "" }),
-          chip(`${fmtNum(D.ser.totals.request || 0)} Web-Anfragen`, null, ziel("request", r), "request")),
+          chip(lage >= 0 ? _`Lage: ${STUFE[lage]}` : _("Lage: ruhig"), lage >= 0 ? sevColor(lage) : "var(--good)", ziel("active"), "active"),
+          chip(_`${fmtNum(D.ser.totals.ips || 0)} Angreifer-IPs`, null, ziel("ips", r), "ips"),
+          chip(_`${fmtNum(act.length)} aktiv (15 Min)`, null, ziel("active"), "active"),
+          chip(_`${fmtNum(conn)} Verbindungen`, null, ziel("connect", r), "connect", { "data-conn": "" }),
+          chip(_`${fmtNum(D.ser.totals.request || 0)} Web-Anfragen`, null, ziel("request", r), "request")),
         sparkline(D.ser.series.connect || [], { w: 160, hh: 40 }));
     },
     verlauf(b) {
-      if (!b.firstChild) mount(b, h("div", { class: "kc-legend" }, STUFE_KURZ.map((x, i) => h("a", { href: stufeZiel(i, r), style: { "--c": sevColor(i) }, title: STUFE[i] + ": Klick zeigt die Angriffe dieser Stufe" }, x))), chartBox);
+      if (!b.firstChild) mount(b, h("div", { class: "kc-legend" }, STUFE_KURZ.map((x, i) => h("a", { href: stufeZiel(i, r), style: { "--c": sevColor(i) }, title: STUFE[i] + _(": Klick zeigt die Angriffe dieser Stufe") }, x))), chartBox);
       chart.set(OV);
     },
     aktiv(b) {
       const act = active();
-      if (!act.length) return mount(b, empty("Gerade ist niemand aktiv. Neue Angriffe erscheinen hier sofort."));
-      mount(b, h("div", { class: "kc-rows" }, act.slice(0, 10).map((a) => h("a", { class: "kc-row", href: ipZiel(a.ip), title: "Klick zeigt den Angreifer " + a.ip },
+      if (!act.length) return mount(b, empty(_("Gerade ist niemand aktiv. Neue Angriffe erscheinen hier sofort.")));
+      mount(b, h("div", { class: "kc-rows" }, act.slice(0, 10).map((a) => h("a", { class: "kc-row", href: ipZiel(a.ip), title: _("Klick zeigt den Angreifer ") + a.ip },
         flag(a.country) || h("span", { class: "flag" }), h("span", { class: "mid" }, h("span", { class: "mono" }, a.ip), h("small", null, summary(a))),
         h("span", { class: "kc-dot", style: { "--c": sevColor(a.stufe) }, title: STUFE[a.stufe] }),
         h("span", { class: "r" }, relTime(a.last).replace(/^vor /, ""))))));
@@ -255,28 +256,28 @@ export async function dashboard(el, ctx, d) {
     karte(b) {
       if (!b.firstChild) {
         mount(b, h("div", { class: "kc-mapbox" }, map.el,
-          h("div", { class: "kc-zoom" }, Object.keys(REGIONS).map((k) => h("button", { type: "button", onclick: (e) => { e.stopPropagation(); map.zoom(k); } }, k)))));
+          h("div", { class: "kc-zoom" }, Object.keys(REGIONS).map((k) => h("button", { type: "button", onclick: (e) => { e.stopPropagation(); map.zoom(k); } }, regionName(k))))));
       } else map.setData(D.mp, D.countries);
     },
     trichter(b) {
-      if (!OV) return mount(b, empty("Lade …"));
+      if (!OV) return mount(b, empty(_("Lade …")));
       const fun = [0, 1, 2, 3, 4].map((i) => OV.stufen.slice(i).reduce((p, q) => p + q, 0)), mx = Math.max(1, fun[0]);
-      mount(b, h("div", { class: "kc-fun" }, STUFE_KURZ.map((x, i) => h("a", { href: i ? stufeZiel([0, 1, 2, 3, 4].filter((n) => n >= i).join(","), r) : ziel("attacks", r), style: { "--c": sevColor(i) }, title: `${STUFE[i]} oder weiter: ${fmtNum(fun[i])} Angriffe. Klick zeigt sie.` },
+      mount(b, h("div", { class: "kc-fun" }, STUFE_KURZ.map((x, i) => h("a", { href: i ? stufeZiel([0, 1, 2, 3, 4].filter((n) => n >= i).join(","), r) : ziel("attacks", r), style: { "--c": sevColor(i) }, title: _`${STUFE[i]} oder weiter: ${fmtNum(fun[i])} Angriffe. Klick zeigt sie.` },
         h("span", null, x), h("span", { class: "trk" }, h("i", { style: { width: (fun[i] / mx) * 100 + "%" } })), h("b", null, fmtNum(fun[i]))))));
     },
     laender(b) {
       const rows = D.countries.slice(0, 7), mx = rows.length ? Number(rows[0].n) : 1;
-      if (!rows.length) return mount(b, empty("Noch keine Herkunft im Zeitraum."));
-      mount(b, h("div", { class: "kc-hbars" }, rows.map((c) => h("a", { class: "kc-hbar", href: land(c.key, r), title: "Klick zeigt die Angriffe aus " + (c.label || countryName(c.key)) }, flag(c.key) || h("span", { class: "flag" }),
+      if (!rows.length) return mount(b, empty(_("Noch keine Herkunft im Zeitraum.")));
+      mount(b, h("div", { class: "kc-hbars" }, rows.map((c) => h("a", { class: "kc-hbar", href: land(c.key, r), title: _("Klick zeigt die Angriffe aus ") + (c.label || countryName(c.key)) }, flag(c.key) || h("span", { class: "flag" }),
         h("span", { class: "nm" }, c.label || countryName(c.key)), h("b", null, fmtNum(c.n)), h("span", { class: "trk" }, h("i", { style: { width: (Number(c.n) / mx) * 100 + "%" } }))))));
     },
     dienste(b) {
       const by = new Map();
       for (const p of D.ports) by.set(p.label || "other", (by.get(p.label || "other") || 0) + Number(p.n || 0));
       const rows = [...by].sort((a, c) => c[1] - a[1]), tot = rows.reduce((t, [, n]) => t + n, 0);
-      if (!tot) return mount(b, empty("Noch keine Verbindungen im Zeitraum."));
+      if (!tot) return mount(b, empty(_("Noch keine Verbindungen im Zeitraum.")));
       const top5 = rows.slice(0, 5), rest = tot - top5.reduce((t, [, n]) => t + n, 0);
-      const items = [...top5.map(([k, n], i) => [svcName(k), n, `var(--s${i + 1})`, dienst(k, r)]), ...(rest > 0 ? [["Übrige", rest, "var(--other)", ziel("services", r)]] : [])];
+      const items = [...top5.map(([k, n], i) => [svcName(k), n, `var(--s${i + 1})`, dienst(k, r)]), ...(rest > 0 ? [[_("Übrige"), rest, "var(--other)", ziel("services", r)]] : [])];
       let off = 0;
       const svg = s("svg", { viewBox: "0 0 36 36", "aria-hidden": "true" }, s("circle", { class: "track", cx: 18, cy: 18, r: 15.9155 }),
         items.map(([, n, col]) => {
@@ -285,22 +286,22 @@ export async function dashboard(el, ctx, d) {
           off += p;
           return c;
         }));
-      mount(b, h("div", { class: "kc-donut" }, svg, h("ul", null, items.map(([n, v, col, to]) => h("li", { style: { "--c": col } }, h("a", { class: "kc-lnk", href: to, title: "Klick zeigt " + (to.includes("service=") ? "die Angriffe auf " + n : "die Analyse") }, h("span", null, n), h("b", null, Math.round((v / tot) * 100) + " %")))))));
+      mount(b, h("div", { class: "kc-donut" }, svg, h("ul", null, items.map(([n, v, col, to]) => h("li", { style: { "--c": col } }, h("a", { class: "kc-lnk", href: to, title: _("Klick zeigt ") + (to.includes("service=") ? _("die Angriffe auf ") + n : _("die Analyse")) }, h("span", null, n), h("b", null, Math.round((v / tot) * 100) + " %")))))));
     },
     zugang(b) {
       const rows = (D.creds || []).slice(0, 10);
-      if (!rows.length) return mount(b, empty("Noch keine Zugangsdaten im Zeitraum."));
+      if (!rows.length) return mount(b, empty(_("Noch keine Zugangsdaten im Zeitraum.")));
       mount(b, h("div", { class: "kc-cred" }, rows.map((c) => h("a", { href: ziel("creds"), title: zielTitel("creds") }, h("span", { class: "mono" }, credText(c.key)), h("em", null, "×" + fmtNum(c.n))))));
     },
     funde(b) {
-      if (!FU) return mount(b, empty(FU === false ? "Funde gerade nicht abrufbar." : "Lade …"));
+      if (!FU) return mount(b, empty(FU === false ? _("Funde gerade nicht abrufbar.") : _("Lade …")));
       const urls = (FU.urls || []).slice().sort((a, c) => c.last - a.last).slice(0, 8);
-      if (!urls.length) return mount(b, empty("Keine Funde im Zeitraum."));
-      const why = (u) => (u.malware ? ["Schadsoftware", 4] : u.fetch === "ok" ? ["geholt", 3] : u.fetch === "error" ? ["nicht abrufbar", 2] : u.why ? ["nicht geholt", 1] : ["offen", 0]);
+      if (!urls.length) return mount(b, empty(_("Keine Funde im Zeitraum.")));
+      const why = (u) => (u.malware ? [_("Schadsoftware"), 4] : u.fetch === "ok" ? [_("geholt"), 3] : u.fetch === "error" ? [_("nicht abrufbar"), 2] : u.why ? [_("nicht geholt"), 1] : [_("offen"), 0]);
       mount(b, h("div", { class: "kc-rows" }, urls.map((u) => {
         const [st, sv] = why(u);
-        return h("a", { class: "kc-row", href: u.sha256 ? fund(u.sha256) : ziel("funde"), title: u.sha256 ? "Klick öffnet die Fallakte der Datei" : zielTitel("funde") },
-          h("span", { class: "mid" }, h("span", { class: "mono" }, u.host || u.url), h("small", null, `${st} · ${u.n_ips === 1 ? "1 Adresse" : `${fmtNum(u.n_ips || 0)} Adressen`}`)),
+        return h("a", { class: "kc-row", href: u.sha256 ? fund(u.sha256) : ziel("funde"), title: u.sha256 ? _("Klick öffnet die Fallakte der Datei") : zielTitel("funde") },
+          h("span", { class: "mid" }, h("span", { class: "mono" }, u.host || u.url), h("small", null, `${st} · ${plural(u.n_ips || 0, "Adresse", "Adressen")}`)),
           h("span", { class: "kc-dot", style: { "--c": sevColor(sv) }, title: st }),
           h("span", { class: "r" }, relTime(u.last).replace(/^vor /, "")));
       })));
@@ -313,7 +314,7 @@ export async function dashboard(el, ctx, d) {
     b.closest(".kc-tile").classList.toggle("is-alarm", Boolean(t.alarm && v));
     mount(b, h("a", { class: "kc-big num", href: t.to(r), title: zielTitel(t.z) }, fmtNum(v)),
       h("div", { class: "kc-delta" }, delta !== null && delta !== 0 ? h("span", { class: delta > 0 ? "up" : "down" }, `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} %`) : null,
-        p ? ` Zeitraum davor: ${fmtNum(p)}` : ""),
+        p ? _` Zeitraum davor: ${fmtNum(p)}` : ""),
       sparkline(D.ser.series[t.kpi] || [], { w: 160, hh: 30 }));
   };
 
@@ -339,12 +340,12 @@ export async function dashboard(el, ctx, d) {
     h("header", { class: "kc-th" },
       t.kpi ? h("span", { class: "kc-ico", style: { "--c": t.color } }, h("i")) : null,
       h("h2", null, t.title),
-      h("a", { class: "kc-open", href, "aria-label": `${t.title}: volle Seite öffnen`, title: zielTitel(t.z), onclick: (e) => { e.preventDefault(); e.stopPropagation(); openTile(tile, href); } }, svgi("open")),
+      h("a", { class: "kc-open", href, "aria-label": _`${t.title}: volle Seite öffnen`, title: zielTitel(t.z), onclick: (e) => { e.preventDefault(); e.stopPropagation(); openTile(tile, href); } }, svgi("open")),
       h("span", { class: "kc-ctl" },
-        ctlBtn("left", "Eine Position früher", () => move(id, -1)),
-        ctlBtn("right", "Eine Position später", () => move(id, 1)),
-        ctlBtn("size", "Größe wechseln", () => resize(id)),
-        ctlBtn("hide", "Ausblenden", () => hide(id)))),
+        ctlBtn("left", _("Eine Position früher"), () => move(id, -1)),
+        ctlBtn("right", _("Eine Position später"), () => move(id, 1)),
+        ctlBtn("size", _("Größe wechseln"), () => resize(id)),
+        ctlBtn("hide", _("Ausblenden"), () => hide(id)))),
     body);
     // Anordnen-Modus: Links in der Kachel navigieren nicht (auch nicht nach dem Ziehen)
     tile.addEventListener("click", (e) => { if (edit && e.target.closest("a")) e.preventDefault(); }, true);
@@ -395,21 +396,21 @@ export async function dashboard(el, ctx, d) {
     save();
     applyLayout(true);
     if (fe && fe !== document.activeElement && fe.isConnected) fe.focus();
-    say(`${TILES[id].title}: Position ${j + 1} von ${vis.length}`);
+    say(_`${TILES[id].title}: Position ${j + 1} von ${vis.length}`);
   }
   function resize(id) {
     const z = TILES[id].sizes, i = z.indexOf(sizeOf(id)), next = z[(i + 1) % z.length];
     if (next === z[0]) delete L.size[id]; else L.size[id] = next;
     save();
     applyLayout(true);
-    say(`${TILES[id].title}: Größe ${next.replace("x", " × ")}`);
+    say(_`${TILES[id].title}: Größe ${next.replace("x", " × ")}`);
   }
   function hide(id) {
     const vis = visible(), i = vis.indexOf(id);
     L.hidden.push(id);
     save();
     applyLayout(true);
-    say(`${TILES[id].title} ausgeblendet, liegt in der Ablage`);
+    say(_`${TILES[id].title} ausgeblendet, liegt in der Ablage`);
     const next = visible()[Math.min(i, visible().length - 1)];
     (next ? tiles.get(next).el : tray.querySelector("button"))?.focus();
   }
@@ -419,26 +420,26 @@ export async function dashboard(el, ctx, d) {
     applyLayout(true);
     renderTile(id);
     tiles.get(id).el.focus();
-    say(`${TILES[id].title} wieder eingeblendet`);
+    say(_`${TILES[id].title} wieder eingeblendet`);
   }
 
   // ---- Ablage (unten): ausgeblendete Kacheln, Akzentfarbe, Zurücksetzen, Fertig ----
-  const tray = h("div", { class: "kc-tray", role: "region", "aria-label": "Anordnen", hidden: true });
+  const tray = h("div", { class: "kc-tray", role: "region", "aria-label": _("Anordnen"), hidden: true });
   function drawTray() {
     mount(tray,
-      h("span", { class: "lbl" }, "Ablage:"),
+      h("span", { class: "lbl" }, _("Ablage:")),
       h("span", { class: "hid" }, L.hidden.length
-        ? L.hidden.map((id) => h("button", { type: "button", title: "Wieder einblenden", onclick: () => show(id) }, "+ " + TILES[id].title))
-        : h("span", { class: "muted" }, "nichts ausgeblendet")),
+        ? L.hidden.map((id) => h("button", { type: "button", title: _("Wieder einblenden"), onclick: () => show(id) }, "+ " + TILES[id].title))
+        : h("span", { class: "muted" }, _("nichts ausgeblendet"))),
       h("span", { class: "kc-sp" }),
-      h("span", { class: "kc-swatches", role: "group", "aria-label": "Akzentfarbe" }, h("span", { class: "lbl" }, "Farbe"),
+      h("span", { class: "kc-swatches", role: "group", "aria-label": _("Akzentfarbe") }, h("span", { class: "lbl" }, _("Farbe")),
         AKZENTE.map(([v, n]) => h("button", { class: "kc-sw", type: "button", "data-h": v, "aria-label": n, title: n, "aria-pressed": String(akzent() === v),
           onclick: () => { store("kcAkzent", v); applyAkzent(); drawTray(); tray.querySelector(`[data-h="${v}"]`)?.focus(); } }))),
       h("button", { class: "btn", type: "button", onclick: () => {
         L.order = [...DEFAULT_ORDER]; L.hidden = []; L.size = {};
-        save(); applyLayout(true); renderAll(); say("Anordnung zurückgesetzt");
-      } }, "Zurücksetzen"),
-      h("button", { class: "btn primary", type: "button", onclick: () => setEdit(false) }, "Fertig"));
+        save(); applyLayout(true); renderAll(); say(_("Anordnung zurückgesetzt"));
+      } }, _("Zurücksetzen")),
+      h("button", { class: "btn primary", type: "button", onclick: () => setEdit(false) }, _("Fertig")));
   }
   const dash = h("div", { class: "kc-dash" });
   function setEdit(v) {
@@ -447,7 +448,7 @@ export async function dashboard(el, ctx, d) {
     tray.hidden = !v;
     editBtn.setAttribute("aria-pressed", String(v));
     editBtn.classList.toggle("primary", v);
-    say(v ? "Anordnen: Kacheln ziehen oder mit den Pfeiltasten verschieben, Entf blendet aus, Esc beendet." : "Anordnung gespeichert");
+    say(v ? _("Anordnen: Kacheln ziehen oder mit den Pfeiltasten verschieben, Entf blendet aus, Esc beendet.") : _("Anordnung gespeichert"));
     if (!v) dragEnd();
   }
 
@@ -539,7 +540,7 @@ export async function dashboard(el, ctx, d) {
     }
     save();
     const vis = visible();
-    say(`${TILES[d0.id].title}: Position ${vis.indexOf(d0.id) + 1} von ${vis.length}`);
+    say(_`${TILES[d0.id].title}: Position ${vis.indexOf(d0.id) + 1} von ${vis.length}`);
   }
   ctx.onCleanup(() => dragEnd());
 
@@ -576,7 +577,7 @@ export async function dashboard(el, ctx, d) {
     if (e.type === "connect") {
       conn++;
       const c = tiles.get("hero").body.querySelector("[data-conn]");
-      if (c) c.textContent = `${fmtNum(conn)} Verbindungen`;
+      if (c) c.textContent = _`${fmtNum(conn)} Verbindungen`;
     }
   });
   liveAttacks(ctx, (updated) => {

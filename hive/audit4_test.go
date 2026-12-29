@@ -72,7 +72,7 @@ func TestHeartbeatListenersBounded(t *testing.T) {
 	h := testHive(t)
 	var b strings.Builder
 	b.WriteString("[")
-	for p := 0; p < 30000; p++ {
+	for p := 0; p < 900; p++ {
 		if p > 0 {
 			b.WriteString(",")
 		}

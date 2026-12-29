@@ -329,10 +329,21 @@ type iisVM struct {
 	lastOut string
 	nCmd    int
 	depth   int
-	steps   int    // Auswertungsschritte (iisVMSteps)
-	bytes   int    // Summe der Zwischenergebnisse (iisVMBytes)
-	file    string // FileName einer ProcessStartInfo, bis Arguments kommt
+	steps   int        // Auswertungsschritte (iisVMSteps)
+	bytes   int        // Summe der Zwischenergebnisse (iisVMBytes)
+	file    string     // FileName einer ProcessStartInfo, bis Arguments kommt
+	until   time.Time  // Ende des Zeitbudgets (iisVMTime)
+	formV   url.Values // Formular aus dem Body, einmal zerlegt
 }
+
+// iisVMTime: So lange darf die Auswertung einer Anfrage rechnen. Die Schritte allein begrenzen
+// das nicht, weil ein Schritt je nach Länge des Ausdrucks verschieden viel kostet.
+const (
+	iisVMTime  = 200 * time.Millisecond
+	iisMaxCmds = 20 // Befehle je Anfrage
+)
+
+func (vm *iisVM) late() bool { return time.Now().After(vm.until) }
 
 var (
 	iisAssignRe = regexp.MustCompile(`(?i)^(?:dim\s+)?([a-z_][a-z0-9_]*)(?:\s+as\s+(?:new\s+)?[a-z0-9_.]+)?\s*=\s*(.+)$`)
@@ -341,8 +352,9 @@ var (
 )
 
 func (vm *iisVM) run(code string) {
+	vm.until = time.Now().Add(iisVMTime)
 	for _, line := range strings.Split(code, "\n") {
-		if vm.out.Len() >= iisOutMax || vm.nCmd >= 20 {
+		if vm.out.Len() >= iisOutMax || vm.nCmd >= iisMaxCmds || vm.late() {
 			return
 		}
 		st := strings.TrimSpace(line)
@@ -382,7 +394,7 @@ func (vm *iisVM) run(code string) {
 // Aufruf steht (im Pfad der Rest der URL), zählt nicht; die Argumente werden ab der Klammer
 // gelesen, unabhängig von Anführungszeichen davor.
 func (vm *iisVM) calls(st string) {
-	for pos := 0; pos < len(st) && vm.nCmd < 20; {
+	for pos := 0; pos < len(st) && vm.nCmd < iisMaxCmds && !vm.late(); {
 		loc := iisCallRe.FindStringSubmatchIndex(st[pos:])
 		if loc == nil {
 			return
@@ -490,7 +502,7 @@ var iisHdrNameRe = regexp.MustCompile(`^[Xx]-[A-Za-z0-9-]{1,62}$`)
 
 func (vm *iisVM) command(cmd, via string) {
 	cmd = strings.TrimSpace(cmd)
-	if cmd == "" {
+	if cmd == "" || vm.nCmd >= iisMaxCmds { // auch hier: ein Ausdruck kann viele Aufrufe verketten
 		return
 	}
 	vm.nCmd++
@@ -522,7 +534,7 @@ func (vm *iisVM) eval(expr string) (string, bool) {
 // step zählt einen Auswertungsschritt; false, wenn das Budget der Anfrage erschöpft ist.
 func (vm *iisVM) step() bool {
 	vm.steps++
-	return vm.steps <= iisVMSteps && vm.bytes <= iisVMBytes
+	return vm.steps <= iisVMSteps && vm.bytes <= iisVMBytes && !vm.late()
 }
 
 // put hängt v an b an, höchstens bis iisValMax (vor dem Schreiben geprüft); false = voll.
@@ -687,8 +699,10 @@ func (vm *iisVM) term(t string) (string, bool) {
 }
 
 func (vm *iisVM) form() url.Values {
-	v, _ := url.ParseQuery(string(vm.body))
-	return v
+	if vm.formV == nil {
+		vm.formV, _ = url.ParseQuery(string(vm.body))
+	}
+	return vm.formV
 }
 
 func isNumber(s string) bool {
@@ -847,32 +861,33 @@ func iisWebshell(s *Session, req *http.Request, body []byte, p string) lureResp 
 
 // ---- statische Windows-Shell (cmd.exe als iis apppool\defaultapppool) ----
 
+// Grenzen der Schein-Shell: Zeilenlänge, ausgepackte Hüllen (cmd /c cmd /c …) und Teilbefehle.
+const (
+	iisLineMax  = 8 << 10
+	iisUnwraps  = 8
+	iisMaxParts = 64
+)
+
+var iisCmdRe = regexp.MustCompile(`(?i)^(?:c:\\windows\\system32\\)?cmd(?:\.exe)?((?:\s+/[ckq])*)\s+`)
+
 func iisShell(s *Session, line string) string {
-	line = strings.TrimSpace(line)
-	ll := strings.ToLower(line)
-	for _, pre := range []string{`c:\windows\system32\cmd.exe`, `cmd.exe`, `cmd`} {
-		if strings.HasPrefix(ll, pre+" ") {
-			rest := strings.TrimSpace(line[len(pre):])
-			for {
-				lr := strings.ToLower(rest)
-				if strings.HasPrefix(lr, "/c") || strings.HasPrefix(lr, "/q") || strings.HasPrefix(lr, "/k") {
-					rest = strings.TrimSpace(rest[2:])
-					continue
-				}
-				break
-			}
-			return iisShell(s, strings.Trim(rest, `"`))
+	line = strings.TrimSpace(clip(line, iisLineMax))
+	for range iisUnwraps {
+		if m := iisCmdRe.FindString(line); m != "" {
+			line = strings.TrimSpace(strings.Trim(strings.TrimSpace(line[len(m):]), `"`))
+		} else if ps, ok := iisPowerShell(line); ok {
+			line = strings.TrimSpace(ps)
+		} else {
+			break
 		}
-	}
-	if ps, ok := iisPowerShell(line); ok {
-		return iisShell(s, ps)
 	}
 	var out strings.Builder
 	// mit ^ maskierte Sonderzeichen sind keine Umleitung, kein Trenner und keine Pipe
 	esc := strings.NewReplacer("^<", "\x01", "^>", "\x02", "^&", "\x03", "^|", "\x04", "^^", "\x05")
 	unesc := strings.NewReplacer("\x01", "<", "\x02", ">", "\x03", "&", "\x04", "|", "\x05", "^")
 	line = esc.Replace(line)
-	for _, part := range iisSplitCmds(line) {
+	parts := iisSplitCmds(line)
+	for _, part := range parts[:min(len(parts), iisMaxParts)] {
 		toFile := false
 		for _, m := range iisRedirRe.FindAllStringSubmatch(part, -1) {
 			if t := strings.ToLower(strings.Trim(m[1], `"`)); t != "nul" && !strings.HasPrefix(t, "&") {

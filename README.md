@@ -12,7 +12,7 @@
 
 Hivornet ist ein leichtgewichtiges Honeypot-System für zu Hause und kleine Netze. Es lockt Angreifer aus dem Internet auf gefälschte Dienste, zeichnet auf, was sie versuchen, und bremst sie auf Wunsch aus. Alles läuft mit **unter 512 MB RAM** auf einer NAS, einem Raspberry Pi oder einem kleinen Server.
 
-- **Viele Dienste:** SSH und Telnet mit gefälschter Shell (Cowrie), FTP, HTTP/HTTPS, Docker-API, MySQL, Redis, SMTP, RDP, VNC, dazu zuschaltbar ADB, MQTT, PostgreSQL, Elasticsearch, Ollama/KI-API, Kubernetes, offener Proxy (HTTP und SOCKS), POP3, IMAP, Microsoft SQL Server sowie Modbus/TCP und Siemens S7 (Industrieanlagen). SIP, SNMP, DNS, NTP, SSDP, memcached und CLDAP laufen über UDP und zeichnen nur auf; sie antworten nie, damit der Honeypot nicht selbst zum Verstärker für DDoS wird. Wer nur über UDP kam, wird nie gemeldet (Absender fälschbar).
+- **Viele Dienste:** SSH und Telnet mit gefälschter Shell (Cowrie), FTP, HTTP/HTTPS, Docker-API, MySQL, Redis, SMTP, RDP, VNC, dazu zuschaltbar ADB, MQTT, PostgreSQL, Elasticsearch, Ollama/KI-API, Kubernetes, offener Proxy (HTTP und SOCKS), POP3, IMAP, Microsoft SQL Server, MongoDB, KI-Anwendungen (Langflow, ComfyUI, LiteLLM, n8n) sowie Modbus/TCP und Siemens S7 (Industrieanlagen). SIP, SNMP, DNS, NTP, SSDP, memcached und CLDAP laufen über UDP und zeichnen nur auf; sie antworten nie, damit der Honeypot nicht selbst zum Verstärker für DDoS wird. Wer nur über UDP kam, wird nie gemeldet (Absender fälschbar).
 - **Ausbremsen (Tarpit):** Pro Port wählbar: Angreifer bekommen endlos winzige Datenstücke, und ihr Scanner hängt fest.
 - **Auswertung im Browser:**
   - Dashboard mit Kennzahlen, zoombarer Weltkarte und den gerade aktiven Angreifern;
@@ -160,6 +160,11 @@ Auf dem **Raspberry Pi** lauschen die Dienste direkt auf den echten Ports; im Ro
 | 11434 | 21434 | Ollama/KI-API (standardmäßig aus) |
 | 6443 | 16443 | Kubernetes-API (standardmäßig aus) |
 | 10250 | 20250 | Kubelet (standardmäßig aus) |
+| 27017 | 37017 | MongoDB (standardmäßig aus) |
+| 7860 | 17860 | Langflow (Dienst HTTP, standardmäßig aus) |
+| 8188 | 18188 | ComfyUI (Dienst HTTP, standardmäßig aus) |
+| 4000 | 14000 | LiteLLM (Dienst HTTP, standardmäßig aus) |
+| 5678 | 15678 | n8n (Dienst HTTP, standardmäßig aus) |
 
 Die Dienste ab ADB sind neu und zunächst ausgeschaltet. Unter **Einstellungen → Ports und Modi** einschalten und den Port im Router weiterleiten. Sie zeichnen auf, was Angreifer dort versuchen: Shell-Befehle und Datei-Ablagen bei ADB, Themen und Nachrichten bei MQTT, Anmeldung und Abfragen bei PostgreSQL (schwache Standardpasswörter werden zum Schein angenommen), Prompts und Modell-Downloads bei Ollama, Suchen und Skripte bei Elasticsearch, Pods und Befehle bei Kubernetes.
 
@@ -193,6 +198,8 @@ Die Oberfläche nutzt standardmäßig das Theme **Standard** (Designsprache Rast
 **Tarnung und Köder:** Unter Einstellungen → Geräteprofil wählst du, als was der Honeypot auftritt (Linux-Server, NAS, Router/Kamera); Banner und Versionen passen dann zusammen. Ohne Wahl bleibt alles wie bisher. Der Web-Honeypot liefert unter `/.env`, `/.git/config` und ähnlichen Pfaden Köderdateien mit erfundenen Zugangsdaten, die für jede Installation anders sind. Wer sie später bei einem anderen Dienst ausprobiert, wird als „Köder benutzt“ markiert. Der Telnet-Honeypot nimmt je Angreifer das dritte ausprobierte Werkspasswort an, der FTP-Honeypot anonyme Anmeldungen und die Köder-Zugangsdaten.
 
 **IIS-Köder (NemesIIS):** Der Köder `iis` spielt einen Microsoft IIS 10.0 mit ASP.NET 4.8 auf Windows Server 2022 vor den Updates vom 8. und 10. Dezember 2026. Er beantwortet die Prüfungen der Scanner für NemesIIS (CVE-2026-142748) und die IIS-Pfadäquivalenz (CVE-2026-105519) als „verwundbar“, wertet Ausgaben und Marker der eingeschleusten Seite aus und antwortet auf Befehle aus einer statischen Windows-Shell (`whoami` → `iis apppool\defaultapppool`). Ausgeführt oder nachgeladen wird nichts. Mit `lures: iis` spielt er den ganzen Webserver, neben anderen Ködern nur ASP.NET- und IIS-Pfade. Einzelheiten: [docs/IIS.md](docs/IIS.md).
+
+**Köder für Next.js und KI-Anwendungen:** Der Köder `nextjs` spielt eine Next.js-Seite, die für React2Shell (CVE-2025-55182) anfällig wirkt. Der Köder `ai-apps` spielt Langflow, ComfyUI, LiteLLM, n8n und einen offenen MCP-Server, dazu Köderdateien wie `/.cursor/mcp.json`. Der Dienst MongoDB (27017) zeigt eine offene Datenbank, erkennt MongoBleed (CVE-2025-14847) und zeichnet Erpressernotizen auf. Auch hier sind alle Antworten statisch, ausgeführt wird nichts. Einzelheiten: [docs/KOEDER-KI.md](docs/KOEDER-KI.md).
 
 **Analyse:** Die Seite eines Angreifers zeigt die **Angriffskette**: einen Graphen, in dem man sich frei bewegt (ziehen, zoomen, Bubbles umsetzen), von der Erkundung über den Zugang bis zum Ziel, mit der Reihenfolge der Schritte und woher nachgeladene Dateien kamen. Die Ansicht **Analyse** zeigt zusätzlich Kampagnen (gleiche Zugangsdatenliste oder Nachlade-Adresse), Fingerabdrücke (JA4, HASSH, HTTP-Kopfzeilen) und Versuche, bekannte Lücken auszunutzen (mit CVE-Nummer). Angebliche Googlebots prüft der Hive per DNS. Nachlade-Adressen und Hashes lassen sich mit einem kostenlosen Schlüssel von abuse.ch bei URLhaus und MalwareBazaar nachschlagen. Ungewöhnliche Zugangsdaten sind markiert; auf Wunsch kommt montags ein Wochenbericht.
 

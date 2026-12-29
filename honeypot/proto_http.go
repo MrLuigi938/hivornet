@@ -211,6 +211,9 @@ func serveHTTP(s *Session, api *httpAPI) {
 		if api == nil {
 			if lr = s.lureFor(req); lr != nil {
 				info["lure"] = lr.name
+				if lr.name == "loot" {
+					lootInfo(s, req, info)
+				}
 			}
 		}
 		s.Emit(Event{Type: "request", Data: info})
@@ -229,7 +232,7 @@ func serveHTTP(s *Session, api *httpAPI) {
 		}
 
 		// hybrid: Anfrage ist aufgezeichnet, jetzt festhalten
-		if s.Mode == "hybrid" {
+		if s.Mode == "hybrid" && (lr == nil || lr.name != "loot") { // die Köderdaten sollen ankommen
 			httpTarpit(s)
 			return
 		}
@@ -242,6 +245,9 @@ func serveHTTP(s *Session, api *httpAPI) {
 			status, ctype, out, extra = api.respond(s, req)
 		case lr != nil:
 			r := lr.serve(s, req, body)
+			if r.status == 0 { // Köder hat selbst geantwortet oder legt auf
+				return
+			}
 			status, ctype, out, extra = r.status, r.ctype, r.body, r.hdr
 		default:
 			status, ctype, out, extra = webResponse(s, req)
@@ -311,7 +317,7 @@ func writeHTTP(s *Session, method string, status int, ctype, body string, extra 
 // Feldnamen der Anmeldeformulare, auch der Köder (lures.go): FortiGate "credential",
 // Java-Anwendungen "j_password" und "os_password" (Jira). Die eigenen Namen der Java-Formulare
 // stehen vorn: Jira schickt daneben auch "login=Log In".
-var userKeys = []string{"j_username", "os_username", "username", "user", "login", "log", "email", "uname", "usr", "name", "account"}
+var userKeys = []string{"j_username", "os_username", "username", "user", "login", "log", "email", "emailOrLdapLoginId", "uname", "usr", "name", "account"}
 var passKeys = []string{"j_password", "os_password", "password", "pass", "pwd", "passwd", "pw", "secret", "credential"}
 
 func pick(vals url.Values, keys []string) (string, bool) {

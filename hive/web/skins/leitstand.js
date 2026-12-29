@@ -2,7 +2,8 @@
 // Einhängepunkte (themes.js): shell (Icon-Leiste, Kopfzeile mit Lage, Live, Uhr, Benutzer),
 // onRoute (Titel, Kiosk), dashboard (dichtes Raster ohne Scrollen), cleanup.
 // Alle übrigen Seiten bleiben die des Standards und werden nur über skins/leitstand.css angepasst.
-import { h, s, mount, api, fmtNum, fmtTime, flag, store, hoverTip, ACTIVE_MS } from "../dom.js";
+import { LOCALE, _ } from "../i18n.js";
+import { h, s, mount, api, fmtNum, fmtTime, flag, store, hoverTip, ACTIVE_MS, fmtTagKurz } from "../dom.js";
 import { worldMap, sparkline, svcName, countryName } from "../charts.js";
 import { STUFE, STUFE_KURZ, sevColor, liveAttacks } from "../attacks.js";
 import { state, loadDashboard, describe, TYPE_NAME, warningsBox } from "../app.js";
@@ -32,8 +33,8 @@ function renderLage() {
   // Klick: die gerade aktiven Angriffe (wie "Aktiv (15 Min)" im Standard)
   const link = (kids) => h("a", { class: "ls-lagelink", href: ziel("active"), title: zielTitel("active") }, kids);
   mount(R.lage, lage.stufe >= 0
-    ? link([h("span", { class: "muted" }, "Aktiv (15 Min)"), h("b", { style: { "--c": sevColor(lage.stufe) }, title: STUFE[lage.stufe] }, `STUFE ${lage.stufe} · ${STUFE[lage.stufe]}`)])
-    : lage.t ? link([h("span", { class: "muted" }, "Aktiv (15 Min)"), h("b", { class: "ruhig" }, "RUHIG")]) : null);
+    ? link([h("span", { class: "muted" }, _("Aktiv (15 Min)")), h("b", { style: { "--c": sevColor(lage.stufe) }, title: STUFE[lage.stufe] }, _`STUFE ${lage.stufe} · ${STUFE[lage.stufe]}`)])
+    : lage.t ? link([h("span", { class: "muted" }, _("Aktiv (15 Min)")), h("b", { class: "ruhig" }, _("RUHIG"))]) : null);
 }
 function setLage(attacks) {
   const now = Date.now();
@@ -66,19 +67,19 @@ const kioskOn = () => document.documentElement.classList.contains("ls-kiosk");
 // ---------- Einhängepunkt: Rahmen ----------
 export function shell(app, teile) {
   cleanup();
-  const rail = h("nav", { class: "ls-rail", "aria-label": "Hauptnavigation" },
+  const rail = h("nav", { class: "ls-rail", "aria-label": _("Hauptnavigation") },
     h("a", { class: "ls-logo", href: "#/", "aria-label": "Hivornet" }, h("img", { src: "favicon.svg", alt: "" })),
     teile.nav.map(([href, label], i) => h("a", { href, "data-navlink": "", "data-l": `${label}  (${i + 1})`, "aria-label": label, title: "" }, icon(ICON_OF[href]))),
     h("span", { class: "sp" }),
-    h("button", { class: "ls-ic-btn", type: "button", "data-l": "Kiosk-Modus (K)", "aria-label": "Kiosk-Modus", onclick: () => kiosk(true) }, icon("kiosk")));
+    h("button", { class: "ls-ic-btn", type: "button", "data-l": _("Kiosk-Modus (K)"), "aria-label": _("Kiosk-Modus"), onclick: () => kiosk(true) }, icon("kiosk")));
   const top = h("div", { class: "top" });
   const main = h("div", { class: "ls-view" });
   const lageEl = h("div", { class: "ls-lage", role: "status" });
   const clock = h("div", { class: "ls-clock num" });
   const rot = h("input", { type: "checkbox", checked: store("lsRotate") !== "0", onchange: (e) => store("lsRotate", e.target.checked ? "1" : "0") });
   const kioskbar = h("div", { class: "ls-kioskbar", hidden: true },
-    h("label", { class: "inline" }, rot, " Seiten wechseln"),
-    h("button", { class: "btn small", type: "button", onclick: () => kiosk(false) }, "Kiosk beenden (Esc)"));
+    h("label", { class: "inline" }, rot, _(" Seiten wechseln")),
+    h("button", { class: "btn small", type: "button", onclick: () => kiosk(false) }, _("Kiosk beenden (Esc)")));
   const root = h("div", { class: "ls-app" }, rail,
     h("div", { class: "ls-stage" },
       h("header", { class: "ls-bar" }, top, lageEl, teile.live, clock, teile.userMenu),
@@ -86,7 +87,7 @@ export function shell(app, teile) {
     kioskbar);
   mount(app, root);
 
-  const tick = () => { clock.textContent = new Date().toLocaleTimeString("de-DE"); };
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString(LOCALE); };
   tick();
   const onKey = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
@@ -131,12 +132,12 @@ const panel = (area, title, body, extra = null, cls = "") => h("section", { clas
 
 // Verlauf nach Stufe (gestapelt), zeichnet sich in Feldgröße neu
 function stufenChart(box) {
-  const svg = s("svg", { class: "ls-chart", role: "img", "aria-label": "Verlauf der Angriffe nach Stufe" });
+  const svg = s("svg", { class: "ls-chart", role: "img", "aria-label": _("Verlauf der Angriffe nach Stufe") });
   box.append(svg);
   let ov = null;
   const fmtAx = (ms, span) => {
     const d = new Date(ms);
-    return span > 2 * 86400e3 ? `${d.getDate()}.${d.getMonth() + 1}.` : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return span > 2 * 86400e3 ? fmtTagKurz(d) : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   };
   function draw() {
     const W = box.clientWidth, H = box.clientHeight;
@@ -158,7 +159,7 @@ function stufenChart(box) {
         acc += v;
       });
       const hit = s("rect", { x: L + i * bw, width: bw, y: T, height: H - T - B, fill: "transparent" });
-      hoverTip(hit, () => [`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
+      hoverTip(hit, () => [_`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
       k.push(hit);
     });
     const per = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 70))));
@@ -198,7 +199,7 @@ export async function dashboard(el, ctx, d) {
     return h("li", { class: "ls-tk", style: { "--c": sevColor(st) } },
       h("time", { class: "num" }, fmtTime(e.ts)),
       h("div", { class: "tk-m" },
-        h("div", { class: "tk-1" }, h("a", { class: "mono ip", href: ipZiel(e.src_ip), title: "Klick zeigt den Angreifer" }, e.src_ip), " ", flag(e.country), " ", e.city || countryName(e.country)),
+        h("div", { class: "tk-1" }, h("a", { class: "mono ip", href: ipZiel(e.src_ip), title: _("Klick zeigt den Angreifer") }, e.src_ip), " ", flag(e.country), " ", e.city || countryName(e.country)),
         h("div", { class: "tk-2" }, h("b", null, svcName(e.service)), " ", TYPE_NAME[e.type] || e.type, " ", h("span", { class: "muted" }, describe(e)))),
       h("span", { class: "ls-sv" }, STUFE_KURZ[st]));
   };
@@ -211,16 +212,16 @@ export async function dashboard(el, ctx, d) {
     tick.prepend(tkItem(e));
     while (tick.children.length > 60) tick.lastChild.remove();
   };
-  const tkSeg = h("div", { class: "seg", role: "group", "aria-label": "Ticker-Filter" }, [["Alle", 0], ["ab Stufe 2", 2], ["ab Stufe 3", 3]].map(([l, v]) => h("button", {
+  const tkSeg = h("div", { class: "seg", role: "group", "aria-label": _("Ticker-Filter") }, [[_("Alle"), 0], [_("ab Stufe 2"), 2], [_("ab Stufe 3"), 3]].map(([l, v]) => h("button", {
     type: "button", class: v === tickMin ? "on" : null, "aria-pressed": String(v === tickMin),
     onclick: (ev) => { tickMin = v; tkSeg.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b === ev.currentTarget); b.setAttribute("aria-pressed", String(b === ev.currentTarget)); }); fillTick(); },
   }, l)));
   const pauseBtn = h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: () => {
     paused = !paused;
-    pauseBtn.textContent = paused ? "Weiter" : "Pause";
+    pauseBtn.textContent = paused ? _("Weiter") : _("Pause");
     pauseBtn.setAttribute("aria-pressed", String(paused));
     if (!paused) fillTick();
-  } }, "Pause");
+  } }, _("Pause"));
 
   // ---- Felder füllen (auch bei der Aktualisierung) ----
   const live = { connect: null };
@@ -232,34 +233,34 @@ export async function dashboard(el, ctx, d) {
       const delta = p ? Math.round(((v - p) / p) * 100) : null;
       const big = h("div", { class: "big num" }, fmtNum(v));
       if (key === "connect") live.connect = { el: big, n: v };
-      return h("a", { class: "ls-kp" + (cls && v ? " " + cls : ""), href: ziel(key, r), title: p ? `Zeitraum davor: ${fmtNum(p)}. ${zielTitel(key)}.` : zielTitel(key) + "." },
+      return h("a", { class: "ls-kp" + (cls && v ? " " + cls : ""), href: ziel(key, r), title: p ? _`Zeitraum davor: ${fmtNum(p)}. ${zielTitel(key)}.` : zielTitel(key) + "." },
         h("span", { class: "lbl" }, label), big,
         h("span", { class: "sub" }, sub || "", delta !== null && delta !== 0 ? h("span", { class: delta > 0 ? "up" : "down" }, `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} %`) : null),
         sparkline(ser.series[key] || [], { w: 160, hh: 22 }));
     };
     mount(kpiBox,
-      kp("connect", "Verbindungen"),
-      kp("ips", "Angreifer-IPs", "", `${fmtNum(d.countries.length)} Länder`),
-      kp("login", "Login-Versuche"),
-      kp("request", "Web-Anfragen"),
-      kp("success", "Logins angenommen", "warn"),
-      kp("fetch", "Nachladeversuche", "crit"));
+      kp("connect", _("Verbindungen")),
+      kp("ips", _("Angreifer-IPs"), "", _`${fmtNum(d.countries.length)} Länder`),
+      kp("login", _("Login-Versuche")),
+      kp("request", _("Web-Anfragen")),
+      kp("success", _("Logins angenommen"), "warn"),
+      kp("fetch", _("Nachladeversuche"), "crit"));
     // Top-Angreifer
-    mount(topUl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("li", null, h("a", { class: "ls-top", href: ipZiel(x.key), title: "Klick zeigt den Angreifer " + x.key },
+    mount(topUl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("li", null, h("a", { class: "ls-top", href: ipZiel(x.key), title: _("Klick zeigt den Angreifer ") + x.key },
       h("span", { class: "rk" }, i + 1), flag(x.label) || h("span"), h("span", { class: "mono nm" }, x.key),
       h("span", { class: "num muted" }, fmtNum(x.n)),
-      h("span", { class: "pip", style: { "--c": stufeOf.has(x.key) ? sevColor(stufeOf.get(x.key)) : "transparent" }, title: stufeOf.has(x.key) ? STUFE[stufeOf.get(x.key)] + " (gerade aktiv)" : "" }))))
-      : h("li", { class: "empty" }, "Keine Angreifer im Zeitraum."));
+      h("span", { class: "pip", style: { "--c": stufeOf.has(x.key) ? sevColor(stufeOf.get(x.key)) : "transparent" }, title: stufeOf.has(x.key) ? STUFE[stufeOf.get(x.key)] + _(" (gerade aktiv)") : "" }))))
+      : h("li", { class: "empty" }, _("Keine Angreifer im Zeitraum.")));
     // Dienste nach Anteil der Verbindungen
     const bySvc = new Map();
     for (const p of d.ports) bySvc.set(p.label || "other", (bySvc.get(p.label || "other") || 0) + Number(p.n || 0));
     const sv = [...bySvc].sort((a, b) => b[1] - a[1]).slice(0, 8), tot = Math.max(1, sv.reduce((t, [, n]) => t + n, 0)), mx = sv.length ? sv[0][1] : 1;
-    mount(svcUl, sv.length ? sv.map(([k, n]) => h("li", null, h("a", { class: "ls-svc", href: dienst(k, r), title: "Klick zeigt die Angriffe auf " + svcName(k) }, h("span", null, svcName(k)), h("span", { class: "meter" }, h("i", { style: { width: (n / mx) * 100 + "%" } })),
-      h("span", { class: "num muted" }, Math.round((n / tot) * 100) + " %")))) : h("li", { class: "empty" }, "Noch keine Verbindungen."));
+    mount(svcUl, sv.length ? sv.map(([k, n]) => h("li", null, h("a", { class: "ls-svc", href: dienst(k, r), title: _("Klick zeigt die Angriffe auf ") + svcName(k) }, h("span", null, svcName(k)), h("span", { class: "meter" }, h("i", { style: { width: (n / mx) * 100 + "%" } })),
+      h("span", { class: "num muted" }, Math.round((n / tot) * 100) + " %")))) : h("li", { class: "empty" }, _("Noch keine Verbindungen.")));
     // Karte und Herkunft
     map.setData(d.mp, d.countries);
     const tc = d.countries.slice(0, 4), tm = tc.length ? Number(tc[0].n) : 1;
-    mount(origin, tc.map((c) => h("a", { href: land(c.key, r), title: "Klick zeigt die Angriffe aus " + (c.label || countryName(c.key)) }, flag(c.key) || h("span"), h("span", null, c.label || countryName(c.key)), h("span", { class: "num" }, fmtNum(c.n)),
+    mount(origin, tc.map((c) => h("a", { href: land(c.key, r), title: _("Klick zeigt die Angriffe aus ") + (c.label || countryName(c.key)) }, flag(c.key) || h("span"), h("span", null, c.label || countryName(c.key)), h("span", { class: "num" }, fmtNum(c.n)),
       h("i", { class: "bar", style: { width: (Number(c.n) / tm) * 100 + "%" } }))));
   }
   async function fillExtra() {
@@ -270,26 +271,26 @@ export async function dashboard(el, ctx, d) {
     if (!ctx.current()) return;
     chart.set(ov);
     const f = fu && fu.funnel;
-    if (!f) { mount(funBody, h("p", { class: "muted" }, "Funde gerade nicht abrufbar.")); return; }
-    const steps = [["geholt", f.fetched || 0], ["Schadsoftware", f.malware || 0], ["an URLhaus gemeldet", (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)]];
+    if (!f) { mount(funBody, h("p", { class: "muted" }, _("Funde gerade nicht abrufbar."))); return; }
+    const steps = [[_("geholt"), f.fetched || 0], [_("Schadsoftware"), f.malware || 0], [_("an URLhaus gemeldet"), (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)]];
     const mxn = Math.max(1, f.seen || 0);
-    mount(funBody, h("a", { class: "big num" + (f.malware ? " crit" : ""), href: ziel("funde"), title: "Nachlade-Adressen in Befehlen und Downloads. " + zielTitel("funde") + "." }, fmtNum(f.seen || 0)),
+    mount(funBody, h("a", { class: "big num" + (f.malware ? " crit" : ""), href: ziel("funde"), title: _("Nachlade-Adressen in Befehlen und Downloads. ") + zielTitel("funde") + "." }, fmtNum(f.seen || 0)),
       h("div", { class: "fl" }, steps.map(([l, n]) => h("a", { class: "st", href: ziel("funde"), title: zielTitel("funde") }, h("span", null, l), h("b", { class: "num" }, fmtNum(n)), h("span", { class: "meter" }, h("i", { style: { width: (n / mxn) * 100 + "%" } })))),
-        h("a", { href: ziel("funde"), title: zielTitel("funde") }, "Zu den Funden und Fallakten →")));
+        h("a", { href: ziel("funde"), title: zielTitel("funde") }, _("Zu den Funden und Fallakten →"))));
   }
 
   mount(el, h("div", { class: "ls-dash" },
     warn,
     h("section", { class: "ls-pn a-kpi" }, kpiBox),
-    panel("a-map", "Herkunft der Angriffe", map.el, map.controls),
-    panel("a-ver", "Verlauf nach Stufe", chartBox, legend()),
+    panel("a-map", _("Herkunft der Angriffe"), map.el, map.controls),
+    panel("a-ver", _("Verlauf nach Stufe"), chartBox, legend()),
     h("section", { class: "ls-pn a-tick" },
-      h("div", { class: "ls-ph" }, h("h2", null, "Live-Ticker"), h("span", { class: "sp" }), h("a", { class: "ls-all", href: ziel("attacks", r), title: zielTitel("attacks") }, "Alle Angriffe"), pauseBtn),
+      h("div", { class: "ls-ph" }, h("h2", null, _("Live-Ticker")), h("span", { class: "sp" }), h("a", { class: "ls-all", href: ziel("attacks", r), title: zielTitel("attacks") }, _("Alle Angriffe")), pauseBtn),
       h("div", { class: "ls-ph sub" }, tkSeg),
       h("div", { class: "ls-pb" }, tick)),
-    panel("a-top", "Top-Angreifer", topUl, h("span", { class: "hint" }, "Verbindungen")),
-    panel("a-svc", "Dienste", svcUl, h("span", { class: "hint" }, "Anteil Verbindungen")),
-    panel("a-fun", "Funde", funBody, h("span", { class: "hint" }, "Nachlade-Adressen"))));
+    panel("a-top", _("Top-Angreifer"), topUl, h("span", { class: "hint" }, _("Verbindungen"))),
+    panel("a-svc", _("Dienste"), svcUl, h("span", { class: "hint" }, _("Anteil Verbindungen"))),
+    panel("a-fun", _("Funde"), funBody, h("span", { class: "hint" }, _("Nachlade-Adressen")))));
   fill(d);
   fillExtra();
 

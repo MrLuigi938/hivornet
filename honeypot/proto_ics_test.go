@@ -231,7 +231,7 @@ func TestS7NmapInfo(t *testing.T) {
 	c.Write(nmapS7SZL1C)
 	r = s7Read(t, c)
 	off := 4 // s7-info prüft Byte 31 (immer 0x09), also gilt immer der Versatz 4
-	if luaZ(r, 40+off) != "SIMATIC 300(1)" || luaZ(r, 74+off) != "CPU 315-2 PN/DP" || luaZ(r, 108+off) != "Pumpwerk Ost" ||
+	if luaZ(r, 40+off) != "SIMATIC 300(1)" || luaZ(r, 74+off) != "CPU 315-2 PN/DP" || luaZ(r, 108+off) != icsPlant("nas-backup01") ||
 		luaZ(r, 142+off) != "Original Siemens Equipment" || !strings.HasPrefix(luaZ(r, 176+off), "S C-") || len(luaZ(r, 176+off)) != 16 {
 		t.Fatalf("SZL 0x1c %q", r)
 	}

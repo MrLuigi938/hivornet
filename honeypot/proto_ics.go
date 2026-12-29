@@ -97,7 +97,20 @@ const (
 )
 
 // mbDeviceID: Objekte für Read Device Identification (0 bis 2 Basic, 3 bis 6 Regular).
-var mbDeviceID = []string{"Schneider Electric", "BMX P34 2020", "v2.8", "http://www.schneider-electric.com", "Modicon M340", "BMX P34 2020", "Pumpwerk Ost"}
+var mbDeviceID = []string{"Schneider Electric", "BMX P34 2020", "v2.8", "http://www.schneider-electric.com", "Modicon M340", "BMX P34 2020", ""}
+
+// icsPlants: Anlagennamen; welcher gilt, hängt vom Hostnamen ab. Ein fester Name wäre ein
+// Erkennungsmerkmal für alle Installationen.
+var icsPlants = []string{"Pumpwerk Ost", "Pumpwerk 2", "Klaerwerk Nord", "Hochbehaelter Sued", "Heizzentrale", "Halle 3", "Linie 4", "Druckerhoehung West", "Kaelteanlage", "BHKW 1", "Foerderband 7", "Mischanlage"}
+
+func mbObject(seed string, i int) string {
+	if i == 6 { // UserApplicationName
+		return icsPlant(seed)
+	}
+	return mbDeviceID[i]
+}
+
+func icsPlant(seed string) string { return icsPlants[icsHash(seed, "plant")%uint32(len(icsPlants))] }
 
 var mbNames = map[byte]string{
 	0x01: "read_coils", 0x02: "read_discrete_inputs", 0x03: "read_holding_registers", 0x04: "read_input_registers",
@@ -340,7 +353,7 @@ func (st *mbState) handle(unit byte, pdu []byte) ([]byte, mbRecord) {
 		rec.Data["read_device_id"], rec.Data["object_id"] = int(code), int(obj)
 		rec.Input = fmt.Sprintf("read_device_identification unit=%d code=%d object=%d", unit, code, obj)
 		rec.Key = fmt.Sprintf("2b0e/%d/%d/%d", unit, code, obj)
-		return mbDeviceIdent(code, obj), rec
+		return mbDeviceIdent(st.seed, code, obj), rec
 	case 0x5a: // UMAS (Schneider): nur aufzeichnen
 		rec.Data["hex"] = icsHex(d)
 		rec.Input += " data=" + icsHex(d)
@@ -372,7 +385,7 @@ func (st *mbState) setCoil(a uint16, v bool) {
 }
 
 // mbDeviceIdent: Antwort auf Read Device Identification (Code 1 Basic, 2 Regular, 3 Extended, 4 einzeln).
-func mbDeviceIdent(code, obj byte) []byte {
+func mbDeviceIdent(seed string, code, obj byte) []byte {
 	var first, last int
 	switch code {
 	case 1:
@@ -392,7 +405,7 @@ func mbDeviceIdent(code, obj byte) []byte {
 	}
 	out := []byte{0x2b, 0x0e, code, mbConformity, 0, 0, byte(last - first + 1)}
 	for i := first; i <= last; i++ {
-		out = append(append(out, byte(i), byte(len(mbDeviceID[i]))), mbDeviceID[i]...)
+		out = append(append(out, byte(i), byte(len(mbObject(seed, i)))), mbObject(seed, i)...)
 	}
 	return out
 }
@@ -484,12 +497,12 @@ const (
 
 // s7Ident: Angaben der nachgebildeten CPU (eigene Werte, nicht die Conpot-Vorgabe).
 var s7Ident = struct {
-	Order                                string
-	FwMajor, FwMinor, FwPatch            byte
-	ASName, Module, Plant, Copy, ModType string
+	Order                         string
+	FwMajor, FwMinor, FwPatch     byte
+	ASName, Module, Copy, ModType string
 }{
 	Order: "6ES7 315-2EH14-0AB0 ", FwMajor: 3, FwMinor: 2, FwPatch: 6,
-	ASName: "SIMATIC 300(1)", Module: "CPU 315-2 PN/DP", Plant: "Pumpwerk Ost", Copy: "Original Siemens Equipment", ModType: "CPU 315-2 PN/DP",
+	ASName: "SIMATIC 300(1)", Module: "CPU 315-2 PN/DP", Copy: "Original Siemens Equipment", ModType: "CPU 315-2 PN/DP",
 }
 
 // s7Serial: je Sensor stabile Seriennummer im Format der S7-300 ("S C-X4U421302009").
@@ -647,7 +660,7 @@ func s7SZL(id, index uint16, seed string) (recLen int, recs [][]byte) {
 		return 28, s7Pick(id, index, all)
 	case 0x1c: // Komponentenidentifikation: Name, Baugruppe, Anlage, Copyright, Seriennummer
 		all := [][]byte{
-			text(1, s7Ident.ASName, 32), text(2, s7Ident.Module, 32), text(3, s7Ident.Plant, 32),
+			text(1, s7Ident.ASName, 32), text(2, s7Ident.Module, 32), text(3, icsPlant(seed), 32),
 			text(4, s7Ident.Copy, 32), text(5, s7Serial(seed), 32),
 		}
 		return 34, s7Pick(id, index, all)
@@ -791,6 +804,9 @@ func (st *s7State) handle(pdu []byte) ([]byte, s7Record) {
 			for i, it := range items {
 				names = append(names, it.String())
 				n := s7ItemBytes(it)
+				if len(out) > s7PDUSize { // passt ohnehin nicht mehr: gar nicht erst ausrechnen
+					break
+				}
 				if !it.Valid || n > st.pduSize {
 					out = append(out, 0x0a, 0, 0, 0) // Objekt nicht vorhanden
 					continue

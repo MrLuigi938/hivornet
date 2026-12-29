@@ -159,7 +159,7 @@ func (h *Hive) feedList(ctx context.Context, c FeedConfig) ([]string, error) {
 	key := fmt.Sprintf("%s|%d|%v", c.Range, c.MinStufe, c.SkipScanners)
 	for {
 		fc.mu.Lock()
-		if fc.key == key && time.Since(fc.at) < feedCacheTTL {
+		if ttl := feedCacheTTL; fc.key == key && (fc.err == nil && time.Since(fc.at) < ttl || fc.err != nil && time.Since(fc.at) < 5*time.Second) {
 			ips, err := fc.ips, fc.err
 			fc.mu.Unlock()
 			return ips, err
@@ -168,6 +168,10 @@ func (h *Hive) feedList(ctx context.Context, c FeedConfig) ([]string, error) {
 			fc.busy = make(chan struct{})
 			busy := fc.busy
 			fc.mu.Unlock()
+			// Eigener Kontext: Bricht der erste Abruf ab (Firewalls warten oft nur kurz), rechnet der Hive
+			// trotzdem zu Ende, und der nächste Abruf bekommt die Liste.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
+			defer cancel()
 			untrusted := h.untrustedSensors() // nur Ereignisse vertrauter Sensoren (Audit 4)
 			list, _, err := h.loadAttacksSkip(ctx, time.Now().Add(-rangeDur(c.Range, 7*24*time.Hour)), nil, untrusted)
 			var ips []string
@@ -185,7 +189,7 @@ func (h *Hive) feedList(ctx context.Context, c FeedConfig) ([]string, error) {
 			fc.key, fc.at, fc.ips, fc.err, fc.busy, fc.held = key, time.Now(), ips, err, nil, held
 			fc.mu.Unlock()
 			if held > 0 && h.notifier != nil {
-				h.notifier.Warn(fmt.Sprintf("Blockliste: %d neue Adressen zurückgehalten (mehr als %d je Stunde). Gefälschte Ereignisse eines Sensors?", held, c.MaxNewPerHour))
+				h.notifier.Warn(h.tr("Blockliste: %d neue Adressen zurückgehalten (mehr als %d je Stunde). Gefälschte Ereignisse eines Sensors?", held, c.MaxNewPerHour))
 			}
 			close(busy)
 			return ips, err
@@ -217,7 +221,7 @@ func (h *Hive) feedBlocklist(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprintf(w, "# Hivornet Blockliste, %s, Zeitraum %s, ab Stufe %d, %d Adressen\n", time.Now().Format(time.RFC3339), c.Range, c.MinStufe, len(ips))
+	fmt.Fprintf(w, "# %s\n", h.tr("Hivornet Blockliste, %s, Zeitraum %s, ab Stufe %d, %d Adressen", time.Now().Format(time.RFC3339), c.Range, c.MinStufe, len(ips)))
 	io.WriteString(w, strings.Join(ips, "\n"))
 	if len(ips) > 0 {
 		io.WriteString(w, "\n")

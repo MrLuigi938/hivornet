@@ -145,7 +145,7 @@ func (h *Hive) refreshOwnIP(ctx context.Context) (ownIPState, error) {
 		cur = append(cur, v6.String())
 	}
 	if len(cur) == 0 {
-		s.Error = "öffentliche Adresse nicht ermittelbar: " + err4.Error()
+		s.Error = N("öffentliche Adresse nicht ermittelbar: " + err4.Error())
 		h.saveOwnIP(s)
 		return s, fmt.Errorf("%s", s.Error)
 	}
@@ -198,6 +198,7 @@ func (s *ownIPState) prune(now time.Time) {
 }
 
 func (h *Hive) saveOwnIP(s ownIPState) {
+	defer func() { h.ownKnown.mu.Lock(); h.ownKnown.at = time.Time{}; h.ownKnown.mu.Unlock() }()
 	b, _ := json.Marshal(s)
 	h.st.lookupPut("self", "ownip", string(b))
 }

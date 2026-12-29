@@ -176,7 +176,7 @@ func (a *Attack) addCondensed(e *Event) {
 }
 
 // condensedLine: Zeile für Zeitleiste und Bericht (analyze.go).
-func condensedLine(d condensedData) string {
+func condensedLine(d condensedData) satz {
 	keys := make([]string, 0, len(d.Types))
 	for k := range d.Types {
 		keys = append(keys, k)
@@ -184,12 +184,12 @@ func condensedLine(d condensedData) string {
 	sort.Strings(keys)
 	var parts []string
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s %d", map[string]string{"login": "Logins", "connect": "Verbindungen", "disconnect": "Verbindungsenden",
-			"client_version": "Client-Kennungen", "fingerprint": "HASSH"}[k], d.Types[k]))
+		parts = append(parts, fmt.Sprintf(map[string]string{"login": N("Logins %d"), "connect": N("Verbindungen %d"), "disconnect": N("Verbindungsenden %d"),
+			"client_version": N("Client-Kennungen %d"), "fingerprint": "HASSH %d"}[k], d.Types[k]))
 	}
-	s := fmt.Sprintf("Dauer-Brute-Force verdichtet: %d Ereignisse (%s), %d Kombinationen", d.N, strings.Join(parts, ", "), len(d.Creds))
+	s := S("Dauer-Brute-Force verdichtet: %d Ereignisse (%s), %d Kombinationen", d.N, aufzaehlung{parts, ", "}, len(d.Creds))
 	if len(d.Clients) > 0 {
-		s += ", Client " + strings.Join(d.Clients, ", ")
+		s = S("%s, Client %s", s, strings.Join(d.Clients, ", "))
 	}
 	return s
 }
@@ -338,11 +338,11 @@ func (t *bruteTracker) state(e *Event) *bruteIP {
 func credKey(e *Event) string {
 	switch {
 	case e.Service == "snmp":
-		return "SNMP-Community " + e.Password
+		return N("SNMP-Community " + e.Password)
 	case dataString(e.Data, "cookie") != "":
 		return e.Username + " (RDP-Cookie)"
 	case dataBool(e.Data, "password_hashed"):
-		return e.Username + " / (gehasht)"
+		return N(e.Username + " / (gehasht)")
 	}
 	return e.Username + " / " + e.Password
 }

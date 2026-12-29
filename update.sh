@@ -10,25 +10,30 @@ cd "$(dirname "$0")"
 . ./tools/common.sh
 find_compose
 
-say "Aktuelle Version: $($DC exec -T hive /hive version 2>/dev/null || echo unbekannt)"
+say "$(L "Aktuelle Version" "Current version"): $($DC exec -T hive /hive version 2>/dev/null || L unbekannt unknown)"
 if $DC ps --status running hive 2>/dev/null | grep -q hive; then
-  say "Sichere die Datenbank ..."
-  sh tools/backup.sh || die "Backup fehlgeschlagen, Update abgebrochen."
+  say "$(L "Sichere die Datenbank ..." "Backing up the database ...")"
+  sh tools/backup.sh || die "$(L "Backup fehlgeschlagen, Update abgebrochen." "Backup failed, update cancelled.")"
 fi
 
 if [ -d .git ] && command -v git >/dev/null 2>&1; then
   git pull --ff-only
-  say "Code-Stand: $(git describe --tags --always 2>/dev/null || git rev-parse --short HEAD)"
+  say "$(L "Code-Stand" "Code version"): $(git describe --tags --always 2>/dev/null || git rev-parse --short HEAD)"
+fi
+# Versionsnummer in .env nachziehen: sonst zeigen Bilder und UI nach dem Update weiter die alte
+NEWVER=$(sed -n 's/^HIVORNET_VERSION=//p' .env.example | head -n 1)
+if [ -f .env ] && [ -n "$NEWVER" ] && [ "$(env_get HIVORNET_VERSION)" != "$NEWVER" ]; then
+  env_set HIVORNET_VERSION "$NEWVER"
 fi
 $DC pull cowrie janitor 2>/dev/null || true
 $DC build --pull
 # Geänderte Netzwerk-Einstellungen (z. B. fester Bridge-Name hv-ingest seit 0.7) lassen sich
 # nicht im laufenden Betrieb übernehmen: dann einmal alles stoppen (Daten bleiben) und neu starten.
 if ! $DC up -d; then
-  say "Netze werden neu angelegt ..."
+  say "$(L "Netze werden neu angelegt ..." "Recreating the networks ...")"
   $DC down
   $DC up -d
 fi
 $DC ps
-say "Netzsperre danach neu setzen (deckt seit 0.7 auch das interne Netz hv-ingest ab): sudo sh tools/firewall.sh"
-say "Neue Version: $($DC exec -T hive /hive version 2>/dev/null || echo unbekannt)"
+say "$(L "Netzsperre danach neu setzen (deckt seit 0.7 auch das interne Netz hv-ingest ab)" "Now set up the network lock again (since 0.7 it also covers the internal network hv-ingest)"): sudo sh tools/firewall.sh"
+say "$(L "Neue Version" "New version"): $($DC exec -T hive /hive version 2>/dev/null || L unbekannt unknown)"

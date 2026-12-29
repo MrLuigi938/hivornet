@@ -350,7 +350,8 @@ func prepareSnapshot(path string) (backupMeta, error) {
 	return meta, nil
 }
 
-// backupImport: POST /api/backup/import, multipart mit den Feldern "password" und "file"
+// backupImport: POST /api/backup/import, multipart mit den Feldern "login" (eigenes
+// Passwort), "password" (der Sicherung) und "file"
 // (in dieser Reihenfolge). Antwortet nach erfolgreicher Prüfung und startet den Hive neu.
 func (h *Hive) backupImport(w http.ResponseWriter, r *http.Request) {
 	if !backupMu.TryLock() {
@@ -364,7 +365,26 @@ func (h *Hive) backupImport(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "ungültige Anfrage")
 		return
 	}
+	// Erst das eigene Passwort: Eine Sicherung ersetzt auch alle Konten, eine gestohlene Sitzung allein
+	// darf dafür nicht reichen.
 	part, err := mr.NextPart()
+	if err != nil || part.FormName() != "login" {
+		httpErr(w, 400, "Dein Passwort fehlt")
+		return
+	}
+	lb, _ := io.ReadAll(io.LimitReader(part, maxPasswordLen+1))
+	ip := clientIP(r)
+	if !h.auth.attempt(ip) {
+		httpErr(w, 429, "zu viele Fehlversuche, bitte 15 Minuten warten")
+		return
+	}
+	if len(lb) > maxPasswordLen || !h.auth.Check(h.auth.User(r), string(lb)) {
+		time.Sleep(time.Second)
+		httpErr(w, 403, "Dein Passwort ist falsch")
+		return
+	}
+	h.auth.success(ip)
+	part, err = mr.NextPart()
 	if err != nil || part.FormName() != "password" {
 		httpErr(w, 400, "Passwort fehlt")
 		return
@@ -422,6 +442,10 @@ func (h *Hive) backupImport(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "Sicherung ungültig: "+err.Error())
 		return
 	}
+	if err := dropSessions(tmp); err != nil {
+		httpErr(w, 400, "Sicherung ungültig: "+err.Error())
+		return
+	}
 	if err := os.Rename(tmp, filepath.Join(dir, "restore.db")); err != nil {
 		httpErr(w, 500, err.Error())
 		return
@@ -453,6 +477,17 @@ func restoreLimit(maxDB int64) int64 {
 
 var restoreMin int64 = 256 << 20 // Variable nur für Tests
 
+// dropSessions entfernt Anmeldungen aus der Sicherung; nach dem Einspielen meldet sich jeder neu an.
+func dropSessions(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(DELETE)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec(`DELETE FROM auth_sessions`)
+	return err
+}
+
 // checkRestoreDB prüft eine entschlüsselte Sicherung, bevor sie die Datenbank ersetzt.
 func checkRestoreDB(path string) error {
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
@@ -463,6 +498,10 @@ func checkRestoreDB(path string) error {
 	var res string
 	if err := db.QueryRow(`PRAGMA quick_check`).Scan(&res); err != nil || res != "ok" {
 		return errors.New("Datenbank beschädigt")
+	}
+	var extra int // Hivornet legt keine an; in einer fremden Datei liefen sie später mit den Rechten des Hive
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')`).Scan(&extra); err != nil || extra > 0 {
+		return errors.New("enthält Trigger oder Ansichten, die nicht von Hivornet stammen")
 	}
 	var v int
 	db.QueryRow(`PRAGMA user_version`).Scan(&v)

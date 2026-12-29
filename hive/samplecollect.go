@@ -76,6 +76,14 @@ func (h *Hive) quarantineDir() string {
 	return filepath.Join(filepath.Dir(h.dbPath), "quarantine")
 }
 
+// beschreibung: Dateityp und, bei Programmen, die Architektur.
+func (si SampleInfo) beschreibung() string {
+	if strings.HasPrefix(si.Type, "ELF") && si.Arch != "" {
+		return fmt.Sprintf(N("ELF-Programm (Linux) %s"), si.Arch)
+	}
+	return strings.TrimSpace(si.Type + " " + si.Arch)
+}
+
 func fileTag(si SampleInfo) string {
 	switch {
 	case strings.HasPrefix(si.Type, "ELF"):
@@ -93,17 +101,17 @@ func (h *Hive) collectSample(ctx context.Context, x Extras, f urlFinding) bool {
 	cfg := x.Samples
 	dir := h.quarantineDir()
 	if dir == "" {
-		h.share.skip(f.URL, "kein Ordner für die Quarantäne")
+		h.share.skip(f.URL, N("kein Ordner für die Quarantäne"))
 		return false
 	}
-	own := h.ownPublicIP()
+	own := h.ownAddrs()
 	u, err := url.Parse(f.URL)
 	if err != nil {
-		h.share.skip(f.URL, "Adresse unlesbar")
+		h.share.skip(f.URL, N("Adresse unlesbar"))
 		return true
 	}
 	if why := fetchURLProblem(u, own); why != "" {
-		h.share.skip(f.URL, "wird nicht geholt: "+why) // ftp, tftp, Zugangsdaten
+		h.share.skip(f.URL, N("wird nicht geholt: "+why)) // ftp, tftp, Zugangsdaten
 		return true
 	}
 	subj := urlSubject(f.URL)
@@ -119,12 +127,12 @@ func (h *Hive) collectSample(ctx context.Context, x Extras, f urlFinding) bool {
 	}
 	day := time.Now().Add(-24 * time.Hour)
 	if h.share.count("sample", day, func(shareLogEntry) bool { return true }) >= cfg.DailyLimit {
-		h.share.skipLater(f.URL, "Tageslimit erreicht; wird später versucht")
+		h.share.skipLater(f.URL, N("Tageslimit erreicht; wird später versucht"))
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
 	if h.share.count("sample", day, func(e shareLogEntry) bool { return e.Host == host }) >= cfg.PerHostDaily {
-		h.share.skipLater(f.URL, "Limit je Server und Tag erreicht; wird später versucht")
+		h.share.skipLater(f.URL, N("Limit je Server und Tag erreicht; wird später versucht"))
 		return true
 	}
 	// Platz insgesamt vor jedem Download prüfen, nicht nur bei der stündlichen Aufräumrunde:
@@ -133,8 +141,8 @@ func (h *Hive) collectSample(ctx context.Context, x Extras, f urlFinding) bool {
 	if _, total := quarantineScan(dir); total+maxBytes > int64(cfg.MaxTotalMB)<<20 {
 		h.cleanupQuarantineRes(cfg, true, maxBytes)
 		if _, total = quarantineScan(dir); total+maxBytes > int64(cfg.MaxTotalMB)<<20 {
-			h.share.setErr("sample", "Quarantäne voll", 0)
-			h.share.skipLater(f.URL, "Quarantäne voll; wird später versucht")
+			h.share.setErr("sample", N("Quarantäne voll"), 0)
+			h.share.skipLater(f.URL, N("Quarantäne voll; wird später versucht"))
 			return false
 		}
 	}
@@ -148,16 +156,16 @@ func (h *Hive) collectSample(ctx context.Context, x Extras, f urlFinding) bool {
 	} else {
 		e.Status, e.SHA256 = "ok", res.SHA256
 		r = sampleFetchResult{Status: "ok", SHA256: res.SHA256}
-		if !res.New {
-			e.Detail = "schon in der Quarantäne"
-		}
 		meta, _ := json.Marshal(quarantineMeta{URL: clip(f.URL, 500), Host: host, Size: res.Size, ContentType: res.ContentType, Fetched: time.Now().UnixMilli()})
 		h.st.lookupPut("qsample:"+res.SHA256, "quarantine", string(meta))
 		si, aerr := h.loadSample(res.SHA256)
 		if aerr == nil {
 			r.FileTag = fileTag(si)
 			r.Malware = bazaarEligible(si)
-			e.Detail = strings.TrimSpace(si.Type + " " + si.Arch + " " + e.Detail)
+			e.Detail = si.beschreibung()
+		}
+		if !res.New {
+			e.Detail = strings.TrimSpace(fmt.Sprintf(N("%s schon in der Quarantäne"), e.Detail))
 		}
 		defer func() {
 			switch {
@@ -370,7 +378,7 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 		e.Error = msg
 		var d []string
 		if reply != "" {
-			d = append(d, "Antwort: "+clip(reply, 200))
+			d = append(d, N("Antwort: "+clip(reply, 200)))
 		}
 		switch {
 		case retry && tries+1 < bazaarMaxTries:
@@ -379,9 +387,9 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 				next = pu
 			}
 			h.bazaarRequeue(sha, srcURL, tries+1, next)
-			d = append(d, fmt.Sprintf("neuer Versuch ab %s (%d von %d)", next.In(hiveLoc()).Format("02.01. 15:04"), tries+2, bazaarMaxTries))
+			d = append(d, fmt.Sprintf(N("neuer Versuch ab %s (%d von %d)"), next.In(hiveLoc()).Format("02.01. 15:04"), tries+2, bazaarMaxTries))
 		case retry:
-			d = append(d, fmt.Sprintf("kein weiterer Versuch (%d von %d)", tries+1, bazaarMaxTries))
+			d = append(d, fmt.Sprintf(N("kein weiterer Versuch (%d von %d)"), tries+1, bazaarMaxTries))
 		}
 		finish("error", strings.Join(d, "; "))
 	}
@@ -401,7 +409,11 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 				sig, _ = m["signature"].(string)
 			}
 		}
-		finish("known", strings.TrimSpace("bei MalwareBazaar bekannt "+clip(sig, 60)))
+		detail := N("bei MalwareBazaar bekannt")
+		if sig = strings.TrimSpace(clip(sig, 60)); sig != "" {
+			detail = fmt.Sprintf(N("bei MalwareBazaar bekannt %s"), sig)
+		}
+		finish("known", detail)
 		return
 	case "hash_not_found":
 	default:
@@ -412,13 +424,13 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 	}
 	switch {
 	case !cfg.Upload:
-		finish("skipped", "unbekannt; Hochladen ist aus")
+		finish("skipped", N("unbekannt; Hochladen ist aus"))
 		return
 	case !bazaarEligible(si):
-		finish("skipped", "unbekannt; kein eindeutiges Schadprogramm, nicht hochgeladen")
+		finish("skipped", N("unbekannt; kein eindeutiges Schadprogramm, nicht hochgeladen"))
 		return
 	case cfg.DryRun:
-		finish("dry", "würde hochladen, Tags: "+strings.Join(bazaarTags(si), ", "))
+		finish("dry", N("würde hochladen, Tags: "+strings.Join(bazaarTags(si), ", ")))
 		return
 	}
 	content, err := readQuarantine(h.quarantineDir(), sha)
@@ -428,7 +440,7 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 	}
 	// Skripte tragen manchmal die Adresse oder den Namen des Ziels: nie öffentlich hochladen.
 	if containsMarker(string(content), h.ownMarkers()) {
-		finish("skipped", "unbekannt; enthält die eigene Adresse oder den Namen des Honeypots, nicht hochgeladen")
+		finish("skipped", N("unbekannt; enthält die eigene Adresse oder den Namen des Honeypots, nicht hochgeladen"))
 		return
 	}
 	// Kommentar mit Zusammenhang (bazaarctx.go); Dienste zusätzlich als Stichwort
@@ -454,9 +466,9 @@ func (h *Hive) bazaarRun(ctx context.Context, x Extras, sha string, si SampleInf
 	switch qs, _ := out["query_status"].(string); qs {
 	case "inserted":
 		h.share.setErr("bazaar", "", 0)
-		finish("ok", "hochgeladen als "+name)
+		finish("ok", N("hochgeladen als "+name))
 	case "file_already_known":
-		finish("known", "bei MalwareBazaar schon bekannt")
+		finish("known", N("bei MalwareBazaar schon bekannt"))
 	default:
 		msg, retry := bazaarStatusText(qs)
 		h.share.setErr("bazaar", msg, 0)
@@ -520,37 +532,37 @@ func bazaarFileName(sha, srcURL string, si SampleInfo) string {
 func bazaarStatusText(qs string) (string, bool) {
 	switch qs {
 	case "no_api_key", "unknown_auth_key", "invalid_auth_key", "missing_auth_key", "wrong_auth_key":
-		return "MalwareBazaar lehnt den abuse.ch-Schlüssel ab (" + qs + "). Schlüssel unter https://auth.abuse.ch/ prüfen", true
+		return N("MalwareBazaar lehnt den abuse.ch-Schlüssel ab (" + qs + "). Schlüssel unter https://auth.abuse.ch/ prüfen"), true
 	case "user_blacklisted":
-		return "MalwareBazaar hat das Konto gesperrt (user_blacklisted). Entsperren nur über abuse.ch/Spamhaus", false
+		return N("MalwareBazaar hat das Konto gesperrt (user_blacklisted). Entsperren nur über abuse.ch/Spamhaus"), false
 	case "inserted":
-		return "MalwareBazaar hat die Datei aufgenommen (inserted)", false
+		return N("MalwareBazaar hat die Datei aufgenommen (inserted)"), false
 	case "file_already_known":
-		return "MalwareBazaar kennt die Datei schon (file_already_known)", false
+		return N("MalwareBazaar kennt die Datei schon (file_already_known)"), false
 	case "file_expected", "no_file":
-		return "MalwareBazaar hat keine Datei erhalten (" + qs + ")", true
+		return N("MalwareBazaar hat keine Datei erhalten (" + qs + ")"), true
 	case "http_post_expected":
-		return "MalwareBazaar erwartet eine POST-Anfrage (http_post_expected)", false
+		return N("MalwareBazaar erwartet eine POST-Anfrage (http_post_expected)"), false
 	case "illegal_hash", "illegal_sha256_hash":
-		return "MalwareBazaar hält den Hash für ungültig (" + qs + ")", false
+		return N("MalwareBazaar hält den Hash für ungültig (" + qs + ")"), false
 	case "no_hash_provided", "no_sha256_hash":
-		return "MalwareBazaar hat keinen Hash erhalten (" + qs + ")", false
+		return N("MalwareBazaar hat keinen Hash erhalten (" + qs + ")"), false
 	case "hash_not_found", "file_not_found":
-		return "MalwareBazaar kennt die Datei nicht (" + qs + ")", false
+		return N("MalwareBazaar kennt die Datei nicht (" + qs + ")"), false
 	case "illegal_file", "unknown_file_type", "file_type_not_allowed":
-		return "MalwareBazaar nimmt diese Dateiart nicht an (" + qs + ")", false
+		return N("MalwareBazaar nimmt diese Dateiart nicht an (" + qs + ")"), false
 	case "file_too_large", "file_too_small", "empty_file":
-		return "MalwareBazaar lehnt die Dateigröße ab (" + qs + ")", false
+		return N("MalwareBazaar lehnt die Dateigröße ab (" + qs + ")"), false
 	case "illegal_tag", "unknown_tag", "illegal_tags":
-		return "MalwareBazaar lehnt ein Schlagwort (Tag) ab (" + qs + ")", false
+		return N("MalwareBazaar lehnt ein Schlagwort (Tag) ab (" + qs + ")"), false
 	case "illegal_delivery_method", "unknown_delivery_method":
-		return "MalwareBazaar lehnt den Lieferweg ab (" + qs + ")", false
+		return N("MalwareBazaar lehnt den Lieferweg ab (" + qs + ")"), false
 	case "rate_limited", "too_many_requests":
-		return "MalwareBazaar bremst: zu viele Anfragen (" + qs + ")", true
+		return N("MalwareBazaar bremst: zu viele Anfragen (" + qs + ")"), true
 	case "":
-		return "MalwareBazaar antwortet ohne query_status", true
+		return N("MalwareBazaar antwortet ohne query_status"), true
 	}
-	return "MalwareBazaar meldet einen unbekannten Status: " + clip(qs, 60), true
+	return N("MalwareBazaar meldet einen unbekannten Status: " + clip(qs, 60)), true
 }
 
 // bazaarStatusWordRe: eine Antwort, die nur aus einem Statuswort besteht (statt JSON).

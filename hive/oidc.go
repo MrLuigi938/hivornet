@@ -39,9 +39,11 @@ const (
 	oidcJWKSRefresh  = time.Minute // unbekannte kid: höchstens einmal pro Minute neu laden
 	oidcMaxBody      = 1 << 20
 	oidcTimeout      = 10 * time.Second
-	oidcDefaultLabel = "Mit SSO anmelden"
 	oidcLabelMax     = 40
 )
+
+// oidcDefaultLabel: Beschriftung des Knopfs, solange der Admin keine eigene einträgt.
+var oidcDefaultLabel = N("Mit SSO anmelden")
 
 var (
 	oidcClaimRe   = regexp.MustCompile(`^[a-z_]{1,64}$`)
@@ -752,6 +754,7 @@ func (h *Hive) oidcLinkStart(w http.ResponseWriter, r *http.Request) {
 	oidcNoStore(w)
 	var req struct {
 		Password string `json:"password"`
+		Code     string `json:"code"` // nur mit zweitem Faktor (totp.go)
 	}
 	if readJSON(w, r, &req) != nil {
 		httpErr(w, 400, "ungültige Anfrage")
@@ -785,6 +788,9 @@ func (h *Hive) oidcLinkStart(w http.ResponseWriter, r *http.Request) {
 	if len(req.Password) > maxPasswordLen || !h.auth.Check(user, req.Password) {
 		time.Sleep(300 * time.Millisecond)
 		httpErr(w, 401, "Passwort falsch")
+		return
+	}
+	if !h.auth.secondFactor(w, user, req.Code) { // sonst umginge die Verknüpfung den zweiten Faktor dauerhaft
 		return
 	}
 	h.auth.success(ip)
@@ -915,10 +921,6 @@ func (h *Hive) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	cname, _ := h.oidcCookieName(r)
 	h.setOIDCCookie(w, r, "") // löschen
 	ip := clientIP(r)
-	if !h.auth.attempt(ip) { // gleiche Drossel wie beim Passwort-Login
-		oidcDone(w, r, false, "zu-viele")
-		return
-	}
 	q := r.URL.Query()
 	cfg := h.oidc.config()
 	if !cfg.ready() {
@@ -936,6 +938,12 @@ func (h *Hive) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	if p == nil || p.issuer != cfg.Issuer {
 		log.Printf("OIDC: Rückkehr von %s mit unbekanntem oder abgelaufenem state", ip)
 		oidcDone(w, r, false, "abgelaufen")
+		return
+	}
+	// Gleiche Drossel wie beim Passwort-Login, aber erst hier: Vor der Prüfung von Cookie und state könnte
+	// jede fremde Webseite mit ein paar eingebetteten Bildern die Anmeldung für diese Adresse sperren.
+	if !h.auth.attempt(ip) {
+		oidcDone(w, r, false, "zu-viele")
 		return
 	}
 	link := p.mode == "link"

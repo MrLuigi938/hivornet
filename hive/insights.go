@@ -176,10 +176,14 @@ func distinctFamilyNames(out []Family) {
 		hint := clip(strings.Join(strings.Fields(out[i].Example[0]), " "), 40)
 		if _, rest, ok := strings.Cut(out[i].Name, " …“"); ok && strings.HasPrefix(out[i].Name, "„") {
 			// "„uname …“ über SSH" → "„uname -s -m“ über SSH"
-			out[i].Name = "„" + hint + "“" + rest
+			out[i].Name = fmt.Sprintf(N("„%s“ über %s"), hint, strings.TrimPrefix(rest, " über "))
 			continue
 		}
-		out[i].Name += " · „" + hint + "“"
+		if label, svc, ok := strings.Cut(out[i].Name, " über "); ok {
+			out[i].Name = fmt.Sprintf(N("%s über %s · „%s“"), label, svc, hint)
+		} else {
+			out[i].Name += " · „" + hint + "“"
+		}
 	}
 }
 
@@ -293,14 +297,14 @@ func buildFamilies(ctx context.Context, list []*Attack, now time.Time) []Family 
 func familyName(f Family, rep *Attack) string {
 	svc := strings.Join(rep.Services, "/")
 	if len(f.Tags) > 0 {
-		return f.Tags[0].Label + " über " + svcLabel(svc)
+		return fmt.Sprintf(N("%s über %s"), f.Tags[0].Label, svcLabel(svc))
 	}
 	first := strings.Fields(rep.Commands[0])
-	w := "Befehle"
+	w := N("Befehle")
 	if len(first) > 0 {
 		w = clip(first[0], 30)
 	}
-	return "„" + w + " …“ über " + svcLabel(svc)
+	return fmt.Sprintf(N("„%s …“ über %s"), w, svcLabel(svc))
 }
 
 func svcLabel(s string) string {
@@ -343,9 +347,9 @@ func buildRecurring(list []*Attack, from time.Time, buckets int, step time.Durat
 		}
 		sort.Slice(as, func(i, j int) bool { return as[i].First < as[j].First })
 		r := Recurring{IP: ip, Country: as[0].Country, ASOrg: as[0].ASOrg, Attacks: len(as), PerSlot: make([]int, max(buckets, 1))}
-		days := map[int64]bool{}
+		days := map[string]bool{}
 		for _, a := range as {
-			days[a.First/86400000] = true
+			days[time.UnixMilli(a.First).In(hiveLoc()).Format("2006-01-02")] = true
 			if step > 0 {
 				i := int((a.First - from.UnixMilli()) / step.Milliseconds())
 				r.PerSlot[min(max(i, 0), len(r.PerSlot)-1)]++
@@ -570,10 +574,14 @@ func (h *Hive) pastSpikes(ctx context.Context, since time.Time) []Spike {
 		a.sum += n
 		a.hours[toInt64(row["hour"])] = n
 	}
-	span := float64(nowH - (from - 7*24) + 1)
+	// Mittel nur über Stunden, für die es Daten gibt; kurz nach der Installation wäre es sonst viel zu klein
+	var first int64
+	h.st.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(hour), 0) FROM hourly WHERE type = 'connect'`).Scan(&first)
+	start := max(from-7*24, first)
+	span := float64(nowH - start + 1)
 	for svc, a := range by {
 		for hr, n := range a.hours {
-			if hr < from {
+			if hr < from || hr-first < spikeHistory {
 				continue
 			}
 			mean := float64(a.sum-n) / (span - 1)
@@ -645,6 +653,8 @@ func (h *Hive) firstSeen(w http.ResponseWriter, r *http.Request) {
 
 // spikeCheck vergleicht die letzte Stunde je Dienst mit dem Stundenmittel der 7 Tage davor.
 // Ausgelöst wird bei mindestens 100 Verbindungen und dem Dreifachen des Mittels (mindestens +50).
+const spikeHistory = 48 // so viele Stunden Vorgeschichte braucht der Vergleich
+
 func spikeCheck(cur, mean float64) bool {
 	return cur >= 100 && cur >= 3*mean && cur >= mean+50
 }
@@ -668,19 +678,25 @@ func (h *Hive) runSpikes(stop <-chan struct{}) {
 		rows, err := h.rows(ctx, `SELECT service, SUM(CASE WHEN hour >= ? THEN cnt ELSE 0 END) AS cur,
 			SUM(CASE WHEN hour < ? THEN cnt ELSE 0 END) AS hist FROM hourly WHERE type = 'connect' AND hour >= ? AND country != 'LAN' GROUP BY service`,
 			nowH-1, nowH-1, nowH-1-7*24)
+		var first int64
+		h.st.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(hour), 0) FROM hourly WHERE type = 'connect'`).Scan(&first)
 		cancel()
 		if err != nil {
 			continue
 		}
+		span := min(nowH-1-first, 7*24)
+		if span < spikeHistory {
+			continue
+		}
 		for _, row := range rows {
 			svc, _ := row["service"].(string)
-			cur, mean := float64(toInt64(row["cur"]))/2, float64(toInt64(row["hist"]))/(7*24) // cur: letzte 2 Stundenfächer -> je Stunde
+			cur, mean := float64(toInt64(row["cur"]))/2, float64(toInt64(row["hist"]))/float64(span) // cur: letzte 2 Stundenfächer -> je Stunde
 			if !spikeCheck(cur, mean) || time.Since(lastSent[svc]) < 6*time.Hour {
 				continue
 			}
 			lastSent[svc] = time.Now()
-			h.notifier.push(notice{Kind: "spike", Title: "Hivornet: ungewöhnlich viele Angriffe",
-				Text: fmt.Sprintf("%s: etwa %.0f Verbindungen je Stunde, sonst %.0f.", svcLabel(svc), cur, mean), Time: time.Now()}, svc, c.MaxPerHour)
+			h.notifier.push(notice{Kind: "spike", Title: h.tr("Hivornet: ungewöhnlich viele Angriffe"),
+				Text: h.tr("%s: etwa %.0f Verbindungen je Stunde, sonst %.0f.", svcLabel(svc), cur, mean), Time: time.Now()}, svc, c.MaxPerHour)
 		}
 	}
 }

@@ -302,7 +302,7 @@ html[data-skin="rasterglas"] .stz button.on { background: var(--rg-rille); borde
 /* ---------- Auswahl (wie .rg-wahl, Glas auf der Wahl) ---------- */
 html[data-skin="rasterglas"] .seg { flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 5px; border: 0; border-radius: calc(18px * var(--rg-ecken)); background: var(--rg-rille); overflow: visible; }
 html[data-skin="rasterglas"] .seg button { white-space: nowrap; min-height: max(36px, calc(var(--rg-h) - 4px)); padding: 0 16px; border-radius: calc(13px * var(--rg-ecken)); color: var(--rg-text); font-size: var(--rg-s-text); font-weight: 500; }
-html[data-skin="rasterglas"] .seg button + button { border-left: 0; }
+html[data-skin="rasterglas"] .seg button + button { border-inline-start: 0; }
 html[data-skin="rasterglas"] .seg button:hover:not(.on) { background: color-mix(in oklab, var(--rg-feld) 60%, transparent); }
 html[data-skin="rasterglas"] .seg button, html[data-skin="rasterglas"] .subnav a { position: relative; isolation: isolate; }
 html[data-skin="rasterglas"] .seg button.on { background: none; color: var(--rg-text); font-weight: 600; }

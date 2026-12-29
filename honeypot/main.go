@@ -55,6 +55,7 @@ func main() {
 		lowOffset = v
 	}
 
+	setIdentity(token) // Hostname und Zertifikat je Installation (identity.go)
 	base, err := LoadConfigFile(cfgPath)
 	if err != nil {
 		log.Printf("Konfigurationsdatei nicht lesbar (%v), nutze Standardwerte", err)
@@ -67,6 +68,7 @@ func main() {
 	emDone := make(chan struct{})
 	go func() { em.Run(stop); close(emDone) }()
 
+	setLootSecret(token) // verfolgbare Köderdaten (lootcode.go)
 	setBaitSecret(token) // Köder-Zugangsdaten je Installation (bait.go)
 	mgr := NewManager(em, bind, lowOffset)
 	mgr.Apply(base)

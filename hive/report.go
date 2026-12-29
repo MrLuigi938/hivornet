@@ -49,14 +49,14 @@ func (h *Hive) loadEvents(ctx context.Context, where string, args []any, order s
 }
 
 // reportFor baut den Bericht für ?ip=... oder ?session=... (genau eines von beiden).
-func (h *Hive) reportFor(ctx context.Context, ip, session string) (*Report, string, error) {
+func (h *Hive) reportFor(ctx context.Context, lang, ip, session string) (*Report, string, error) {
 	var where, subject, key string
 	var arg any
 	switch {
 	case ip != "" && net.ParseIP(ip) != nil:
 		where, arg, subject, key = "src_ip = ?", ip, "IP "+ip, "ip:"+ip
 	case session != "" && len(session) <= 64:
-		where, arg, subject, key = "session = ?", session, "Sitzung "+session, "session:"+session
+		where, arg, subject, key = "session = ?", session, trans(lang, "Sitzung %s", session), "session:"+session
 	default:
 		return nil, "", fmt.Errorf("ip oder session angeben")
 	}
@@ -72,13 +72,18 @@ func (h *Hive) reportFor(ctx context.Context, ip, session string) (*Report, stri
 	for i, j := 0, len(evs)-1; i < j; i, j = i+1, j-1 {
 		evs[i], evs[j] = evs[j], evs[i]
 	}
-	return BuildReport(subject, evs, truncated), key, nil
+	return BuildReportIn(lang, subject, evs, truncated), key, nil
 }
 
 func (h *Hive) report(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
-	rep, key, err := h.reportFor(ctx, r.URL.Query().Get("ip"), r.URL.Query().Get("session"))
+	// JSON ohne Sprachangabe bleibt deutsch, der Download folgt der Systemsprache (i18n.go)
+	lang := nonEmptyFirst(anfrageSprache(r), quellsprache)
+	if r.URL.Query().Get("format") == "text" {
+		lang = h.downloadSprache(r)
+	}
+	rep, key, err := h.reportFor(ctx, lang, r.URL.Query().Get("ip"), r.URL.Query().Get("session"))
 	if err != nil {
 		httpErr(w, 400, err.Error())
 		return
@@ -329,7 +334,7 @@ func (h *Hive) reportAI(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	rep, key, err := h.reportFor(ctx, req.IP, req.Session)
+	rep, key, err := h.reportFor(ctx, quellsprache, req.IP, req.Session)
 	if err != nil {
 		httpErr(w, 400, err.Error())
 		return
@@ -339,7 +344,7 @@ func (h *Hive) reportAI(w http.ResponseWriter, r *http.Request) {
 	// erreichten das Modell ohne Abgrenzung; die Antwort wurde ungeprüft gespeichert.
 	data, _ := aiNeutralize(h.aiScrub(clip(rep.Text(), 48000)))
 	nonce := randToken(8)
-	txt, err := askAIMsgs(ctx, c, aiMessages(aiTask{System: aiSystemPrompt}, data, nonce))
+	txt, err := askAIMsgs(ctx, c, aiMessages(aiTask{System: aiSprache(h.ausgabesprache(), aiSystemPrompt)}, data, nonce))
 	if err != nil {
 		httpErr(w, 502, err.Error())
 		return

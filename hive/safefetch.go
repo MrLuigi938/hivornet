@@ -59,33 +59,47 @@ var docNets = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustPa
 
 var shareAllowDocNets = false // nur Tests
 
-// specialIP: Grund, warum die Adresse kein zulässiges Ziel ist ("" = zulässig). own ist die
-// eigene öffentliche IP (exposure.go), falls bekannt.
+// specialIP: Grund, warum die Adresse kein zulässiges Ziel ist ("" = zulässig). own sind die
+// eigenen Adressen, mit Komma getrennt (ownAddrs).
 func specialIP(ip netip.Addr, own string) string {
 	ip = ip.Unmap()
 	if !ip.IsValid() || ip.Zone() != "" {
-		return "ungültige Adresse"
+		return N("ungültige Adresse")
 	}
 	for _, n := range specialNets {
 		if n.Contains(ip) {
-			return "private oder besondere Adresse"
+			return N("private oder besondere Adresse")
 		}
 	}
 	if !ip.IsGlobalUnicast() {
-		return "private oder besondere Adresse"
+		return N("private oder besondere Adresse")
 	}
 	if !shareAllowDocNets {
 		for _, n := range docNets {
 			if n.Contains(ip) {
-				return "Dokumentationsadresse"
+				return N("Dokumentationsadresse")
 			}
 		}
 	}
 	if isOwnIP(ip.String()) {
-		return "eigenes Netz"
+		return N("eigenes Netz")
 	}
-	if o, err := netip.ParseAddr(own); err == nil && o.Unmap() == ip {
-		return "eigene öffentliche Adresse"
+	for _, s := range strings.Split(own, ",") {
+		o, err := netip.ParseAddr(s)
+		if err != nil {
+			continue
+		}
+		o = o.Unmap()
+		if o == ip {
+			return N("eigene öffentliche Adresse")
+		}
+		// IPv6: Der Anbieter vergibt meist ein /56 an den Anschluss. Ein Abruf dorthin träfe Router oder NAS
+		// von innen, an der Firewall des Routers vorbei.
+		if o.Is6() && ip.Is6() {
+			if p, err := o.Prefix(56); err == nil && p.Contains(ip) {
+				return N("eigenes Netz")
+			}
+		}
 	}
 	return ""
 }
@@ -182,10 +196,10 @@ func (f *safeFetcher) client() *http.Client {
 // selbst prüft dial nach der Auflösung.
 func fetchURLProblem(u *url.URL, own string) string {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return "nur http und https"
+		return N("nur http und https")
 	}
 	if u.User != nil {
-		return "Adresse mit Zugangsdaten"
+		return N("Adresse mit Zugangsdaten")
 	}
 	return hostProblem(u, own)
 }
@@ -316,11 +330,11 @@ var localSuffixes = []string{"localhost", "local", "lan", "home", "internal", "i
 func hostProblem(u *url.URL, own string) string {
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if host == "" {
-		return "ohne Host"
+		return N("ohne Host")
 	}
 	if p := u.Port(); p != "" {
 		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
-			return "ungültiger Port"
+			return N("ungültiger Port")
 		}
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
@@ -329,21 +343,21 @@ func hostProblem(u *url.URL, own string) string {
 	// Zahlen in anderer Schreibweise (0x7f.1, 2130706433) lösen manche Programme als IP auf
 	labels := strings.Split(host, ".")
 	if len(labels) < 2 || numLabelRe.MatchString(labels[len(labels)-1]) {
-		return "kein gültiger Name"
+		return N("kein gültiger Name")
 	}
 	for _, r := range host {
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.' || r == '_') {
-			return "kein gültiger Name"
+			return N("kein gültiger Name")
 		}
 	}
 	for _, s := range localSuffixes {
 		if host == s || strings.HasSuffix(host, "."+s) {
-			return "lokaler Name"
+			return N("lokaler Name")
 		}
 	}
 	for _, s := range callbackDomains {
 		if host == s || strings.HasSuffix(host, "."+s) {
-			return "Rückruf-Adresse eines Scanners"
+			return N("Rückruf-Adresse eines Scanners")
 		}
 	}
 	return ""
@@ -360,19 +374,19 @@ func shareURLProblem(raw, own string) (string, string) {
 	raw = strings.TrimSpace(raw)
 	switch {
 	case raw == "":
-		return "", "leer"
+		return "", N("leer")
 	case len(raw) > shareURLMax:
-		return "", fmt.Sprintf("länger als %d Zeichen", shareURLMax)
+		return "", fmt.Sprintf(N("länger als %d Zeichen"), shareURLMax)
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return "", "Adresse unlesbar"
+		return "", N("Adresse unlesbar")
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	switch u.Scheme {
 	case "http", "https", "ftp", "tftp":
 	default:
-		return "", "Schema " + u.Scheme
+		return "", N("Schema " + u.Scheme)
 	}
 	if why := hostProblem(u, own); why != "" {
 		return "", why

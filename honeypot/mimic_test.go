@@ -51,10 +51,10 @@ func TestMimicShellAndWeb(t *testing.T) {
 	s := &Session{m: m, SrcIP: "203.0.113.5", Service: "telnet"}
 
 	// bekannter Befehl: keine Anfrage
-	if out := s.mimicShell("cam", "id"); out != "uid=0(root) gid=0(root)\r\n" || len(rec.all()) != 0 {
+	if out := s.mimicShell("cam", "id", telnetFiles{}); out != "uid=0(root) gid=0(root)\r\n" || len(rec.all()) != 0 {
 		t.Fatalf("bekannt: %q %d", out, len(rec.all()))
 	}
-	out := s.mimicShell("cam", `v=outer; (v=inner; printf 'child=%s\n' "$v")`)
+	out := s.mimicShell("cam", `v=outer; (v=inner; printf 'child=%s\n' "$v")`, telnetFiles{})
 	if out != "child=inner\r\nparent=outer\r\n[31m" {
 		t.Errorf("unbekannt: %q", out)
 	}
@@ -90,7 +90,7 @@ func TestMimicOffAndUnreachable(t *testing.T) {
 	m.em.hive = &HiveClient{URL: srv.URL, Token: "tok", HTTP: http.DefaultClient}
 	s := &Session{m: m, SrcIP: "203.0.113.5"}
 	for i := 0; i < 3; i++ {
-		if out := s.mimicShell("cam", "foo"); out != "sh: foo: not found\r\n" {
+		if out := s.mimicShell("cam", "foo", telnetFiles{}); out != "sh: foo: not found\r\n" {
 			t.Fatalf("statisch erwartet: %q", out)
 		}
 	}
@@ -99,7 +99,7 @@ func TestMimicOffAndUnreachable(t *testing.T) {
 	}
 	srv.Close()
 	mimicOffUntil.Store(0)
-	if out := s.mimicShell("cam", "foo"); out != "sh: foo: not found\r\n" {
+	if out := s.mimicShell("cam", "foo", telnetFiles{}); out != "sh: foo: not found\r\n" {
 		t.Errorf("Hive nicht erreichbar: %q", out)
 	}
 }

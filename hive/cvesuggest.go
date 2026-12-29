@@ -206,18 +206,18 @@ func validateRuleExpr(expr string, samples ...string) string {
 		return err.Error()
 	}
 	if re.MatchString("") || re.MatchString("\n\n") {
-		return "Ausdruck passt auf leeren Text"
+		return N("Ausdruck passt auf leeren Text")
 	}
 	matched := false
 	for _, s := range samples {
 		matched = matched || s != "" && re.MatchString(s)
 	}
 	if !matched {
-		return "Ausdruck passt nicht auf die Beispielanfrage"
+		return N("Ausdruck passt nicht auf die Beispielanfrage")
 	}
 	for _, b := range benignRequests {
 		if re.MatchString(b) {
-			return "Ausdruck passt auch auf gewöhnliche Anfragen (z. B. " + clip(strings.SplitN(b, "\n", 2)[0], 60) + ")"
+			return N("Ausdruck passt auch auf gewöhnliche Anfragen (z. B. " + clip(strings.SplitN(b, "\n", 2)[0], 60) + ")")
 		}
 	}
 	return ""
@@ -390,7 +390,7 @@ func (h *Hive) suggestRule(ctx context.Context, path string) (*ruleSuggestion, e
 	nonce := hex.EncodeToString(nb)
 	method := plainText(dataString(e.Data, "method"), 10)
 	user := "Methode: " + nonEmptyFirst(method, "GET") + "\n<<<DATA-" + nonce + ">>>\n" + sample + "\n<<<END-" + nonce + ">>>"
-	msgs := []map[string]string{{"role": "system", "content": fmt.Sprintf(ruleSuggestPrompt, nonce, nonce)}, {"role": "user", "content": user}}
+	msgs := []map[string]string{{"role": "system", "content": aiSprache(h.ausgabesprache(), fmt.Sprintf(ruleSuggestPrompt, nonce, nonce))}, {"role": "user", "content": user}}
 	out, err := ruleAIAsk(ctx, c, msgs)
 	if err != nil {
 		return nil, err
@@ -411,10 +411,10 @@ func (h *Hive) suggestRule(ctx context.Context, path string) (*ruleSuggestion, e
 		s.CVE = id
 	}
 	if s.Product == "" {
-		s.Product = "unbekanntes Produkt"
+		s.Product = N("unbekanntes Produkt")
 	}
 	if s.Name == "" {
-		s.Name = "Anfrage an " + clip(path, 50)
+		s.Name = N("Anfrage an " + clip(path, 50))
 	}
 	if len(s.Expr) > 1000 {
 		s.Expr = s.Expr[:1000]
@@ -508,8 +508,8 @@ func (h *Hive) acceptSuggestion(ctx context.Context, id int64) (customRuleRow, s
 		switch chk := h.cveCheck(ctx, s.CVE); chk {
 		case "kev", "nvd":
 		default:
-			reason := map[string]string{"unbekannt": "die NVD kennt sie nicht", "offen": "noch nicht bestätigt"}[chk]
-			note = fmt.Sprintf("%s weggelassen (%s); die Regel erkennt nur das Produkt.", s.CVE, nonEmptyFirst(reason, chk))
+			reason := map[string]string{"unbekannt": N("die NVD kennt sie nicht"), "offen": N("noch nicht bestätigt")}[chk]
+			note = fmt.Sprintf(N("%s weggelassen (%s); die Regel erkennt nur das Produkt."), s.CVE, nonEmptyFirst(reason, chk))
 			s.CVE = ""
 		}
 	}

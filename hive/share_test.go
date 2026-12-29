@@ -606,7 +606,7 @@ func TestDShieldRound(t *testing.T) {
 		h.st.db.Exec(`INSERT INTO events(ts,type,src_ip,src_port,dst_port,service,username,password,data) VALUES(?,?,?,?,?,?,?,?,?)`,
 			time.Now().Add(-5*time.Minute).UnixMilli(), typ, ip, 40000, port, svc, user, pw, string(d))
 	}
-	ins("connect", "ftp", "203.0.113.50", 10021, "", "", nil)
+	ins("connect", "ftp", "203.0.113.50", 21, "", "", nil)
 	ins("connect", "sip", "203.0.113.51", 5060, "", "", nil)
 	ins("connect", "ssh", "192.168.178.20", 22, "", "", nil) // eigenes Netz
 	ins("connect", "ssh", "198.51.100.40", 22, "", "", nil)  // eigene öffentliche IP

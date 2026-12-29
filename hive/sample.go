@@ -83,7 +83,7 @@ func analyzeSample(b []byte) SampleInfo {
 	var si SampleInfo
 	switch {
 	case len(b) >= 20 && bytes.HasPrefix(b, []byte("\x7fELF")):
-		si.Type = "ELF-Programm (Linux)"
+		si.Type = N("ELF-Programm (Linux)")
 		var bo binary.ByteOrder = binary.LittleEndian
 		si.Endian = "Little-Endian"
 		if b[5] == 2 {
@@ -93,11 +93,11 @@ func analyzeSample(b []byte) SampleInfo {
 		m := bo.Uint16(b[18:20])
 		si.Arch = elfMachines[m]
 		if si.Arch == "" {
-			si.Arch = "unbekannt (" + hex.EncodeToString(b[18:20]) + ")"
+			si.Arch = N("unbekannt (" + hex.EncodeToString(b[18:20]) + ")")
 		}
 		si.Static = !bytes.Contains(b[:min(len(b), 4096)], []byte("/lib")) // kein Interpreter-Pfad im Kopfbereich
 	case bytes.HasPrefix(b, []byte("#!")):
-		si.Type = "Skript"
+		si.Type = N("Skript")
 		line, _, _ := bytes.Cut(b[:min(len(b), 200)], []byte("\n"))
 		si.Interpreter = clip(strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
@@ -106,15 +106,15 @@ func analyzeSample(b []byte) SampleInfo {
 			return r
 		}, strings.ToValidUTF8(string(line), "?")), 120)
 	case bytes.HasPrefix(b, []byte("\x1f\x8b")):
-		si.Type = "gzip-Archiv"
+		si.Type = N("gzip-Archiv")
 	case bytes.HasPrefix(b, []byte("PK\x03\x04")):
-		si.Type = "ZIP-Archiv"
+		si.Type = N("ZIP-Archiv")
 	case bytes.HasPrefix(b, []byte("MZ")):
-		si.Type = "Windows-Programm (PE)"
+		si.Type = N("Windows-Programm (PE)")
 	case len(b) > 0 && bytes.IndexByte(b[:min(len(b), 4096)], 0) < 0:
-		si.Type = "Text"
+		si.Type = N("Text")
 	default:
-		si.Type = "unbekannt"
+		si.Type = N("unbekannt")
 	}
 	if bytes.Contains(b, []byte("UPX!")) {
 		si.Packed = "UPX"

@@ -188,18 +188,18 @@ func throttled() string {
 	}
 	var p []string
 	if v&0x1 != 0 {
-		p = append(p, "Unterspannung")
+		p = append(p, N("Unterspannung"))
 	}
 	if v&0x2 != 0 || v&0x4 != 0 {
-		p = append(p, "Takt gedrosselt")
+		p = append(p, N("Takt gedrosselt"))
 	}
 	if v&0x8 != 0 {
-		p = append(p, "Temperaturgrenze")
+		p = append(p, N("Temperaturgrenze"))
 	}
 	if len(p) == 0 && v&0x50000 != 0 {
-		p = append(p, "seit dem Start schon einmal Unterspannung")
+		p = append(p, N("seit dem Start schon einmal Unterspannung"))
 	} else if len(p) == 0 && v&0xE0000 != 0 {
-		p = append(p, "seit dem Start schon einmal gedrosselt")
+		p = append(p, N("seit dem Start schon einmal gedrosselt"))
 	}
 	if len(p) == 0 {
 		return "ok"
@@ -233,7 +233,7 @@ func hwServices() ([]hwService, bool) {
 	if len(out) == 0 && os.Getenv("HIVE_JOURNAL") != "1" { // Docker: eigener Container
 		if n, ok := readInt(filepath.Join(hwSys, "fs/cgroup/memory.current")); ok {
 			lim, _ := readInt(filepath.Join(hwSys, "fs/cgroup/memory.max"))
-			out = append(out, hwService{Name: "container", Label: "Hive-Container", Bytes: n, Limit: lim})
+			out = append(out, hwService{Name: "container", Label: N("Hive-Container"), Bytes: n, Limit: lim})
 		}
 	}
 	return out, false
@@ -422,7 +422,7 @@ func rpiVolt() string {
 		}
 		switch readTrim(filepath.Join(d, "in0_lcrit_alarm")) {
 		case "1":
-			return "Unterspannung"
+			return N("Unterspannung")
 		case "0":
 			return "ok"
 		}

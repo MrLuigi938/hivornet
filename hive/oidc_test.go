@@ -745,10 +745,11 @@ func TestOIDCCallbackThrottled(t *testing.T) {
 	e := newOIDCEnv(t, nil)
 	codes := map[string]int{}
 	for i := 0; i < failsPerIP+2; i++ {
-		w := e.do("GET", "/api/oidc/callback?state=x&code=y", "")
+		state, _, c := e.begin(t, "login", nil) // gültiges Cookie, erfundener Code
+		w := e.callback(state, "erfunden", c)
 		codes[w.Header().Get("Location")]++
 	}
-	if codes["/?oidc=zu-viele"] != 2 || codes["/?oidc=abgelaufen"] != failsPerIP {
+	if codes["/?oidc=zu-viele"] != 2 {
 		t.Fatalf("Drossel: %v", codes)
 	}
 }

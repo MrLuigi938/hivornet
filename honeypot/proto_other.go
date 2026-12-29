@@ -300,6 +300,7 @@ func handleRedis(s *Session) {
 		return
 	}
 	br := bufio.NewReader(s.Conn)
+	var db redisDB // redisdb.go
 	for i := 0; i < 200; i++ {
 		s.ReadDeadline(120 * time.Second)
 		if kind, req := s.sniffForeign(br, true); kind != "" {
@@ -343,6 +344,12 @@ func handleRedis(s *Session) {
 			s.Tarpit([]byte("+"), drip)
 			return
 		}
+		if reply, ok := db.reply(cmd, args); ok {
+			if s.WriteString(reply) != nil {
+				return
+			}
+			continue
+		}
 		var reply string
 		switch cmd {
 		case "PING":
@@ -350,7 +357,7 @@ func handleRedis(s *Session) {
 			if len(args) > 1 {
 				reply = bulk(args[1])
 			}
-		case "AUTH", "SET", "SELECT", "FLUSHALL", "FLUSHDB", "SAVE", "SLAVEOF", "REPLICAOF", "CLIENT", "EXPIRE", "DEL":
+		case "AUTH", "SELECT", "SAVE", "SLAVEOF", "REPLICAOF", "CLIENT":
 			reply = "+OK\r\n"
 		case "BGSAVE":
 			reply = "+Background saving started\r\n"
@@ -368,14 +375,10 @@ func handleRedis(s *Session) {
 			} else {
 				reply = "+OK\r\n"
 			}
-		case "GET", "EVAL", "EVALSHA":
+		case "EVAL", "EVALSHA":
 			reply = "$-1\r\n"
-		case "KEYS", "COMMAND":
+		case "COMMAND":
 			reply = "*0\r\n"
-		case "SCAN":
-			reply = "*2\r\n$1\r\n0\r\n*0\r\n"
-		case "DBSIZE":
-			reply = fmt.Sprintf(":%d\r\n", redisKeys)
 		case "MODULE":
 			reply = "-ERR Error loading the extension. Please check the server logs.\r\n"
 		case "QUIT":

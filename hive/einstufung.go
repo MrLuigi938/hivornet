@@ -31,7 +31,11 @@ package main
 //        MODULE LOAD, EVAL, SET, FLUSHALL, SAVE …, siehe redisChanging);
 //     d) bei ADB, Kubernetes, Ollama und Elasticsearch: gemeldet werden dort nur Befehle mit
 //        Wirkung; bei MQTT nur "publish";
-//     e) bei jedem anderen Dienst nur, wenn in derselben Sitzung ein Login angenommen wurde.
+//     e) bei MongoDB nur Befehle, die Daten ändern oder löschen (mongoChanging); reine
+//        Bestandsabfragen (listDatabases, buildInfo …) zählen als Abtasten;
+//     f) bei den Web-Ködern "nextjs" und "ai-apps": Der Honeypot meldet dort nur Befehle, die
+//        der Angreifer über die Lücke zum Schein ausgeführt hat;
+//     g) bei jedem anderen Dienst nur, wenn in derselben Sitzung ein Login angenommen wurde.
 //  4. Sonst ist ein Befehl Protokoll-Geplänkel vor der Anmeldung: reine Abfragen und
 //     Handshakes (PING, INFO, EHLO, FEAT, AUTH TLS …, siehe probeWords) zählen als
 //     Abtasten, alles andere (USER/PASS-Folgen, MAIL FROM, unbekannte Befehle) als Versuche.
@@ -132,8 +136,10 @@ func eventKind(e *Event, loggedIn bool) evKind {
 			return kindForeign
 		case strings.TrimSpace(input) == "" && (e.Service == "ssh" || e.Service == "telnet"):
 			return kindProbe // Regel 1c: nur Enter
-		case commandExecuted(e.Service, input, loggedIn):
+		case commandExecuted(e.Service, input, loggedIn) || lureExecuted(e):
 			return kindExec
+		case e.Service == "mongodb" && mongoProbe[mongoCommand(input)]:
+			return kindProbe
 		case probeCommand(input):
 			return kindProbe
 		}
@@ -156,11 +162,54 @@ func commandExecuted(service, input string, loggedIn bool) bool {
 		return strings.HasPrefix(input, "publish ")
 	case "redis":
 		return redisChanging(input)
+	case "mongodb":
+		return mongoChanging[mongoCommand(input)]
 	case "ftp": // nach dem Login nur Hochladen, Löschen, Umbenennen, SITE
 		f := strings.Fields(strings.ToUpper(input))
 		return loggedIn && len(f) > 0 && ftpChanging[f[0]]
 	}
 	return loggedIn
+}
+
+// lureExecuted: Regel 3f (honeypot/lures_next.go, lures_ai.go, lures_mcp.go).
+func lureExecuted(e *Event) bool {
+	if e.Service != "http" && e.Service != "https" {
+		return false
+	}
+	l := dataString(e.Data, "lure")
+	return l == "nextjs" || l == "ai-apps"
+}
+
+// MongoDB-Befehle (klein geschrieben), die Daten, Konten oder Einstellungen ändern oder Code ausführen.
+var mongoChanging = map[string]bool{
+	"insert": true, "update": true, "delete": true, "findandmodify": true, "drop": true, "dropdatabase": true,
+	"create": true, "createindexes": true, "dropindexes": true, "deleteindexes": true, "renamecollection": true,
+	"collmod": true, "createuser": true, "updateuser": true, "dropuser": true, "createrole": true,
+	"grantrolestouser": true, "eval": true, "$eval": true, "mapreduce": true, "setparameter": true,
+	"shutdown": true, "fsync": true, "copydb": true, "clone": true, "applyops": true,
+}
+
+// mongoProbe: Bestandsabfragen ohne Blick in die Daten.
+var mongoProbe = map[string]bool{
+	"buildinfo": true, "listdatabases": true, "listcollections": true, "serverstatus": true, "hostinfo": true,
+	"getlog": true, "getcmdlineopts": true, "whatsmyuri": true, "connectionstatus": true, "getparameter": true,
+	"listcommands": true, "dbstats": true, "collstats": true, "replsetgetstatus": true, "top": true,
+}
+
+// mongoCommand: Name des Befehls, das erste Feld des Dokuments (`{"listDatabases":1,…}`).
+func mongoCommand(input string) string {
+	s, ok := strings.CutPrefix(strings.TrimSpace(input), "{")
+	if !ok {
+		return ""
+	}
+	if s, ok = strings.CutPrefix(strings.TrimSpace(s), `"`); !ok {
+		return ""
+	}
+	name, _, ok := strings.Cut(s, `"`)
+	if !ok {
+		return ""
+	}
+	return strings.ToLower(name)
 }
 
 // apiChanging: Befehle der HTTP-APIs (honeypot/proto_api.go), die etwas bewirken.

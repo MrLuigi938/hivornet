@@ -81,9 +81,7 @@ func parseQuery(q string) []qTerm {
 			continue
 		}
 		// Grenzen gegen teure Muster
-		if len(t.val) > 200 {
-			t.val = t.val[:200]
-		}
+		t.val = clip(t.val, 200)
 		if strings.Count(t.val, "*") > 8 {
 			t.val = strings.ReplaceAll(t.val, "*", "")
 		}

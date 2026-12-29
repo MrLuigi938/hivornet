@@ -76,7 +76,7 @@ html[data-skin="kacheln"] .kc-dock { position: sticky; top: 12px; z-index: 40; p
 html[data-skin="kacheln"] .kc-bar { max-width: 1400px; margin: 0 auto; height: 58px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 14px; border-radius: 99px;
   background: color-mix(in oklab, var(--surface) 84%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
   box-shadow: var(--shadow), 0 0 0 1px var(--border); }
-html[data-skin="kacheln"] .kc-bar .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: -.01em; font-size: 16px; color: var(--text); margin-right: 8px; white-space: nowrap; text-decoration: none; }
+html[data-skin="kacheln"] .kc-bar .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: -.01em; font-size: 16px; color: var(--text); margin-inline-end: 8px; white-space: nowrap; text-decoration: none; }
 html[data-skin="kacheln"] .kc-bar .brand img { width: 30px; height: 30px; padding: 4px; border-radius: 10px; background: linear-gradient(135deg, var(--kc-hero-a), var(--kc-hero-b)); }
 html[data-skin="kacheln"] .kc-pills { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 html[data-skin="kacheln"] .kc-pills::-webkit-scrollbar { display: none; }
@@ -105,7 +105,7 @@ html[data-skin="kacheln"] .kc-head .kc-editbtn { gap: 8px; }
 /* ---------- Bedienelemente auf allen Seiten: Kapseln ---------- */
 html[data-skin="kacheln"] .seg { border: 0; border-radius: 99px; padding: 4px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); gap: 2px; }
 html[data-skin="kacheln"] .seg button { border-radius: 99px; padding: 5px 13px; font-weight: 650; }
-html[data-skin="kacheln"] .seg button + button { border-left: 0; }
+html[data-skin="kacheln"] .seg button + button { border-inline-start: 0; }
 html[data-skin="kacheln"] .seg button.on { background: var(--kc-soft); color: var(--kc-accent-text); }
 html[data-skin="kacheln"] .btn { border-radius: 99px; padding: 7px 15px; font-weight: 650; border-color: var(--border); background: var(--surface); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 6px; }
 html[data-skin="kacheln"] .btn:hover { box-shadow: var(--shadow), 0 0 0 1px var(--accent); background: var(--surface); }
@@ -190,7 +190,7 @@ html[data-skin="kacheln"] .kc-delta .up { color: var(--sev3); font-weight: 650; 
 
 /* Verlauf */
 html[data-skin="kacheln"] .kc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; flex: none; }
-html[data-skin="kacheln"] .kc-legend a::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; }
+html[data-skin="kacheln"] .kc-legend a::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-inline-end: 6px; }
 html[data-skin="kacheln"] .kc-chartbox { flex: 1; min-height: 60px; position: relative; }
 html[data-skin="kacheln"] .kc-chart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 html[data-skin="kacheln"] .kc-chart text { fill: var(--muted); font-size: 10.5px; }
@@ -213,7 +213,7 @@ html[data-skin="kacheln"] .kc-fun { display: flex; flex-direction: column; gap: 
 html[data-skin="kacheln"] .kc-fun > div, html[data-skin="kacheln"] .kc-fun > a { display: grid; grid-template-columns: 5.6em 1fr 3.4em; gap: 10px; align-items: center; font-size: 13px; color: var(--text-2); }
 html[data-skin="kacheln"] .kc-fun .trk { height: 14px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 html[data-skin="kacheln"] .kc-fun .trk i { display: block; height: 100%; border-radius: 99px; background: var(--c); min-width: 6px; transition: width .5s; }
-html[data-skin="kacheln"] .kc-fun b { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+html[data-skin="kacheln"] .kc-fun b { text-align: end; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* Länder */
 html[data-skin="kacheln"] .kc-hbars { overflow: hidden; }
@@ -232,13 +232,13 @@ html[data-skin="kacheln"] .kc-donut ul { list-style: none; margin: 0; padding: 0
 html[data-skin="kacheln"] .kc-donut li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 html[data-skin="kacheln"] .kc-donut li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
 html[data-skin="kacheln"] .kc-donut li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-skin="kacheln"] .kc-donut li b { margin-left: auto; font-variant-numeric: tabular-nums; }
+html[data-skin="kacheln"] .kc-donut li b { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 
 /* Zugangsdaten */
 html[data-skin="kacheln"] .kc-cred { display: flex; flex-wrap: wrap; gap: 7px; overflow: hidden; align-content: flex-start; }
 html[data-skin="kacheln"] .kc-cred > span, html[data-skin="kacheln"] .kc-cred > a { background: var(--surface-2); border-radius: 12px; padding: 6px 11px; font-size: 12.5px; max-width: 100%; display: inline-flex; min-width: 0; }
 html[data-skin="kacheln"] .kc-cred .mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-html[data-skin="kacheln"] .kc-cred em { font-style: normal; color: var(--kc-accent-text); font-weight: 700; margin-left: 7px; white-space: nowrap; }
+html[data-skin="kacheln"] .kc-cred em { font-style: normal; color: var(--kc-accent-text); font-weight: 700; margin-inline-start: 7px; white-space: nowrap; }
 
 /* Karte füllt ihre Kachel; Bögen kommen aus charts.js (arcs: "spur") */
 html[data-skin="kacheln"] .kc-mapbox { flex: 1; min-height: 0; position: relative; border-radius: 16px; overflow: hidden; background: var(--surface-2); }
@@ -247,7 +247,7 @@ html[data-skin="kacheln"] .kc-mapbox .mapbox { aspect-ratio: auto; height: 100%;
 html[data-skin="kacheln"] .kc-mapbox .mapbox .hint { display: none; }
 html[data-skin="kacheln"] .kc-mapbox .mapbox .scale { left: auto; right: 12px; }
 html[data-skin="kacheln"] .kc-mapbox .country { stroke: var(--map-bg); }
-html[data-skin="kacheln"] .kc-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 4px; flex-wrap: wrap; z-index: 2; }
+html[data-skin="kacheln"] .kc-zoom { position: absolute; inset-inline-start: 10px; bottom: 10px; display: flex; gap: 4px; flex-wrap: wrap; z-index: 2; }
 html[data-skin="kacheln"] .kc-zoom button { padding: 5px 11px; border-radius: 99px; border: 0; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; font-weight: 650;
   background: color-mix(in oklab, var(--surface) 88%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 0 0 1px var(--border); }
 html[data-skin="kacheln"] .kc-zoom button:hover { background: var(--surface); }
@@ -310,7 +310,7 @@ html[data-skin="kacheln"] .is-dash .kc-main { padding-bottom: 120px; }
   html[data-skin="kacheln"] .kc-kpi .kc-th h2 { white-space: normal; line-height: 1.2; font-size: 13px; }
   html[data-skin="kacheln"] .kc-dock { padding: 0 8px; margin-top: 8px; top: 8px; }
   html[data-skin="kacheln"] .kc-bar { height: 52px; padding: 0 6px 0 8px; gap: 4px; }
-  html[data-skin="kacheln"] .kc-bar .brand { font-size: 0; gap: 0; margin-right: 2px; }
+  html[data-skin="kacheln"] .kc-bar .brand { font-size: 0; gap: 0; margin-inline-end: 2px; }
   html[data-skin="kacheln"] .kc-bar .livepill { display: none; }
   html[data-skin="kacheln"] .kc-pill { padding: 8px 11px; font-size: 13.5px; }
   html[data-skin="kacheln"] .kc-ib { width: 34px; height: 34px; }

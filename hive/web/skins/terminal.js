@@ -5,7 +5,8 @@
 // Alle übrigen Seiten bleiben die des Standards und werden nur über skins/terminal.css angepasst.
 // Befehle führen auf die echten Routen: #/attacks?q=… (Suchsprache hive/query.go),
 // #/attacker/<ip>, #/funde?f=<sha256>; der Zeitraum ist derselbe wie im Standard.
-import { h, mount, api, fmtNum, fmtTime, flag, store, ACTIVE_MS } from "../dom.js";
+import { LOCALE, _ } from "../i18n.js";
+import { h, mount, api, fmtNum, fmtTime, flag, store, ACTIVE_MS, fmtTagKurz, plural } from "../dom.js";
 import { worldMap, svcName, countryName } from "../charts.js";
 import { STUFE, STUFE_KURZ, liveAttacks } from "../attacks.js";
 import { state, loadDashboard, describe, TYPE_NAME, warningsBox, route } from "../app.js";
@@ -36,11 +37,11 @@ function bar(v, max, w) {
 function spark(vals, n = 16) {
   let v = (vals || []).map(Number);
   if (!v.length) return "▁".repeat(n);
-  if (v.length > n) { const k = v.length / n; v = Array.from({ length: n }, (_, i) => v.slice(Math.floor(i * k), Math.floor((i + 1) * k)).reduce((a, b) => a + b, 0)); }
+  if (v.length > n) { const k = v.length / n; v = Array.from({ length: n }, (leer, i) => v.slice(Math.floor(i * k), Math.floor((i + 1) * k)).reduce((a, b) => a + b, 0)); }
   const mx = Math.max(1, ...v);
   return v.map((x) => (x > 0 ? SPK[Math.min(7, Math.max(1, Math.ceil((x / mx) * 7)))] : "▁")).join("");
 }
-const stTag = (st, w = 12) => (st >= 0 ? h("span", { class: "t-st ts" + st, title: STUFE[st] + " (gerade aktiv)" }, pad(`[${st}] ${STUFE_KURZ[st].toUpperCase()}`, w)) : h("span", { class: "t-st" }, " ".repeat(w)));
+const stTag = (st, w = 12) => (st >= 0 ? h("span", { class: "t-st ts" + st, title: STUFE[st] + _(" (gerade aktiv)") }, pad(`[${st}] ${STUFE_KURZ[st].toUpperCase()}`, w)) : h("span", { class: "t-st" }, " ".repeat(w)));
 
 // Kasten mit Titel in der Rahmenzeile: ┌─ TITEL ──── rechts ─┐, Seiten aus │ (CSS, --t-rail)
 function box(title, body, o = {}) {
@@ -64,7 +65,7 @@ function measure(ref) {
 const colsOf = (el) => (el && el.clientWidth ? Math.max(12, Math.floor(el.clientWidth / CW)) : 60);
 
 // ---------- Farbe und CRT (nur dieser Browser) ----------
-const FARBEN = { gruen: "Phosphor-Grün", bernstein: "Bernstein" };
+const FARBEN = { gruen: _("Phosphor-Grün"), bernstein: _("Bernstein") };
 const farbe = () => (store("termFarbe") === "bernstein" ? "bernstein" : "gruen");
 const crt = () => store("termCrt") !== "0";
 const optSync = new Set(); // Bedienelemente unter Einstellungen → Darstellung nachziehen
@@ -77,12 +78,12 @@ function look() {
 function setFarbe(v, melden) {
   store("termFarbe", v === "bernstein" ? "bernstein" : "gruen");
   look();
-  if (melden) say(`Farbe: ${FARBEN[farbe()]}`, "ok");
+  if (melden) say(_`Farbe: ${FARBEN[farbe()]}`, "ok");
 }
 function setCrt(on, melden) {
   store("termCrt", on ? "1" : "0");
   look();
-  if (melden) say(`CRT-Effekt (Zeilenraster, Glühen) ${on ? "an" : "aus"}`, "ok");
+  if (melden) say(_`CRT-Effekt (Zeilenraster, Glühen) ${on ? _("an") : _("aus")}`, "ok");
 }
 const toggleFarbe = () => setFarbe(farbe() === "gruen" ? "bernstein" : "gruen", true);
 
@@ -97,8 +98,8 @@ function say(t, kind = "") {
 }
 function renderLage() {
   if (!R) return;
-  const text = lage.stufe >= 0 ? `LAGE ${SHADE[lage.stufe]} STUFE ${lage.stufe} ${STUFE_KURZ[lage.stufe].toUpperCase()}` : lage.t ? "LAGE: ruhig" : "";
-  const title = (lage.stufe >= 0 ? `Höchste Stufe der letzten 15 Minuten: ${STUFE[lage.stufe]}` : "Keine Angriffe in den letzten 15 Minuten") + ". " + zielTitel("active");
+  const text = lage.stufe >= 0 ? _`LAGE ${SHADE[lage.stufe]} STUFE ${lage.stufe} ${STUFE_KURZ[lage.stufe].toUpperCase()}` : lage.t ? _("LAGE: ruhig") : "";
+  const title = (lage.stufe >= 0 ? _`Höchste Stufe der letzten 15 Minuten: ${STUFE[lage.stufe]}` : _("Keine Angriffe in den letzten 15 Minuten")) + ". " + zielTitel("active");
   // Klick: die gerade aktiven Angriffe (wie "Aktiv (15 Min)" im Standard)
   mount(R.lage, text ? h("a", { class: "t-lagelink", href: ziel("active"), title }, text) : null);
   R.lage.title = "";
@@ -129,7 +130,7 @@ const rangeText = (v) => {
   const m = /^(\d+)([hdwm])$/.exec(v || "");
   if (!m) return v || "";
   const n = Number(m[1]);
-  return n + " " + { h: "Std", d: n === 1 ? "Tag" : "Tage", w: n === 1 ? "Woche" : "Wochen", m: n === 1 ? "Monat" : "Monate" }[m[2]];
+  return { h: _`${n} Std`, d: plural(n, "Tag", "Tage"), w: plural(n, "Woche", "Wochen"), m: plural(n, "Monat", "Monate") }[m[2]];
 };
 
 // Suche der Seite Angriffe um einen Feldfilter ergänzen. Auf der Seite Angriffe bleiben die
@@ -158,122 +159,122 @@ function zeit(arg) {
     const m = /^([1-9]\d{0,3})([a-z]+)$/.exec(a);
     if (m && UNIT[m[2]]) v = Math.min(Number(m[1]), RANGE_MAX[UNIT[m[2]]]) + UNIT[m[2]];
   }
-  if (!v) return say("Aufruf: /zeit 24h | 7d | 30d oder ein eigener Zeitraum wie 12h, 2w (Wochen), 3m (Monate)", "err");
+  if (!v) return say(_("Aufruf: /zeit 24h | 7d | 30d oder ein eigener Zeitraum wie 12h, 2w (Wochen), 3m (Monate)"), "err");
   state.range = v;
   store("range", v);
   store("attRange", v); // auch die Seite Angriffe
   const m = /^#\/attacks\?(.*)$/.exec(location.hash || "");
   const p = m ? new URLSearchParams(m[1]) : null;
   if (p && p.has("range")) { p.set("range", v); go("#/attacks?" + p); } else route();
-  say(`Zeitraum: letzte ${rangeText(v)}`, "ok");
+  say(_`Zeitraum: letzte ${rangeText(v)}`, "ok");
 }
 
 async function fund(arg) {
-  if (!arg) { go(ziel("funde")); return say("Funde: Was Angreifer nachladen wollten", "ok"); }
+  if (!arg) { go(ziel("funde")); return say(_("Funde: Was Angreifer nachladen wollten"), "ok"); }
   const q = arg.toLowerCase();
-  say(`Suche Fund „${arg}“ …`);
+  say(_`Suche Fund „${arg}“ …`);
   const d = await api("funde?range=30d").catch(() => null);
-  if (!d) return say("Funde gerade nicht abrufbar.", "err");
+  if (!d) return say(_("Funde gerade nicht abrufbar."), "err");
   const files = d.files || [];
   const f = files.find((x) => (x.sha256 || "").startsWith(q)) ||
     files.find((x) => [x.name, x.type, x.arch, (x.patterns || []).join(" "), (x.sources || []).join(" ")].join(" ").toLowerCase().includes(q));
-  if (!f) return say(`Kein Fund der letzten 30 Tage passt zu „${arg}“. /fund ohne Text öffnet die Funde.`, "err");
+  if (!f) return say(_`Kein Fund der letzten 30 Tage passt zu „${arg}“. /fund ohne Text öffnet die Funde.`, "err");
   go(fundZiel(f.sha256));
-  say(`Fallakte ${f.name || f.sha256.slice(0, 16)}`, "ok");
+  say(_`Fallakte ${f.name || f.sha256.slice(0, 16)}`, "ok");
 }
 
 function run(line) {
   line = String(line || "").trim();
   if (!line) return;
-  if (!line.startsWith("/")) { go("#/attacks?" + new URLSearchParams({ q: line })); return say(`Suche „${line}“ in den Angriffen`, "ok"); }
+  if (!line.startsWith("/")) { go("#/attacks?" + new URLSearchParams({ q: line })); return say(_`Suche „${line}“ in den Angriffen`, "ok"); }
   const [c0, ...rest] = line.split(/\s+/), c = c0.toLowerCase(), arg = rest.join(" ").trim();
   switch (c) {
     case "/ip": {
       const ip = arg.replace(/\*$/, "");
-      if (!ip || !/^[0-9a-f.:]+$/i.test(ip)) return say("Aufruf: /ip 1.2.3.4 öffnet das Profil, ein Anfang wie /ip 203.0. filtert die Angriffe", "err");
+      if (!ip || !/^[0-9a-f.:]+$/i.test(ip)) return say(_("Aufruf: /ip 1.2.3.4 öffnet das Profil, ein Anfang wie /ip 203.0. filtert die Angriffe"), "err");
       const voll = /^(\d{1,3}\.){3}\d{1,3}$/.test(ip) || (ip.includes(":") && (ip.includes("::") || ip.split(":").length === 8));
-      if (voll && !arg.endsWith("*")) { go(ipZiel(ip)); return say(`Profil von ${ip}`, "ok"); }
+      if (voll && !arg.endsWith("*")) { go(ipZiel(ip)); return say(_`Profil von ${ip}`, "ok"); }
       go(attHash("ip", `ip:${ip}*`));
-      return say(`Angriffe von Adressen, die mit ${ip} beginnen`, "ok");
+      return say(_`Angriffe von Adressen, die mit ${ip} beginnen`, "ok");
     }
     case "/land": {
-      if (!arg) return say("Aufruf: /land CN (Ländercode) oder /land China", "err");
+      if (!arg) return say(_("Aufruf: /land CN (Ländercode) oder /land China"), "err");
       const cc = /^[a-z]{2}$/i.test(arg) ? arg.toUpperCase() : null;
       go(attHash("country", "country:" + (cc || quote(arg))));
-      return say(cc ? `Angriffe aus ${countryName(cc)} (${cc})` : `Angriffe aus „${arg}“`, "ok");
+      return say(cc ? _`Angriffe aus ${countryName(cc)} (${cc})` : _`Angriffe aus „${arg}“`, "ok");
     }
     case "/stufe": {
-      if (!/^[0-4]$/.test(arg)) return say("Aufruf: /stufe 0 bis 4 zeigt Angriffe ab dieser Stufe", "err");
+      if (!/^[0-4]$/.test(arg)) return say(_("Aufruf: /stufe 0 bis 4 zeigt Angriffe ab dieser Stufe"), "err");
       const n = Number(arg);
       go(attHash("stufe", n ? "stufe>=" + n : ""));
-      return say(n ? `Angriffe ab Stufe ${n} (${STUFE[n]})` : "Angriffe aller Stufen", "ok");
+      return say(n ? _`Angriffe ab Stufe ${n} (${STUFE[n]})` : _("Angriffe aller Stufen"), "ok");
     }
     case "/dienst": {
       const sv = arg.toLowerCase();
-      if (!/^[a-z0-9-]{1,30}$/.test(sv)) return say("Aufruf: /dienst ssh (auch telnet, http, redis …)", "err");
+      if (!/^[a-z0-9-]{1,30}$/.test(sv)) return say(_("Aufruf: /dienst ssh (auch telnet, http, redis …)"), "err");
       go(attHash("service", "service:" + sv));
-      return say(`Angriffe auf ${svcName(sv)}`, "ok");
+      return say(_`Angriffe auf ${svcName(sv)}`, "ok");
     }
     case "/suche":
-      if (!arg) return say("Aufruf: /suche text (Freitext geht auch ohne /suche)", "err");
+      if (!arg) return say(_("Aufruf: /suche text (Freitext geht auch ohne /suche)"), "err");
       go("#/attacks?" + new URLSearchParams({ q: arg }));
-      return say(`Suche „${arg}“ in den Angriffen`, "ok");
+      return say(_`Suche „${arg}“ in den Angriffen`, "ok");
     case "/clear":
       go("#/attacks");
-      return say("Filter gelöscht", "ok");
+      return say(_("Filter gelöscht"), "ok");
     case "/fund": return fund(arg);
     case "/zeit": return zeit(arg);
     case "/seite": {
       const a = norm(arg);
       const s = a && (SEITEN.find(([n]) => n === a) || SEITEN.find(([n]) => n.startsWith(a)));
-      if (!s) return say("Unbekannte Seite. Möglich: " + SEITEN.map(([n]) => n).join(", "), "err");
+      if (!s) return say(_("Unbekannte Seite. Möglich: ") + SEITEN.map(([n]) => n).join(", "), "err");
       go(s[1]);
-      return say("Seite " + s[0], "ok");
+      return say(_("Seite ") + s[0], "ok");
     }
     case "/farbe": {
       const a = norm(arg);
       if (!a) return toggleFarbe();
       if (a.startsWith("gr")) return setFarbe("gruen", true);
       if (a.startsWith("be") || a === "amber") return setFarbe("bernstein", true);
-      return say("Aufruf: /farbe gruen | bernstein", "err");
+      return say(_("Aufruf: /farbe gruen | bernstein"), "err");
     }
     case "/crt": {
       const a = arg.toLowerCase();
-      if (a && !["an", "ein", "aus"].includes(a)) return say("Aufruf: /crt an | aus", "err");
+      if (a && !["an", "ein", "aus"].includes(a)) return say(_("Aufruf: /crt an | aus"), "err");
       return setCrt(a ? a !== "aus" : !crt(), true);
     }
     case "/hilfe": case "/help": case "/?":
       return help(true);
   }
-  say(`Unbekannter Befehl ${c0}. /hilfe zeigt alle Befehle.`, "err");
+  say(_`Unbekannter Befehl ${c0}. /hilfe zeigt alle Befehle.`, "err");
 }
 
 // ---------- Hilfe (F1, Taste 1 oder ?) ----------
 function helpBody() {
   const row = (a, b) => h("div", { class: "t-hrow" }, h("span", null, a), h("span", null, b));
   return [
-    box("HILFE · TASTEN", [
-      row("1 … 9, 0", "Seite wechseln wie in der Fußzeile (auch F1–F4, F6–F10; F5 lädt neu)"),
-      row("/", "in die Befehlszeile springen; Esc verlässt sie"),
-      row("Tab · ↑ ↓", "Befehl ergänzen · frühere Eingaben"),
-      row("? oder H", "diese Hilfe; Esc schließt sie"),
-      row("F oder 0", "Farbe: Phosphor-Grün oder Bernstein"),
-      row("C", "CRT-Effekt (Zeilenraster, Glühen) an oder aus"),
-      row("P (Übersicht)", "Live-Log anhalten und fortsetzen"),
+    box(_("HILFE · TASTEN"), [
+      row("1 … 9, 0", _("Seite wechseln wie in der Fußzeile (auch F1–F4, F6–F10; F5 lädt neu)")),
+      row("/", _("in die Befehlszeile springen; Esc verlässt sie")),
+      row(_("Tab · ↑ ↓"), _("Befehl ergänzen · frühere Eingaben")),
+      row(_("? oder H"), _("diese Hilfe; Esc schließt sie")),
+      row(_("F oder 0"), _("Farbe: Phosphor-Grün oder Bernstein")),
+      row("C", _("CRT-Effekt (Zeilenraster, Glühen) an oder aus")),
+      row(_("P (Übersicht)"), _("Live-Log anhalten und fortsetzen")),
     ], { dbl: true }),
-    box("HILFE · BEFEHLE", [
-      row("/ip 1.2.3.4", "Profil der Adresse; ein Anfang (/ip 203.0.) filtert die Angriffe"),
-      row("/land CN", "Angriffe aus einem Land (Kürzel oder Name)"),
-      row("/stufe 3", "Angriffe ab Stufe 3 (0 bis 4)"),
-      row("/dienst ssh", "Angriffe auf einen Dienst"),
-      row("/fund sora", "Fallakte einer Datei (Name, Hash-Anfang, Typ); ohne Text: Funde"),
-      row("/zeit 7d", "Zeitraum: 24h, 7d, 30d oder eigener wie 12h, 2w, 3m"),
-      row("/seite angriffe", "Seite öffnen: " + SEITEN.map(([n]) => n).filter((n) => n !== "dashboard" && n !== "feed").join(", ")),
-      row("/farbe bernstein", "Farbe: gruen oder bernstein"),
-      row("/crt aus", "Zeilenraster und Glühen an oder aus"),
-      row("/clear", "Filter der Seite Angriffe löschen"),
-      row("Text ohne /", "Suche in den Angriffen, auch mit Feldern wie service:ssh stufe>=3"),
-      row("", "/ip, /land, /stufe und /dienst ergänzen auf der Seite Angriffe die vorhandene Suche."),
+    box(_("HILFE · BEFEHLE"), [
+      row("/ip 1.2.3.4", _("Profil der Adresse; ein Anfang (/ip 203.0.) filtert die Angriffe")),
+      row("/land CN", _("Angriffe aus einem Land (Kürzel oder Name)")),
+      row("/stufe 3", _("Angriffe ab Stufe 3 (0 bis 4)")),
+      row("/dienst ssh", _("Angriffe auf einen Dienst")),
+      row("/fund sora", _("Fallakte einer Datei (Name, Hash-Anfang, Typ); ohne Text: Funde")),
+      row("/zeit 7d", _("Zeitraum: 24h, 7d, 30d oder eigener wie 12h, 2w, 3m")),
+      row("/seite angriffe", _("Seite öffnen: ") + SEITEN.map(([n]) => n).filter((n) => n !== "dashboard" && n !== "feed").join(", ")),
+      row("/farbe bernstein", _("Farbe: gruen oder bernstein")),
+      row("/crt aus", _("Zeilenraster und Glühen an oder aus")),
+      row("/clear", _("Filter der Seite Angriffe löschen")),
+      row(_("Text ohne /"), _("Suche in den Angriffen, auch mit Feldern wie service:ssh stufe>=3")),
+      row("", _("/ip, /land, /stufe und /dienst ergänzen auf der Seite Angriffe die vorhandene Suche.")),
     ], { dbl: true }),
   ];
 }
@@ -310,13 +311,13 @@ export function shell(app, teile) {
   const hist = [];
   let hi = -1;
   const input = h("input", { id: "t-cmd", type: "text", autocomplete: "off", spellcheck: "false", autocapitalize: "off", enterkeyhint: "go",
-    placeholder: "/ip 1.2.3.4   /land CN   /stufe 3   /hilfe   oder Suchtext",
-    "aria-label": "Befehlszeile: Befehl oder Suchtext, /hilfe zeigt alle Befehle" });
+    placeholder: _("/ip 1.2.3.4   /land CN   /stufe 3   /hilfe   oder Suchtext"),
+    "aria-label": _("Befehlszeile: Befehl oder Suchtext, /hilfe zeigt alle Befehle") });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { input.value = ""; input.blur(); }
     else if (e.key === "Tab" && input.value.startsWith("/") && !input.value.includes(" ")) {
       const m = CMDS.filter((x) => x.startsWith(input.value.toLowerCase()));
-      if (m.length) { e.preventDefault(); input.value = m[0] + " "; if (m.length > 1) say("Möglich: " + m.join("  ")); }
+      if (m.length) { e.preventDefault(); input.value = m[0] + " "; if (m.length > 1) say(_("Möglich: ") + m.join("  ")); }
     } else if (e.key === "ArrowUp") { e.preventDefault(); if (hi < hist.length - 1) input.value = hist[++hi]; }
     else if (e.key === "ArrowDown") { e.preventDefault(); input.value = hi > 0 ? hist[--hi] : ((hi = -1), ""); }
   });
@@ -327,20 +328,20 @@ export function shell(app, teile) {
     hi = -1;
     input.value = "";
     run(v);
-  } }, h("label", { for: "t-cmd" }, "hive>"), input, h("span", { class: "keys" }, "Tab ergänzt · ↑ frühere · / springt hierher"));
+  } }, h("label", { for: "t-cmd" }, "hive>"), input, h("span", { class: "keys" }, _("Tab ergänzt · ↑ frühere · / springt hierher")));
   const msg = h("div", { class: "t-msg", role: "status", "aria-live": "polite" });
 
   // Fußzeile wie bei mc: Zahl und Name, anklickbar
-  const keys = [[1, "Hilfe", null, () => help()], ...teile.nav.slice(0, 8).map(([href, label], i) => [i + 2, label, href]), [10, "Farbe", null, toggleFarbe]];
-  const fk = h("nav", { class: "t-fkeys", "aria-label": "Seiten und Tasten" }, keys.map(([n, label, href, fn]) => {
+  const keys = [[1, _("Hilfe"), null, () => help()], ...teile.nav.slice(0, 8).map(([href, label], i) => [i + 2, label, href]), [10, _("Farbe"), null, toggleFarbe]];
+  const fk = h("nav", { class: "t-fkeys", "aria-label": _("Seiten und Tasten") }, keys.map(([n, label, href, fn]) => {
     const key = n === 10 ? "0" : String(n);
-    const attrs = { title: `${label}: Taste ${key}${n !== 5 ? " oder F" + n : ""}`, "aria-keyshortcuts": n !== 5 ? `${key} F${n}` : key };
+    const attrs = { title: _`${label}: Taste ${key}${n !== 5 ? _(" oder F") + n : ""}`, "aria-keyshortcuts": n !== 5 ? `${key} F${n}` : key };
     const kids = [h("b", { "aria-hidden": "true" }, String(n)), h("span", null, label)];
     return href ? h("a", { ...attrs, href, "data-navlink": "" }, kids) : h("button", { ...attrs, type: "button", onclick: fn }, kids);
   }));
 
-  const helpBox = h("section", { class: "t-help", hidden: true, role: "dialog", "aria-label": "Hilfe: Tasten und Befehle" },
-    h("div", { class: "t-help-in" }, helpBody(), h("div", { class: "t-help-ft" }, h("button", { type: "button", class: "t-btn", onclick: () => help(false) }, "[Esc] Schließen"))));
+  const helpBox = h("section", { class: "t-help", hidden: true, role: "dialog", "aria-label": _("Hilfe: Tasten und Befehle") },
+    h("div", { class: "t-help-in" }, helpBody(), h("div", { class: "t-help-ft" }, h("button", { type: "button", class: "t-btn", onclick: () => help(false) }, _("[Esc] Schließen")))));
 
   const root = h("div", { class: "t-app" },
     h("header", { class: "t-head" },
@@ -356,7 +357,7 @@ export function shell(app, teile) {
   root.style.setProperty("--t-rail2", '"' + "║\\A".repeat(240) + '"');
   mount(app, root);
 
-  const tick = () => { clock.textContent = new Date().toLocaleTimeString("de-DE"); };
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString(LOCALE); };
   tick();
   const onKey = (e) => {
     if (!R || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -382,7 +383,7 @@ export function shell(app, teile) {
     timers: [setInterval(tick, 1000), setInterval(pollLage, 120000)] };
   renderLage();
   setTimeout(pollLage, 1500);
-  say("Willkommen. 1 oder ? zeigt Tasten und Befehle, / öffnet die Befehlszeile.");
+  say(_("Willkommen. 1 oder ? zeigt Tasten und Befehle, / öffnet die Befehlszeile."));
   return { main, top };
 }
 
@@ -397,7 +398,7 @@ export function onRoute({ navHash }) {
 
 // ---------- Einhängepunkt: eigene Einstellungen (Einstellungen → Darstellung) ----------
 export function einstellungen() {
-  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Farbe des Terminals" },
+  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": _("Farbe des Terminals") },
     Object.entries(FARBEN).map(([v, l]) => h("button", { type: "button", role: "radio", "data-v": v, onclick: () => setFarbe(v) }, l)));
   const cb = h("input", { type: "checkbox", onchange: (e) => setCrt(e.target.checked) });
   let shown = false;
@@ -410,9 +411,9 @@ export function einstellungen() {
   optSync.add(sync);
   sync();
   return h("div", { class: "t-opts" },
-    h("div", { class: "t-opt" }, h("span", { class: "t-optl" }, "Terminal-Farbe"), seg),
-    h("label", { class: "inline" }, cb, "CRT-Effekt: feines Zeilenraster und leichtes Glühen"),
-    h("div", { class: "help" }, "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten."));
+    h("div", { class: "t-opt" }, h("span", { class: "t-optl" }, _("Terminal-Farbe")), seg),
+    h("label", { class: "inline" }, cb, _("CRT-Effekt: feines Zeilenraster und leichtes Glühen")),
+    h("div", { class: "help" }, _("Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.")));
 }
 
 // ---------- Einhängepunkt: Aufräumen beim Wechsel auf ein anderes Theme ----------
@@ -430,16 +431,16 @@ export function cleanup() {
 // ---------- Übersicht ----------
 const fmtAx = (ms, span) => {
   const d = new Date(ms);
-  return span > 2 * 86400e3 ? `${d.getDate()}.${d.getMonth() + 1}.` : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return span > 2 * 86400e3 ? fmtTagKurz(d) : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 };
-const stepText = (ms) => (ms >= 86400e3 ? `${Math.round(ms / 86400e3)} Tag${ms >= 2 * 86400e3 ? "e" : ""}` : ms >= 3600e3 ? `${Math.round(ms / 3600e3)} Std` : `${Math.round(ms / 60e3)} Min`);
+const stepText = (ms) => (ms >= 86400e3 ? plural(Math.round(ms / 86400e3), "Tag", "Tage") : ms >= 3600e3 ? _`${Math.round(ms / 3600e3)} Std` : _`${Math.round(ms / 60e3)} Min`);
 
 // Gestapelter Verlauf als Text: Schraffur je Stufe (· ░ ▒ ▓ █), höchste Stufe oben
 function stackLines(ov, cols, r = "24h") {
   let d = ov.hist.map((c) => [0, 1, 2, 3, 4].map((k) => Number(c[k] || 0)));
   const avail = Math.max(10, cols - 8);
   const merge = Math.max(1, Math.ceil(d.length / avail));
-  if (merge > 1) d = Array.from({ length: Math.ceil(d.length / merge) }, (_, i) => d.slice(i * merge, (i + 1) * merge).reduce((a, b) => a.map((x, k) => x + b[k]), [0, 0, 0, 0, 0]));
+  if (merge > 1) d = Array.from({ length: Math.ceil(d.length / merge) }, (leer, i) => d.slice(i * merge, (i + 1) * merge).reduce((a, b) => a.map((x, k) => x + b[k]), [0, 0, 0, 0, 0]));
   const n = d.length, cw = Math.max(1, Math.min(3, Math.floor(avail / n)));
   const tot = d.map((a) => a.reduce((x, y) => x + y, 0)), top = Math.max(4, Math.ceil(Math.max(...tot) / 4) * 4), ROWS = 8;
   const out = [];
@@ -466,8 +467,8 @@ function stackLines(ov, cols, r = "24h") {
     for (let j = 0; j < t.length && 8 + i * cw + j < lab.length; j++) lab[8 + i * cw + j] = t[j];
   }
   out.push(ln(dim(lab.join("").trimEnd())));
-  out.push(ln(...STUFE_KURZ.flatMap((st, i) => [h("a", { class: "t-lnk", href: stufeZiel(i, r), title: STUFE[i] + ": Klick zeigt die Angriffe dieser Stufe" }, h("span", { class: "tc" + i }, SHADE[i]), dim(" " + st)), dim("  ")])));
-  out.push(h("a", { class: "ln t-row", href: ziel("attacks", r), title: zielTitel("attacks") }, "→ Alle Angriffe"));
+  out.push(ln(...STUFE_KURZ.flatMap((st, i) => [h("a", { class: "t-lnk", href: stufeZiel(i, r), title: STUFE[i] + _(": Klick zeigt die Angriffe dieser Stufe") }, h("span", { class: "tc" + i }, SHADE[i]), dim(" " + st)), dim("  ")])));
+  out.push(h("a", { class: "ln t-row", href: ziel("attacks", r), title: zielTitel("attacks") }, _("→ Alle Angriffe")));
   return { lines: out, step: ov.step * merge };
 }
 
@@ -481,12 +482,12 @@ export async function dashboard(el, ctx, d0) {
 
   const warn = h("div", { class: "t-warn" });
   const kpis = h("div", { class: "t-kpis" });
-  const chartEl = h("div", { class: "t-chart", role: "img", "aria-label": "Verlauf der Angriffe nach Stufe" });
-  const chartRight = h("span", null, "Angriffe");
+  const chartEl = h("div", { class: "t-chart", role: "img", "aria-label": _("Verlauf der Angriffe nach Stufe") });
+  const chartRight = h("span", null, _("Angriffe"));
   const svcEl = h("div", { class: "t-list" }), topEl = h("div", { class: "t-list" }), landEl = h("div", { class: "t-list" }), funEl = h("div", { class: "t-list" });
 
   // ---- Live-Log: neueste Zeile unten, folgt, solange ganz unten gelesen wird ----
-  const logEl = h("div", { class: "t-log", role: "log", "aria-label": "Live-Feed", "aria-live": "off", tabindex: "0" });
+  const logEl = h("div", { class: "t-log", role: "log", "aria-label": _("Live-Feed"), "aria-live": "off", tabindex: "0" });
   const buf = [];
   let follow = true, paused = false;
   logEl.addEventListener("scroll", () => { follow = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 30; });
@@ -494,12 +495,12 @@ export async function dashboard(el, ctx, d0) {
   const lgLine = (e, fresh) => {
     const st = stufeOf.get(e.src_ip) ?? 0;
     const text = `${fmtTime(e.ts)} ${SHADE[st]}${st} ${pad(svcName(e.service || "").toUpperCase(), 6)} ${pad(e.src_ip, 15)} ${pad(e.country || "--", 2)} ${pad(String(TYPE_NAME[e.type] || e.type).toLowerCase(), 10)} ${plain(describe(e))}`;
-    return h("a", { class: "lg ts" + st + (fresh ? " new" : ""), href: ipZiel(e.src_ip), title: `${STUFE[st]} · Klick öffnet das Profil von ${e.src_ip}` }, text);
+    return h("a", { class: "lg ts" + st + (fresh ? " new" : ""), href: ipZiel(e.src_ip), title: _`${STUFE[st]} · Klick öffnet das Profil von ${e.src_ip}` }, text);
   };
   const toBottom = () => { logEl.scrollTop = logEl.scrollHeight; };
   const fillLog = () => {
     const rows = buf.filter(showable).slice(-200);
-    mount(logEl, rows.length ? rows.map((e) => lgLine(e, false)) : h("div", { class: "lg t-d" }, "Warte auf Ereignisse …"));
+    mount(logEl, rows.length ? rows.map((e) => lgLine(e, false)) : h("div", { class: "lg t-d" }, _("Warte auf Ereignisse …")));
     toBottom();
     follow = true;
   };
@@ -512,13 +513,13 @@ export async function dashboard(el, ctx, d0) {
     while (logEl.children.length > 200) logEl.firstChild.remove();
     if (follow) toBottom();
   };
-  const pauseBtn = h("button", { type: "button", class: "t-btn", "aria-pressed": "false", title: "Live-Log anhalten (Taste P)" }, "[P] Pause");
+  const pauseBtn = h("button", { type: "button", class: "t-btn", "aria-pressed": "false", title: _("Live-Log anhalten (Taste P)") }, _("[P] Pause"));
   const togglePause = () => {
     paused = !paused;
-    pauseBtn.textContent = paused ? "[P] Weiter" : "[P] Pause";
+    pauseBtn.textContent = paused ? _("[P] Weiter") : _("[P] Pause");
     pauseBtn.setAttribute("aria-pressed", String(paused));
     if (!paused) fillLog();
-    say(paused ? "Live-Log angehalten (P setzt fort)" : "Live-Log läuft", "ok");
+    say(paused ? _("Live-Log angehalten (P setzt fort)") : _("Live-Log läuft"), "ok");
   };
   pauseBtn.addEventListener("click", togglePause);
   if (R) R.pause = togglePause;
@@ -532,18 +533,18 @@ export async function dashboard(el, ctx, d0) {
       const v = Number(ser.totals[key] || 0), p = Number(ser.prev[key] || 0), delta = p ? Math.round(((v - p) / p) * 100) : null;
       const big = h("div", { class: "bg num" }, fmtNum(v));
       if (key === "connect") live.connect = { el: big, n: v };
-      return h("a", { class: "t-kp", href: ziel(key, r), title: (p ? `Zeitraum davor: ${fmtNum(p)}. ` : "") + zielTitel(key) + "." },
+      return h("a", { class: "t-kp", href: ziel(key, r), title: (p ? _`Zeitraum davor: ${fmtNum(p)}. ` : "") + zielTitel(key) + "." },
         h("div", { class: "lb" }, label), big,
         h("div", { class: "sk", "aria-hidden": "true" }, spark(ser.series[key], 16)),
         h("div", { class: "sb" }, sub || "", delta ? `${sub ? " " : ""}${delta > 0 ? "▲" : "▼"}${Math.abs(delta)} %` : ""));
     };
     mount(kpis,
-      kp("connect", "Verbindungen"),
-      kp("ips", "Angreifer-IPs", `${fmtNum(d.countries.length)} Länder`),
-      kp("login", "Login-Versuche"),
-      kp("request", "Web-Anfragen"),
-      kp("success", "Logins angenommen"),
-      kp("fetch", "Nachladeversuche"));
+      kp("connect", _("Verbindungen")),
+      kp("ips", _("Angreifer-IPs"), _`${fmtNum(d.countries.length)} Länder`),
+      kp("login", _("Login-Versuche")),
+      kp("request", _("Web-Anfragen")),
+      kp("success", _("Logins angenommen")),
+      kp("fetch", _("Nachladeversuche")));
   }
   // alles, was von der Kastenbreite abhängt
   function layout() {
@@ -552,36 +553,36 @@ export async function dashboard(el, ctx, d0) {
     if (ov && ov.hist && ov.hist.length && ov.hist.some((c) => c.some(Number))) {
       const { lines, step } = stackLines(ov, colsOf(chartEl), r);
       mount(chartEl, lines);
-      chartRight.textContent = "Angriffe je " + stepText(step);
-      chartEl.setAttribute("aria-label", "Verlauf der Angriffe nach Stufe. Im Zeitraum: " + STUFE.map((s, i) => `${s} ${fmtNum((ov.stufen || [])[i] || 0)}`).join(", "));
-    } else mount(chartEl, ln(dim(ov ? "Keine Angriffe im Zeitraum." : "Lade …")));
+      chartRight.textContent = _("Angriffe je ") + stepText(step);
+      chartEl.setAttribute("aria-label", _("Verlauf der Angriffe nach Stufe. Im Zeitraum: ") + STUFE.map((s, i) => `${s} ${fmtNum((ov.stufen || [])[i] || 0)}`).join(", "));
+    } else mount(chartEl, ln(dim(ov ? _("Keine Angriffe im Zeitraum.") : _("Lade …"))));
     // Dienste nach Anteil der Verbindungen
     const bySvc = new Map();
     for (const p of d.ports) bySvc.set(p.label || "other", (bySvc.get(p.label || "other") || 0) + Number(p.n || 0));
     const sv = [...bySvc].sort((a, b) => b[1] - a[1]).slice(0, 8), tot = Math.max(1, sv.reduce((t, [, n]) => t + n, 0)), mx = sv.length ? sv[0][1] : 1;
     const bwS = Math.max(4, colsOf(svcEl) - 11 - 16);
-    mount(svcEl, sv.length ? sv.map(([k, n]) => h("a", { class: "ln t-row", href: dienst(k, r), title: `Angriffe auf ${svcName(k)}` },
-      pad(svcName(k), 10) + " ", bar(n, mx, bwS), dim(` ${padL(Math.round((n / tot) * 100), 3)} % ${padL(fmtNum(n), 8)}`))) : ln(dim("Noch keine Verbindungen.")));
+    mount(svcEl, sv.length ? sv.map(([k, n]) => h("a", { class: "ln t-row", href: dienst(k, r), title: _`Angriffe auf ${svcName(k)}` },
+      pad(svcName(k), 10) + " ", bar(n, mx, bwS), dim(` ${padL(Math.round((n / tot) * 100), 3)} % ${padL(fmtNum(n), 8)}`))) : ln(dim(_("Noch keine Verbindungen."))));
     // Herkunft nach Land
     const tc = d.countries.slice(0, 8), tm = tc.length ? Number(tc[0].n) : 1;
     const bwL = Math.max(4, colsOf(landEl) - 3 - 3 - 16 - 10);
-    mount(landEl, tc.length ? tc.map((c) => h("a", { class: "ln t-row", href: land(c.key, r), title: `Angriffe aus ${c.label || countryName(c.key)}` },
-      flag(c.key) || " ", " ", pad(c.key, 3), pad(c.label || countryName(c.key), 15) + " ", bar(Number(c.n), tm, bwL), dim(" " + padL(fmtNum(c.n), 8)))) : ln(dim("Keine Herkunft im Zeitraum.")));
+    mount(landEl, tc.length ? tc.map((c) => h("a", { class: "ln t-row", href: land(c.key, r), title: _`Angriffe aus ${c.label || countryName(c.key)}` },
+      flag(c.key) || " ", " ", pad(c.key, 3), pad(c.label || countryName(c.key), 15) + " ", bar(Number(c.n), tm, bwL), dim(" " + padL(fmtNum(c.n), 8)))) : ln(dim(_("Keine Herkunft im Zeitraum."))));
     // Funde: Trichter
     const f = fu && fu.funnel;
-    if (!f) mount(funEl, ln(dim(fu === null ? "Lade …" : "Funde gerade nicht abrufbar.")));
+    if (!f) mount(funEl, ln(dim(fu === null ? _("Lade …") : _("Funde gerade nicht abrufbar."))));
     else {
       const mxn = Math.max(1, f.seen || 0), bwF = Math.max(4, colsOf(funEl) - 16 - 10);
       const st = (l, n) => h("a", { class: "ln t-row", href: ziel("funde"), title: zielTitel("funde") }, pad(l, 15) + " ", bar(n, mxn, bwF), h("span", { class: "num" }, " " + padL(fmtNum(n), 8)));
-      mount(funEl, st("Adressen", f.seen || 0), st("geholt", f.fetched || 0), st("Schadsoftware", f.malware || 0),
-        st("gemeldet", (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)), h("a", { class: "ln t-row", href: ziel("funde"), title: zielTitel("funde") }, "→ Funde und Fallakten"));
+      mount(funEl, st(_("Adressen"), f.seen || 0), st(_("geholt"), f.fetched || 0), st(_("Schadsoftware"), f.malware || 0),
+        st(_("gemeldet"), (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)), h("a", { class: "ln t-row", href: ziel("funde"), title: zielTitel("funde") }, _("→ Funde und Fallakten")));
     }
   }
   // Top-Angreifer (Stufe nur für gerade aktive bekannt)
   function fillTop() {
-    mount(topEl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("a", { class: "t-top-row", href: ipZiel(x.key), title: `Profil von ${x.key}` },
+    mount(topEl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("a", { class: "t-top-row", href: ipZiel(x.key), title: _`Profil von ${x.key}` },
       dim(padL(i + 1, 2)), h("span", null, flag(x.label) || pad(x.label || "", 2)), h("span", { class: "ip" }, x.key), h("span", { class: "num" }, padL(fmtNum(x.n), 7)),
-      stTag(stufeOf.has(x.key) ? stufeOf.get(x.key) : -1))) : ln(dim("Keine Angreifer im Zeitraum.")));
+      stTag(stufeOf.has(x.key) ? stufeOf.get(x.key) : -1))) : ln(dim(_("Keine Angreifer im Zeitraum."))));
   }
   function fill() {
     mount(warn, warningsBox(d.sys && d.sys.warnings, true));
@@ -605,16 +606,16 @@ export async function dashboard(el, ctx, d0) {
   mount(el, h("div", { class: "t-dash" },
     warn,
     h("div", { class: "t-col" },
-      box("KENNZAHLEN", kpis, { right: "letzte " + rangeText(r) }),
-      box("VERLAUF NACH STUFE", chartEl, { right: chartRight }),
-      box("DIENSTE", svcEl, { right: "Anteil Verbindungen", cls: "grow" })),
+      box(_("KENNZAHLEN"), kpis, { right: _`letzte ${rangeText(r)}` }),
+      box(_("VERLAUF NACH STUFE"), chartEl, { right: chartRight }),
+      box(_("DIENSTE"), svcEl, { right: _("Anteil Verbindungen"), cls: "grow" })),
     h("div", { class: "t-col" },
-      box("HERKUNFT · KARTE", mapBody, { right: "Rad: Zoom" }),
-      box("TOP-ANGREIFER", topEl, { right: "Verbindungen" }),
-      box("HERKUNFT NACH LAND", landEl, { cls: "grow" })),
+      box(_("HERKUNFT · KARTE"), mapBody, { right: _("Rad: Zoom") }),
+      box(_("TOP-ANGREIFER"), topEl, { right: _("Verbindungen") }),
+      box(_("HERKUNFT NACH LAND"), landEl, { cls: "grow" })),
     h("div", { class: "t-col" },
-      box("LIVE-LOG", logEl, { right: pauseBtn, cls: "grow on t-logbox" }),
-      box("FUNDE", funEl, { right: "Nachlade-Adressen" }))));
+      box(_("LIVE-LOG"), logEl, { right: pauseBtn, cls: "grow on t-logbox" }),
+      box(_("FUNDE"), funEl, { right: _("Nachlade-Adressen") }))));
   measure(el);
   fill();
   fillExtra();

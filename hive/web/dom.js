@@ -1,6 +1,9 @@
 // Kleine DOM-Helfer. Texte werden IMMER als Textknoten eingefügt, nie als HTML:
 // alles, was Angreifer schicken (Befehle, User-Agents, Pfade), bleibt so harmlos.
 
+import { LOCALE, _, mehrzahl, sprache, ts } from "./i18n.js";
+import { uebersetzeAntwort } from "./serverfelder.js";
+
 const SVGNS = "http://www.w3.org/2000/svg";
 
 // Steuerzeichen und Richtungszeichen (z. B. U+202E) aus Angreifertexten sichtbar
@@ -79,7 +82,7 @@ export function mount(el, ...kids) {
 // frage("„Home“ löschen?", "9 Kacheln verschwinden.", { ja: "Löschen", gefahr: true }) → Promise<boolean>
 // Esc und „nein“ ergeben false. Der sichere Knopf hat den Fokus, damit Enter nichts Unumkehrbares auslöst.
 let frageNr = 0;
-export function frage(titel, text, { ja = "Weiter", nein = "Abbrechen", gefahr = false } = {}) {
+export function frage(titel, text, { ja = _("Weiter"), nein = _("Abbrechen"), gefahr = false } = {}) {
   return new Promise((fertig) => {
     const id = "hv-frage-" + (++frageNr);
     const neinBtn = h("button", { type: "button", class: "btn", autofocus: true }, nein);
@@ -91,10 +94,40 @@ export function frage(titel, text, { ja = "Weiter", nein = "Abbrechen", gefahr =
     let antwort = false;
     neinBtn.onclick = () => d.close();
     jaBtn.onclick = () => { antwort = true; d.close(); };
-    d.addEventListener("close", () => { fertig(antwort); setTimeout(() => d.remove(), 400); }); // erst nach dem Ausblenden entfernen
-    document.body.append(d);
-    d.showModal();
+    zeigeDialog(d, () => fertig(antwort));
     neinBtn.focus();
+  });
+}
+function zeigeDialog(d, zu) {
+  d.addEventListener("close", () => { zu?.(); setTimeout(() => d.remove(), 400); }); // erst nach dem Ausblenden entfernen
+  document.body.append(d);
+  d.showModal();
+}
+// Kurze Meldung statt alert()
+export function hinweis(titel, text) {
+  const id = "hv-frage-" + (++frageNr);
+  const zu = h("button", { type: "button", class: "btn", autofocus: true }, _("Schließen"));
+  const d = h("dialog", { class: "rg-dialog frage", "aria-labelledby": id },
+    h("h2", { class: "rg-abschnitt", id }, titel), text ? h("p", null, text) : null,
+    h("div", { class: "rg-reihe ende frage-knoepfe" }, zu));
+  zu.onclick = () => d.close();
+  zeigeDialog(d);
+}
+// Eine Zeile Text abfragen statt prompt(): Promise mit dem Text, null bei Abbruch
+export function eingabe(titel, name, { ja = _("Weiter"), wert = "", maxlength = 200 } = {}) {
+  return new Promise((fertig) => {
+    const id = "hv-frage-" + (++frageNr);
+    const feld = h("input", { value: wert, maxlength, required: true, autocomplete: "off" });
+    const nein = h("button", { type: "button", class: "btn" }, _("Abbrechen"));
+    let antwort = null;
+    const d = h("dialog", { class: "rg-dialog frage", "aria-labelledby": id },
+      h("form", { method: "dialog", onsubmit: () => { antwort = feld.value.trim() || null; } },
+        h("h2", { class: "rg-abschnitt", id }, titel),
+        h("label", { class: "frage-feld" }, h("span", null, name), feld),
+        h("div", { class: "rg-reihe ende frage-knoepfe" }, nein, h("button", { type: "submit", class: "btn primary" }, ja))));
+    nein.onclick = () => d.close();
+    zeigeDialog(d, () => fertig(antwort));
+    feld.focus();
   });
 }
 
@@ -103,7 +136,7 @@ export function frage(titel, text, { ja = "Weiter", nein = "Abbrechen", gefahr =
 export class AuthError extends Error {}
 
 export async function api(path, opts = {}) {
-  const init = { method: opts.method || "GET", credentials: "same-origin", headers: {} };
+  const init = { method: opts.method || "GET", credentials: "same-origin", headers: { "X-Sprache": sprache } };
   if (init.method !== "GET") init.headers["X-Requested-With"] = "hivornet";
   if (opts.body !== undefined) {
     init.headers["Content-Type"] = "application/json";
@@ -112,22 +145,24 @@ export async function api(path, opts = {}) {
   const r = await fetch("api/" + path, init);
   let data = null;
   try { data = await r.json(); } catch { /* leer */ }
-  if (r.status === 401 && !opts.noAuthRedirect) throw new AuthError("nicht angemeldet");
-  if (!r.ok) throw new Error((data && data.error) || r.statusText);
-  return data;
+  if (r.status === 401 && !opts.noAuthRedirect) throw new AuthError(_("nicht angemeldet"));
+  if (!r.ok) throw Object.assign(new Error(ts((data && data.error) || "") || r.statusText), { status: r.status });
+  return uebersetzeAntwort(path, data);
 }
 
 // ---------- Formatierung ----------
 
-const nf = new Intl.NumberFormat("de-DE");
+const nf = new Intl.NumberFormat(LOCALE);
 export const fmtNum = (n) => nf.format(Number(n) || 0);
+// Zahl mit fester Zahl von Nachkommastellen in der Schreibweise der Sprache (deutsch 1,5; englisch 1.5)
+export const fmtKomma = (n, stellen) => Number(n).toLocaleString(LOCALE, { minimumFractionDigits: stellen, maximumFractionDigits: stellen });
 
 export function fmtBytes(b) {
   if (b === undefined || b === null || b < 0) return "–";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
-  return (i ? b.toFixed(1).replace(".", ",") : b) + " " + u[i];
+  return (i ? fmtKomma(b, 1) : b) + " " + u[i];
 }
 
 export function fmtDur(ms) {
@@ -137,14 +172,14 @@ export function fmtDur(ms) {
   const d = Math.floor(sec / 86400); sec -= d * 86400;
   const hh = Math.floor(sec / 3600); sec -= hh * 3600;
   const mm = Math.floor(sec / 60); sec -= mm * 60;
-  if (d) return `${d} T ${hh} Std`;
-  if (hh) return `${hh} Std ${mm} Min`;
-  if (mm) return `${mm} Min ${sec} s`;
+  if (d) return _`${d} T ${hh} Std`;
+  if (hh) return _`${hh} Std ${mm} Min`;
+  if (mm) return _`${mm} Min ${sec} s`;
   return `${sec} s`;
 }
 
-const dtf = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const tf = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const dtf = new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const tf = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export function toMs(t) { return typeof t === "number" ? t : Date.parse(t); }
 export function fmtTime(t) {
   const ms = toMs(t);
@@ -155,14 +190,14 @@ export function fmtTime(t) {
 export function fmtDateTime(t) { const ms = toMs(t); return ms ? dtf.format(new Date(ms)) : "–"; }
 
 // Uhrzeit "HH:MM" (für Achsen und Zeitspannen); fmtClockDay setzt bei einem anderen Tag als heute "TT.MM." davor.
-const hm = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
-const dm = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+const hm = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
+const dm = new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit" });
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export function fmtClock(t) { const ms = toMs(t); return ms ? hm.format(new Date(ms)) : "–"; }
 export function fmtClockDay(t, ref = Date.now()) {
   const ms = toMs(t);
   if (!ms) return "–";
-  return (sameDay(ms, ref) ? "" : dm.format(new Date(ms)).replace(/\.?$/, ".") + " ") + hm.format(new Date(ms));
+  return (sameDay(ms, ref) ? "" : dm.format(new Date(ms)) + " ") + hm.format(new Date(ms));
 }
 // Zeitspanne: "17:43–18:02"; ist der Beginn nicht von heute, steht das Datum davor, bei Tageswechsel auch beim Ende.
 export function fmtSpan(first, last) {
@@ -172,36 +207,40 @@ export function fmtSpan(first, last) {
 }
 
 // Plural: plural(1, "Sitzung", "Sitzungen") -> "1 Sitzung", plural(2, ...) -> "2 Sitzungen"
-export function plural(n, ein, mehr) { return `${fmtNum(n)} ${Number(n) === 1 ? ein : mehr}`; }
+export function plural(n, ein, mehr) { return `${fmtNum(n)} ${mehrzahl(n, ein, mehr)}`; }
+// Tag und Monat kurz, für Achsen: deutsch "12.3.", englisch "12/3"
+const tagKurz = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "numeric" });
+export const fmtTagKurz = (d) => tagKurz.format(d instanceof Date ? d : new Date(d));
 
 // Anzeige einer Zugangsdaten-Kombination "Benutzer / Passwort": leere Teile heißen "(leer)", nicht nur " / "
 export function credText(key) {
   const k = String(key ?? ""), i = k.indexOf(" / ");
-  if (i < 0) return k.trim() === "/" ? "(leer) / (leer)" : k;
-  return `${k.slice(0, i) || "(leer)"} / ${k.slice(i + 3) || "(leer)"}`;
+  if (i < 0) return k.trim() === "/" ? _("(leer) / (leer)") : k;
+  const pw = k.slice(i + 3);
+  return `${k.slice(0, i) || _("(leer)")} / ${pw === "(gehasht)" ? _("(gehasht)") : pw || _("(leer)")}`;
 }
 
 // Wann gilt ein Angreifer als "aktiv"? Eine Definition für Kopfzeile, Seite Angriffe, Dashboard und Profil:
 // Aktivität in den letzten 15 Minuten (gleich dem Abstand, der Ereignisse zu einem Angriff bündelt, hive/attacks.go).
 // "Läuft gerade" ist enger (unter einer Minute) und heißt deshalb anders.
 export const ACTIVE_MS = 15 * 60e3, LIVE_MS = 60e3;
-export const ACTIVE_TITLE = "aktiv = Aktivität in den letzten 15 Minuten";
+export const ACTIVE_TITLE = _("aktiv = Aktivität in den letzten 15 Minuten");
 export function activeBadge(last, now = Date.now()) {
   const age = now - toMs(last);
-  if (age < LIVE_MS) return h("span", { class: "badge active", title: "läuft gerade = letztes Ereignis vor weniger als einer Minute" }, "● läuft gerade");
-  if (age < ACTIVE_MS) return h("span", { class: "badge active", title: ACTIVE_TITLE }, "● aktiv");
+  if (age < LIVE_MS) return h("span", { class: "badge active", title: _("läuft gerade = letztes Ereignis vor weniger als einer Minute") }, _("● läuft gerade"));
+  if (age < ACTIVE_MS) return h("span", { class: "badge active", title: ACTIVE_TITLE }, _("● aktiv"));
   return null;
 }
 
 export function relTime(t) {
   const ms = toMs(t);
-  if (!ms || ms < 0 || new Date(ms).getFullYear() < 2000) return "nie";
+  if (!ms || ms < 0 || new Date(ms).getFullYear() < 2000) return _("nie");
   const d = (Date.now() - ms) / 1000;
-  if (d < 5) return "gerade eben";
-  if (d < 60) return `vor ${Math.round(d)} s`;
-  if (d < 3600) return `vor ${Math.round(d / 60)} Min`;
-  if (d < 86400) return `vor ${Math.round(d / 3600)} Std`;
-  return `vor ${Math.round(d / 86400)} T`;
+  if (d < 5) return _("gerade eben");
+  if (d < 60) return _`vor ${Math.round(d)} s`;
+  if (d < 3600) return _`vor ${Math.round(d / 60)} Min`;
+  if (d < 86400) return _`vor ${Math.round(d / 3600)} Std`;
+  return _`vor ${Math.round(d / 86400)} T`;
 }
 
 // ---------- Tooltip ----------

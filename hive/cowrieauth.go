@@ -27,9 +27,9 @@ type cowrieAuth struct {
 
 func (c cowrieAuth) String() string {
 	if c.Mode == "all" {
-		return "jede Kombination sofort"
+		return N("jede Kombination sofort")
 	}
-	return fmt.Sprintf("nach %d bis %d Versuchen je IP", c.Min, c.Max)
+	return fmt.Sprintf(N("nach %d bis %d Versuchen je IP"), c.Min, c.Max)
 }
 
 // parseCowrieAuth liest auth_class und auth_class_parameters aus cowrie.cfg.

@@ -10,15 +10,15 @@ cd "$(dirname "$0")"
 find_compose
 
 if [ "${1:-}" = "--purge" ]; then
-  printf 'Wirklich ALLE Hivornet-Daten löschen? Das kann nicht rückgängig gemacht werden. [ja/nein] '
+  printf '%s' "$(L "Wirklich ALLE Hivornet-Daten löschen? Das kann nicht rückgängig gemacht werden. [ja/nein] " "Really delete ALL Hivornet data? This cannot be undone. [yes/no] ")"
   read -r answer
-  [ "$answer" = "ja" ] || { echo "Abgebrochen."; exit 1; }
+  [ "$answer" = "$(L ja yes)" ] || { L "Abgebrochen." "Cancelled."; echo; exit 1; }
   $DC --profile cowrie down -v --rmi local
-  echo "Hivornet und alle Daten entfernt. Die Datei .env und der Ordner backups liegen noch hier."
+  say "$(L "Hivornet und alle Daten entfernt. Die Datei .env und der Ordner backups liegen noch hier." "Hivornet and all data removed. The .env file and the backups folder are still here.")"
 else
   $DC --profile cowrie down
-  echo "Hivornet gestoppt. Daten bleiben erhalten (Neustart: $DC up -d)."
+  say "$(L "Hivornet gestoppt. Daten bleiben erhalten (Neustart: $DC up -d)." "Hivornet stopped. Your data is kept (restart: $DC up -d).")"
 fi
 if [ "$(id -u)" = "0" ] && iptables -S HIVORNET-OUT >/dev/null 2>&1; then
-  echo "Hinweis: Die Netzsperre ist noch aktiv. Entfernen mit: sudo sh tools/firewall.sh remove"
+  say "$(L "Hinweis: Die Netzsperre ist noch aktiv. Entfernen mit" "Note: the network lock is still active. Remove it with"): sudo sh tools/firewall.sh remove"
 fi

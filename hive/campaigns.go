@@ -96,19 +96,19 @@ func buildCampaigns(list []*Attack) ([]Campaign, []FingerprintGroup) {
 		uf.union(node, node)
 		if k := credListKey(a); k != "" {
 			uf.union(node, k)
-			reasons[k] = "gleiche Zugangsdatenliste"
+			reasons[k] = N("gleiche Zugangsdatenliste")
 		}
 		for _, raw := range a.URLs {
 			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
 				k := "url:" + strings.ToLower(u.Hostname())
 				uf.union(node, k)
-				reasons[k] = "gleiche Nachlade-Adresse " + u.Hostname()
+				reasons[k] = N("gleiche Nachlade-Adresse " + u.Hostname())
 			}
 		}
 		for _, w := range a.Wallets { // gleiche Wallet: dasselbe Konto kassiert (indicators.go)
 			k := "wallet:" + w
 			uf.union(node, k)
-			reasons[k] = "gleiche Wallet " + shortWallet(w)
+			reasons[k] = N("gleiche Wallet " + shortWallet(w))
 		}
 	}
 	type group struct {
@@ -191,7 +191,7 @@ func buildCampaigns(list []*Attack) ([]Campaign, []FingerprintGroup) {
 		for k := range g.keys {
 			r := reasons[k]
 			if strings.HasPrefix(k, "creds:") {
-				r = "gleiche Zugangsdatenliste"
+				r = N("gleiche Zugangsdatenliste")
 			}
 			if !contains(c.Reasons, r) {
 				c.Reasons = append(c.Reasons, r)

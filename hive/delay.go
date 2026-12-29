@@ -71,7 +71,7 @@ func (s *shareState) waitList(kind string) []reportWait {
 }
 
 func waitText(until time.Time) string {
-	return "wartet bis " + until.In(hiveLoc()).Format("15:04")
+	return N("wartet bis " + until.In(hiveLoc()).Format("15:04"))
 }
 
 // ---- MalwareBazaar: geholte Dateien erst nach der Wartezeit melden ----

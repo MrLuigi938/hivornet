@@ -65,10 +65,13 @@ func mimicAllowed(ip string) bool {
 	ip = limitKey(ip)
 	mimicRate.Lock()
 	defer mimicRate.Unlock()
-	if h := time.Now().Unix() / 3600; h != mimicRate.hour || len(mimicRate.n) >= mimicMaxIPs {
+	if h := time.Now().Unix() / 3600; h != mimicRate.hour {
 		mimicRate.hour, mimicRate.n = h, map[string]int{}
 	}
-	if mimicRate.n[ip] >= mimicMaxPerIPHour {
+	n, known := mimicRate.n[ip]
+	// Volle Tabelle: neue Absender bekommen bis zur nächsten Stunde statische Antworten. Früher
+	// begann die Zählung dann von vorn; mit vielen Adressen ließ sich so jede Grenze aufheben.
+	if n >= mimicMaxPerIPHour || !known && len(mimicRate.n) >= mimicMaxIPs {
 		return false
 	}
 	mimicRate.n[ip]++
@@ -145,9 +148,9 @@ func telnetUnknown(out string) bool {
 
 // mimicShell liefert die Antwort für eine Befehlszeile: statisch, und wenn dort etwas
 // unbekannt war, vom Sprachmodell (Zeilenenden für Telnet als \r\n).
-func (s *Session) mimicShell(host, line string) string {
+func (s *Session) mimicShell(host, line string, files telnetFiles) string {
 	start := time.Now()
-	out := telnetReply(s.m.prof(), host, line)
+	out := files.reply(s.m.prof(), host, line)
 	if !telnetUnknown(out) {
 		time.Sleep(shellDelay(line)) // je Befehl gestreute Dauer wie bei einem echten Gerät (timing.go)
 		return out

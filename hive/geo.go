@@ -46,7 +46,7 @@ type asnRec struct {
 }
 
 func NewGeo(dir string) *Geo {
-	g := &Geo{dir: dir, status: "nicht geladen"}
+	g := &Geo{dir: dir, status: N("nicht geladen")}
 	os.MkdirAll(dir, 0o755)
 	g.load()
 	return g
@@ -76,9 +76,9 @@ func (g *Geo) load() {
 	}
 	switch {
 	case g.city != nil && g.asn != nil:
-		g.status = "geladen"
+		g.status = N("geladen")
 	case g.city != nil || g.asn != nil:
-		g.status = "teilweise geladen"
+		g.status = N("teilweise geladen")
 	}
 }
 
@@ -101,7 +101,7 @@ func (g *Geo) Enrich(e *Event) {
 		return
 	}
 	if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-		e.Country, e.CountryName = "LAN", "Lokales Netz"
+		e.Country, e.CountryName = "LAN", N("Lokales Netz")
 		return
 	}
 	g.mu.RLock()
@@ -136,7 +136,7 @@ func (g *Geo) AutoUpdate() {
 				log.Printf("GeoIP %s: %v", kind, err)
 				g.mu.Lock()
 				if g.city == nil {
-					g.status = "Download fehlgeschlagen: " + err.Error()
+					g.status = N("Download fehlgeschlagen: " + err.Error())
 				}
 				g.mu.Unlock()
 			} else {

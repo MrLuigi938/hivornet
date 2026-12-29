@@ -6,7 +6,8 @@
 // Klickwege kommen ausschließlich aus ziele.js: jede Kennzahl, Zeile und jedes Land führt zur
 // selben Seite wie im Standard. Kopfzeilen der Bereiche navigieren nie (dort wird gezogen).
 // Alle übrigen Seiten bleiben die des Standards und werden nur über skins/weltlage.css angepasst.
-import { h, s, mount, api, fmtNum, fmtTime, flag, store, hoverTip, ACTIVE_MS, ACTIVE_TITLE } from "../dom.js";
+import { LOCALE, _ } from "../i18n.js";
+import { h, s, mount, api, fmtNum, fmtTime, flag, store, hoverTip, ACTIVE_MS, ACTIVE_TITLE, fmtTagKurz } from "../dom.js";
 import { worldMap, svcName, countryName } from "../charts.js";
 import { STUFE, STUFE_KURZ, sevColor, liveAttacks } from "../attacks.js";
 import { state, loadDashboard, describe, TYPE_NAME, warningsBox, liveStatFns, liveActiveCount } from "../app.js";
@@ -35,8 +36,8 @@ const icon = (k, cls = "wl-i") => s("svg", { viewBox: "0 0 24 24", "aria-hidden"
 const ICON_OF = { "#/": "dash", "#/attacks": "attacks", "#/analysis": "analysis", "#/insights": "insights", "#/funde": "funde", "#/creds": "creds", "#/tarpit": "tarpit", "#/system": "system" };
 const NAV_HANDY = new Set(["#/", "#/attacks", "#/analysis", "#/funde"]); // auf dem Handy direkt in der Leiste, der Rest über „Mehr“
 
-const PANELS = { kpi: "Kennzahlen", ticker: "Live-Ticker", verlauf: "Stufenverlauf", laender: "Top-Länder", angreifer: "Top-Angreifer", funde: "Funde" };
-const ZONES = { l: "links", o: "oben", r: "rechts" };
+const PANELS = { kpi: _("Kennzahlen"), ticker: _("Live-Ticker"), verlauf: _("Stufenverlauf"), laender: _("Top-Länder"), angreifer: _("Top-Angreifer"), funde: _("Funde") };
+const ZONES = { l: _("links"), o: _("oben"), r: _("rechts") };
 const DEF = () => ({ o: ["kpi"], l: ["ticker", "verlauf"], r: ["laender", "angreifer", "funde"], aus: [], zu: [] });
 const handy = () => matchMedia("(max-width: 640px)").matches;
 
@@ -47,8 +48,8 @@ const lage = { stufe: -1, t: 0 };
 function renderLage() {
   if (!R) return;
   mount(R.lage, lage.stufe >= 0
-    ? [h("span", { class: "wl-mu" }, "Lage 15 Min"), h("b", { style: { "--c": sevColor(lage.stufe) } }, `Stufe ${lage.stufe} · ${STUFE[lage.stufe]}`)]
-    : lage.t ? [h("span", { class: "wl-mu" }, "Lage 15 Min"), h("b", { class: "ruhig" }, "ruhig")] : null);
+    ? [h("span", { class: "wl-mu" }, _("Lage 15 Min")), h("b", { style: { "--c": sevColor(lage.stufe) } }, _`Stufe ${lage.stufe} · ${STUFE[lage.stufe]}`)]
+    : lage.t ? [h("span", { class: "wl-mu" }, _("Lage 15 Min")), h("b", { class: "ruhig" }, _("ruhig"))] : null);
   R.lage.hidden = !lage.t;
 }
 function setLage(attacks) {
@@ -116,34 +117,34 @@ function openMenu(anchor, title, items) {
 
 // ---------- Befehlspalette (Strg+K): Seiten, Listen, Länder, IPs, Kartenausschnitte, Bereiche ----------
 const IP_RE = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]+)$/i;
-const norm = (x) => String(x || "").toLocaleLowerCase("de-DE").normalize("NFD").replace(/[̀-ͯ]/g, "");
+const norm = (x) => String(x || "").toLocaleLowerCase(LOCALE).normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 function paletteItems(q) {
   const r = state.range || "24h", t = norm(q.trim()), out = [];
   const hit = (...xs) => !t || xs.some((x) => norm(x).includes(t));
   const go = (href) => () => { location.hash = href; };
   const pages = [...R.teile.nav];
-  if (R.teile.user && R.teile.user.role !== "viewer") pages.push(["#/settings", "Einstellungen"]);
-  pages.push(["#/settings/darstellung", "Darstellung"]);
-  if (R.teile.user && R.teile.user.logs) pages.push(["#/logs", "Protokolle"]);
-  for (const [href, label] of pages) if (hit(label, "seite")) out.push({ g: "Seite", label, act: go(href) });
-  const LISTEN = [["active", "Gerade aktive Angriffe"], ["login", "Login-Versuche"], ["request", "Web-Anfragen"], ["success", "Angriffe mit angenommenem Login"],
-    ["fetch", "Angriffe mit Nachladeversuch"], ["creds", "Zugangsdaten"], ["tarpit", "Tarpit"]];
-  if (t) for (const [k, label] of LISTEN) if (hit(label)) out.push({ g: "Liste", label, act: go(ziel(k, r)) });
+  if (R.teile.user && R.teile.user.role !== "viewer") pages.push(["#/settings", _("Einstellungen")]);
+  pages.push(["#/settings/darstellung", _("Darstellung")]);
+  if (R.teile.user && R.teile.user.logs) pages.push(["#/logs", _("Protokolle")]);
+  for (const [href, label] of pages) if (hit(label, "seite")) out.push({ g: _("Seite"), label, act: go(href) });
+  const LISTEN = [["active", _("Gerade aktive Angriffe")], ["login", _("Login-Versuche")], ["request", _("Web-Anfragen")], ["success", _("Angriffe mit angenommenem Login")],
+    ["fetch", _("Angriffe mit Nachladeversuch")], ["creds", _("Zugangsdaten")], ["tarpit", _("Tarpit")]];
+  if (t) for (const [k, label] of LISTEN) if (hit(label)) out.push({ g: _("Liste"), label, act: go(ziel(k, r)) });
   const raw = q.trim();
-  if (IP_RE.test(raw)) out.push({ g: "IP", label: raw, note: "Angreifer-Seite", act: go(ipZiel(raw)) });
+  if (IP_RE.test(raw)) out.push({ g: "IP", label: raw, note: _("Angreifer-Seite"), act: go(ipZiel(raw)) });
   const dash = R.dash;
   if (dash) {
-    for (const x of dash.ips()) if (t && x.key.includes(raw) && x.key !== raw) out.push({ g: "IP", label: x.key, note: `${fmtNum(x.n)} Verbindungen`, act: go(ipZiel(x.key)) });
-    for (const name of dash.regions()) if (hit(name, "karte")) out.push({ g: "Karte", label: name, note: "Ausschnitt", act: () => dash.zoom(name) });
-    for (const id of dash.hidden()) if (hit(PANELS[id], "bereich")) out.push({ g: "Bereich", label: PANELS[id] + " einblenden", act: () => dash.show(id) });
+    for (const x of dash.ips()) if (t && x.key.includes(raw) && x.key !== raw) out.push({ g: "IP", label: x.key, note: _`${fmtNum(x.n)} Verbindungen`, act: go(ipZiel(x.key)) });
+    for (const name of dash.regions()) if (hit(name, "karte")) out.push({ g: _("Karte"), label: name, note: _("Ausschnitt"), act: () => dash.zoom(name) });
+    for (const id of dash.hidden()) if (hit(PANELS[id], "bereich")) out.push({ g: _("Bereich"), label: PANELS[id] + _(" einblenden"), act: () => dash.show(id) });
   }
   const top = dash ? dash.countries() : [];
-  const lands = t ? Object.entries(COUNTRY_NAMES).filter(([cc, name]) => norm(cc) === t || norm(name).includes(t)).slice(0, 8).map(([cc]) => cc)
+  const lands = t ? Object.entries(COUNTRY_NAMES).filter(([cc, name]) => norm(cc) === t || norm(name).includes(t) || norm(countryName(cc)).includes(t)).slice(0, 8).map(([cc]) => cc)
     : top.slice(0, 5).map((c) => c.key).filter((cc) => cc && cc !== "LAN");
   for (const cc of lands) {
     const n = top.find((c) => c.key === cc);
-    out.push({ g: "Land", label: [flag(cc), " ", countryName(cc)], note: n ? `${fmtNum(n.n)} Verbindungen` : "Angriffe", act: go(landZiel(cc, r)) });
+    out.push({ g: _("Land"), label: [flag(cc), " ", countryName(cc)], note: n ? _`${fmtNum(n.n)} Verbindungen` : _("Angriffe"), act: go(landZiel(cc, r)) });
   }
   return out.slice(0, 40);
 }
@@ -153,9 +154,9 @@ function openPalette() {
   closeMenu();
   if (R.palette) { R.palette.input.focus(); return; }
   const back = document.activeElement;
-  const input = h("input", { type: "text", placeholder: "Seite, Land, IP oder Kartenausschnitt …", "aria-label": "Suchen", autocomplete: "off", spellcheck: "false",
+  const input = h("input", { type: "text", placeholder: _("Seite, Land, IP oder Kartenausschnitt …"), "aria-label": _("Suchen"), autocomplete: "off", spellcheck: "false",
     role: "combobox", "aria-expanded": "true", "aria-controls": "wl-pal-list" });
-  const list = h("ul", { id: "wl-pal-list", role: "listbox", "aria-label": "Treffer" });
+  const list = h("ul", { id: "wl-pal-list", role: "listbox", "aria-label": _("Treffer") });
   let items = [], sel = 0;
   const render = () => {
     items = paletteItems(input.value);
@@ -164,7 +165,7 @@ function openPalette() {
       role: "option", id: "wl-pal-" + i, "aria-selected": String(i === sel),
       onclick: () => run(i), onmousemove: () => { if (sel !== i) { sel = i; mark(); } },
     }, h("span", { class: "g" }, it.g), h("span", { class: "l" }, it.label), it.note ? h("small", null, it.note) : null))
-      : h("li", { class: "leer", role: "presentation" }, "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig."));
+      : h("li", { class: "leer", role: "presentation" }, _("Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.")));
     mark();
   };
   const mark = () => {
@@ -187,8 +188,8 @@ function openPalette() {
     else if (e.key === "Escape") { e.preventDefault(); close(); }
   });
   const wrap = h("div", { class: "wl-palwrap", onclick: (e) => { if (e.target === wrap) close(); } },
-    h("div", { class: "wl-pal", role: "dialog", "aria-modal": "true", "aria-label": "Befehlspalette" }, input, list,
-      h("div", { class: "foot" }, h("span", null, h("kbd", null, "↑"), h("kbd", null, "↓"), " wählen"), h("span", null, h("kbd", null, "Enter"), " öffnen"), h("span", null, h("kbd", null, "Esc"), " schließen"))));
+    h("div", { class: "wl-pal", role: "dialog", "aria-modal": "true", "aria-label": _("Befehlspalette") }, input, list,
+      h("div", { class: "foot" }, h("span", null, h("kbd", null, "↑"), h("kbd", null, "↓"), _(" wählen")), h("span", null, h("kbd", null, _("Enter")), _(" öffnen")), h("span", null, h("kbd", null, _("Esc")), _(" schließen")))));
   R.root.append(wrap);
   R.palette = { wrap, input, close };
   render();
@@ -206,10 +207,10 @@ export function shell(app, teile) {
   const top = h("div", { class: "top" });
   const main = h("div", { class: "wl-view" });
   const lageEl = h("a", { class: "wl-lage wl-gl", href: ziel("active"), title: `${zielTitel("active")} (${ACTIVE_TITLE})`, hidden: true });
-  const bereicheBtn = h("button", { type: "button", class: "wl-tb wl-only-dash", "aria-haspopup": "menu", "aria-expanded": "false", title: "Ausgeblendete Bereiche zurückholen, Anordnung zurücksetzen",
-    onclick: (e) => { e.stopPropagation(); R?.dash?.bereicheMenu(bereicheBtn); } }, icon("layers"), h("span", { class: "wl-tl" }, "Bereiche"));
-  const sucheBtn = h("button", { type: "button", class: "wl-tb", title: "Befehlspalette: Seiten, Länder, IPs (Strg+K)", onclick: (e) => { e.stopPropagation(); openPalette(); } },
-    icon("search"), h("span", { class: "wl-tl" }, "Suchen"), h("kbd", { class: "wl-tl" }, "Strg K"));
+  const bereicheBtn = h("button", { type: "button", class: "wl-tb wl-only-dash", "aria-haspopup": "menu", "aria-expanded": "false", title: _("Ausgeblendete Bereiche zurückholen, Anordnung zurücksetzen"),
+    onclick: (e) => { e.stopPropagation(); R?.dash?.bereicheMenu(bereicheBtn); } }, icon("layers"), h("span", { class: "wl-tl" }, _("Bereiche")));
+  const sucheBtn = h("button", { type: "button", class: "wl-tb", title: _("Befehlspalette: Seiten, Länder, IPs (Strg+K)"), onclick: (e) => { e.stopPropagation(); openPalette(); } },
+    icon("search"), h("span", { class: "wl-tl" }, _("Suchen")), h("kbd", { class: "wl-tl" }, _("Strg K")));
   const topSlot = h("div", { class: "wl-topslot wl-gl" });
   const bar = h("header", { class: "wl-topbar" },
     h("div", { class: "wl-pill wl-gl" }, teile.brand, teile.live),
@@ -217,12 +218,12 @@ export function shell(app, teile) {
     topSlot,
     h("span", { class: "sp" }),
     h("div", { class: "wl-tools wl-gl" }, bereicheBtn, sucheBtn, teile.userMenu));
-  const nav = h("nav", { class: "wl-nav wl-gl", "aria-label": "Hauptnavigation" },
+  const nav = h("nav", { class: "wl-nav wl-gl", "aria-label": _("Hauptnavigation") },
     teile.nav.map(([href, label]) => h("a", { href, "data-navlink": "", class: NAV_HANDY.has(href) ? null : "wl-nav-x", title: label },
       icon(ICON_OF[href] || "dash"), h("span", { class: "wl-nl" }, label))),
     h("span", { class: "div" }),
-    h("button", { type: "button", class: "nb", title: "Befehlspalette: Seiten, Länder, IPs (Strg+K)", onclick: (e) => { e.stopPropagation(); openPalette(); } },
-      icon("mehr", "wl-i wl-only-handy"), icon("search", "wl-i wl-no-handy"), h("span", { class: "wl-nl" }, h("span", { class: "wl-only-handy" }, "Mehr"), h("span", { class: "wl-no-handy" }, "Suchen"))));
+    h("button", { type: "button", class: "nb", title: _("Befehlspalette: Seiten, Länder, IPs (Strg+K)"), onclick: (e) => { e.stopPropagation(); openPalette(); } },
+      icon("mehr", "wl-i wl-only-handy"), icon("search", "wl-i wl-no-handy"), h("span", { class: "wl-nl" }, h("span", { class: "wl-only-handy" }, _("Mehr")), h("span", { class: "wl-no-handy" }, _("Suchen")))));
   const page = h("div", { class: "wl-page wl-gl" }, top, main, teile.credit);
   const root = h("div", { class: "wl-app" }, stillMap(), bar, h("main", { class: "wl-main" }, page), nav);
   mount(app, root);
@@ -272,8 +273,8 @@ export function einstellungen() {
   const cb = h("input", { type: "checkbox", checked: glasAus(), onchange: (e) => { store("wlGlas", e.target.checked ? "aus" : "an"); applyGlas(); } });
   const msg = h("span", { class: "muted", role: "status" });
   return h("div", { class: "wl-opts" },
-    h("label", { class: "inline" }, cb, " Glas aus: Bereiche deckend statt durchscheinend (schont schwache Geräte)"),
-    h("div", null, h("button", { class: "btn small", type: "button", onclick: () => { store("wlLayout", ""); msg.textContent = " Zurückgesetzt."; } }, "Anordnung der Bereiche zurücksetzen"), msg));
+    h("label", { class: "inline" }, cb, _(" Glas aus: Bereiche deckend statt durchscheinend (schont schwache Geräte)")),
+    h("div", null, h("button", { class: "btn small", type: "button", onclick: () => { store("wlLayout", ""); msg.textContent = _(" Zurückgesetzt."); } }, _("Anordnung der Bereiche zurücksetzen")), msg));
 }
 
 // ---------- Anordnung der Bereiche (gemerkt in store("wlLayout")) ----------
@@ -293,12 +294,12 @@ const zoneOf = (L, id) => ["o", "l", "r"].find((z) => L[z].includes(id));
 
 // Verlauf nach Stufe (gestapelt), zeichnet sich in Feldgröße neu
 function stufenChart(box) {
-  const svg = s("svg", { class: "wl-chart", role: "img", "aria-label": "Verlauf der Angriffe nach Stufe" });
+  const svg = s("svg", { class: "wl-chart", role: "img", "aria-label": _("Verlauf der Angriffe nach Stufe") });
   box.append(svg);
   let ov = null;
   const fmtAx = (ms, span) => {
     const d = new Date(ms);
-    return span > 2 * 86400e3 ? `${d.getDate()}.${d.getMonth() + 1}.` : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return span > 2 * 86400e3 ? fmtTagKurz(d) : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   };
   function draw() {
     const W = box.clientWidth, H = box.clientHeight;
@@ -320,7 +321,7 @@ function stufenChart(box) {
         acc += v;
       });
       const hit = s("rect", { x: L + i * bw, width: bw, y: T, height: H - T - B, fill: "transparent" });
-      hoverTip(hit, () => [`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
+      hoverTip(hit, () => [_`${fmtAx(ov.from + i * ov.step, 0)}: ${fmtNum(tot[i])} Angriffe`, col.map((c, j) => (c ? [STUFE[j], fmtNum(c), sevColor(j)] : null)).filter(Boolean)]);
       k.push(hit);
     });
     const per = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 64))));
@@ -349,7 +350,7 @@ export async function dashboard(el, ctx, d) {
   const chartBox = h("div", { class: "wl-chartbox" });
   const chart = stufenChart(chartBox);
   ctx.onCleanup(chart.stop);
-  const legend = h("div", { class: "wl-legend" }, STUFE_KURZ.map((st, i) => h("a", { href: stufeZiel(i, r), title: `Klick zeigt die Angriffe der Stufe „${STUFE[i]}“` },
+  const legend = h("div", { class: "wl-legend" }, STUFE_KURZ.map((st, i) => h("a", { href: stufeZiel(i, r), title: _`Klick zeigt die Angriffe der Stufe „${STUFE[i]}“` },
     h("i", { style: { background: sevColor(i) } }), st)));
 
   // Ticker
@@ -358,7 +359,7 @@ export async function dashboard(el, ctx, d) {
   const recent = [];
   const tkItem = (e) => {
     const st = stufeOf.get(e.src_ip) ?? 0;
-    return h("li", null, h("a", { class: "wl-tk", href: ipZiel(e.src_ip), title: "Klick zeigt den Angreifer " + e.src_ip, style: { "--c": sevColor(st) } },
+    return h("li", null, h("a", { class: "wl-tk", href: ipZiel(e.src_ip), title: _("Klick zeigt den Angreifer ") + e.src_ip, style: { "--c": sevColor(st) } },
       h("time", { class: "num" }, fmtTime(e.ts)),
       h("span", { class: "tk-m" },
         h("span", { class: "tk-1" }, h("span", { class: "mono" }, e.src_ip), " ", flag(e.country), " ", e.city || countryName(e.country) || ""),
@@ -374,16 +375,16 @@ export async function dashboard(el, ctx, d) {
     tick.prepend(tkItem(e));
     while (tick.children.length > 50) tick.lastChild.remove();
   };
-  const tkSeg = h("div", { class: "seg", role: "group", "aria-label": "Ticker-Filter" }, [["Alle", 0], ["ab Stufe 2", 2], ["ab Stufe 3", 3]].map(([l, v]) => h("button", {
+  const tkSeg = h("div", { class: "seg", role: "group", "aria-label": _("Ticker-Filter") }, [[_("Alle"), 0], [_("ab Stufe 2"), 2], [_("ab Stufe 3"), 3]].map(([l, v]) => h("button", {
     type: "button", class: v === tickMin ? "on" : null, "aria-pressed": String(v === tickMin),
     onclick: (ev) => { tickMin = v; tkSeg.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b === ev.currentTarget); b.setAttribute("aria-pressed", String(b === ev.currentTarget)); }); fillTick(); },
   }, l)));
   const pauseBtn = h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: () => {
     paused = !paused;
-    pauseBtn.textContent = paused ? "Weiter" : "Pause";
+    pauseBtn.textContent = paused ? _("Weiter") : _("Pause");
     pauseBtn.setAttribute("aria-pressed", String(paused));
     if (!paused) fillTick();
-  } }, "Pause");
+  } }, _("Pause"));
 
   function fill(d) {
     cur = d;
@@ -394,36 +395,36 @@ export async function dashboard(el, ctx, d) {
       const delta = p ? Math.round(((v - p) / p) * 100) : null;
       const big = h("span", { class: "big num" }, fmtNum(v));
       if (key === "connect") live.connect = { el: big, n: v };
-      return h("a", { class: "wl-kp" + (cls && v ? " " + cls : ""), href: ziel(key, r), title: (p ? `Zeitraum davor: ${fmtNum(p)}. ` : "") + zielTitel(key) },
+      return h("a", { class: "wl-kp" + (cls && v ? " " + cls : ""), href: ziel(key, r), title: (p ? _`Zeitraum davor: ${fmtNum(p)}. ` : "") + zielTitel(key) },
         h("span", { class: "lbl" }, label), big,
         h("span", { class: "sub" }, sub || "", delta !== null && delta !== 0 ? h("span", { class: delta > 0 ? "up" : "down" }, `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} %`) : null));
     };
     const actBig = h("span", { class: "big num" }, "–");
     live.active = actBig;
     mount(kpiBox,
-      kp("connect", "Verbindungen"),
-      kp("ips", "Angreifer-IPs", "", `${fmtNum(d.countries.length)} Länder`),
-      kp("login", "Login-Versuche"),
-      kp("request", "Web-Anfragen"),
-      kp("success", "Logins angenommen", "warn"),
-      kp("fetch", "Nachladeversuche", "crit"),
-      h("a", { class: "wl-kp", href: ziel("active", r), title: `${zielTitel("active")} (${ACTIVE_TITLE})` }, h("span", { class: "lbl" }, "Aktiv (15 Min)"), actBig, h("span", { class: "sub" }, "Angreifer")));
+      kp("connect", _("Verbindungen")),
+      kp("ips", _("Angreifer-IPs"), "", _`${fmtNum(d.countries.length)} Länder`),
+      kp("login", _("Login-Versuche")),
+      kp("request", _("Web-Anfragen")),
+      kp("success", _("Logins angenommen"), "warn"),
+      kp("fetch", _("Nachladeversuche"), "crit"),
+      h("a", { class: "wl-kp", href: ziel("active", r), title: `${zielTitel("active")} (${ACTIVE_TITLE})` }, h("span", { class: "lbl" }, _("Aktiv (15 Min)")), actBig, h("span", { class: "sub" }, _("Angreifer"))));
     showActive();
     // Top-Angreifer
     const maxIp = d.ips.length ? Number(d.ips[0].n) || 1 : 1;
-    mount(topUl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("li", null, h("a", { class: "wl-lr", href: ipZiel(x.key), title: "Klick zeigt den Angreifer " + x.key },
+    mount(topUl, d.ips.length ? d.ips.slice(0, 8).map((x, i) => h("li", null, h("a", { class: "wl-lr", href: ipZiel(x.key), title: _("Klick zeigt den Angreifer ") + x.key },
       h("span", { class: "rk" }, i + 1), flag(x.label) || h("span"), h("span", { class: "nm mono" }, x.key),
       h("span", { class: "num" }, fmtNum(x.n)),
-      h("span", { class: "pip", style: { "--c": stufeOf.has(x.key) ? sevColor(stufeOf.get(x.key)) : "transparent" }, title: stufeOf.has(x.key) ? STUFE[stufeOf.get(x.key)] + " (gerade aktiv)" : null }),
+      h("span", { class: "pip", style: { "--c": stufeOf.has(x.key) ? sevColor(stufeOf.get(x.key)) : "transparent" }, title: stufeOf.has(x.key) ? STUFE[stufeOf.get(x.key)] + _(" (gerade aktiv)") : null }),
       h("span", { class: "bar" }, h("i", { style: { width: (Number(x.n) / maxIp) * 100 + "%" } })))))
-      : h("li", { class: "empty" }, "Keine Angreifer im Zeitraum."));
+      : h("li", { class: "empty" }, _("Keine Angreifer im Zeitraum.")));
     // Top-Länder
     const tc = d.countries.filter((c) => c.key && c.key !== "LAN").slice(0, 8), tm = tc.length ? Number(tc[0].n) || 1 : 1;
-    mount(landUl, tc.length ? tc.map((c, i) => h("li", null, h("a", { class: "wl-lr", href: landZiel(c.key, r), title: `Klick zeigt die Angriffe aus ${countryName(c.key)}` },
+    mount(landUl, tc.length ? tc.map((c, i) => h("li", null, h("a", { class: "wl-lr", href: landZiel(c.key, r), title: _`Klick zeigt die Angriffe aus ${countryName(c.key)}` },
       h("span", { class: "rk" }, i + 1), flag(c.key) || h("span"), h("span", { class: "nm" }, c.label || countryName(c.key)),
       h("span", { class: "num" }, fmtNum(c.n)), h("span"),
       h("span", { class: "bar" }, h("i", { style: { width: (Number(c.n) / tm) * 100 + "%" } })))))
-      : h("li", { class: "empty" }, "Noch keine Länder im Zeitraum."));
+      : h("li", { class: "empty" }, _("Noch keine Länder im Zeitraum.")));
     map.setData(d.mp, d.countries);
   }
   function showActive() {
@@ -441,39 +442,39 @@ export async function dashboard(el, ctx, d) {
     if (!ctx.current()) return;
     chart.set(ov);
     const f = fu && fu.funnel;
-    if (!f) { mount(funBody, h("p", { class: "wl-mu" }, "Funde gerade nicht abrufbar.")); return; }
-    const steps = [["geholt", f.fetched || 0], ["Schadsoftware", f.malware || 0], ["an URLhaus gemeldet", (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)]];
+    if (!f) { mount(funBody, h("p", { class: "wl-mu" }, _("Funde gerade nicht abrufbar."))); return; }
+    const steps = [[_("geholt"), f.fetched || 0], [_("Schadsoftware"), f.malware || 0], [_("an URLhaus gemeldet"), (f.urlhaus_ok || 0) + (f.urlhaus_error || 0)]];
     const mxn = Math.max(1, f.seen || 0);
     const files = (fu.files || []).slice().sort((a, b) => (Number(b.last) || 0) - (Number(a.last) || 0)).slice(0, 4);
     mount(funBody,
       h("a", { class: "wl-funtop", href: ziel("funde", r), title: zielTitel("funde") },
-        h("span", { class: "big num" + (f.malware ? " crit" : "") }, fmtNum(f.seen || 0)), h("span", { class: "lbl" }, "Nachlade-Adressen in Befehlen und Downloads"),
+        h("span", { class: "big num" + (f.malware ? " crit" : "") }, fmtNum(f.seen || 0)), h("span", { class: "lbl" }, _("Nachlade-Adressen in Befehlen und Downloads")),
         h("span", { class: "fl" }, steps.map(([l, n]) => h("span", { class: "st" }, h("span", null, l), h("b", { class: "num" }, fmtNum(n)), h("span", { class: "meter" }, h("i", { style: { width: (n / mxn) * 100 + "%" } })))))),
-      files.length ? h("ul", { class: "wl-rows wl-files" }, files.map((x) => h("li", null, h("a", { class: "wl-file", href: fundZiel(x.sha256), title: "Klick zeigt die Fallakte dieser Datei" },
-        h("span", { class: "nm" }, x.name || "(ohne Namen)"), h("span", { class: "wl-mu" }, [x.type, x.arch].filter(Boolean).join(" · ") || x.sha256.slice(0, 12)),
-        x.malware ? h("span", { class: "tag" }, "Schadsoftware") : null)))) : null,
-      h("a", { class: "wl-more", href: ziel("funde", r), title: zielTitel("funde") }, "Alle Funde und Fallakten →"));
+      files.length ? h("ul", { class: "wl-rows wl-files" }, files.map((x) => h("li", null, h("a", { class: "wl-file", href: fundZiel(x.sha256), title: _("Klick zeigt die Fallakte dieser Datei") },
+        h("span", { class: "nm" }, x.name || _("(ohne Namen)")), h("span", { class: "wl-mu" }, [x.type, x.arch].filter(Boolean).join(" · ") || x.sha256.slice(0, 12)),
+        x.malware ? h("span", { class: "tag" }, _("Schadsoftware")) : null)))) : null,
+      h("a", { class: "wl-more", href: ziel("funde", r), title: zielTitel("funde") }, _("Alle Funde und Fallakten →")));
   }
 
   // ---- Bereiche bauen ----
   const BODY = {
     kpi: () => [warn, kpiBox],
     ticker: () => [h("div", { class: "wl-tkbar" }, tkSeg, h("span", { class: "sp" }), pauseBtn), tick,
-      h("a", { class: "wl-more", href: ziel("attacks", r), title: zielTitel("attacks") }, "Alle Angriffe →")],
+      h("a", { class: "wl-more", href: ziel("attacks", r), title: zielTitel("attacks") }, _("Alle Angriffe →"))],
     verlauf: () => [chartBox, legend],
     laender: () => landUl,
     angreifer: () => topUl,
     funde: () => funBody,
   };
-  const HINT = { laender: "Verbindungen", angreifer: "Verbindungen", funde: "Nachladen", verlauf: "nach Stufe" };
+  const HINT = { laender: _("Verbindungen"), angreifer: _("Verbindungen"), funde: _("Nachladen"), verlauf: _("nach Stufe") };
   let L = loadLayout();
   const status = h("div", { class: "wl-vh", role: "status", "aria-live": "polite" });
   const say = (t) => { status.textContent = t; };
   const zoneEl = { o: h("div", { class: "wl-dock wl-dock-o", "data-zone": "o" }), l: h("div", { class: "wl-dock wl-dock-l", "data-zone": "l" }), r: h("div", { class: "wl-dock wl-dock-r", "data-zone": "r" }) };
-  const handle = h("button", { type: "button", class: "wl-handle", "aria-expanded": "false", "aria-label": "Bereiche aufklappen", onclick: () => {
+  const handle = h("button", { type: "button", class: "wl-handle", "aria-expanded": "false", "aria-label": _("Bereiche aufklappen"), onclick: () => {
     const open = document.documentElement.classList.toggle("wl-sheet-open");
     handle.setAttribute("aria-expanded", String(open));
-    handle.setAttribute("aria-label", open ? "Bereiche zuklappen" : "Bereiche aufklappen");
+    handle.setAttribute("aria-label", open ? _("Bereiche zuklappen") : _("Bereiche aufklappen"));
   } });
   const docks = h("div", { class: "wl-docks" }, handle, zoneEl.l, zoneEl.o, zoneEl.r, status);
   ctx.onCleanup(() => document.documentElement.classList.remove("wl-sheet-open"));
@@ -481,10 +482,10 @@ export async function dashboard(el, ctx, d) {
   const P = {}; // id -> { el, chev, grip, more }
   for (const id of Object.keys(PANELS)) {
     const hid = "wl-h-" + id;
-    const chev = h("button", { type: "button", class: "wl-gbtn", "aria-expanded": "true", title: "Einklappen", onclick: () => toggleCollapse(id) }, icon("chev", "wl-i chev"));
-    const more = h("button", { type: "button", class: "wl-gbtn", "aria-haspopup": "menu", "aria-expanded": "false", title: "Andocken, Reihenfolge, Ausblenden", "aria-label": `Menü des Bereichs „${PANELS[id]}“`,
+    const chev = h("button", { type: "button", class: "wl-gbtn", "aria-expanded": "true", title: _("Einklappen"), onclick: () => toggleCollapse(id) }, icon("chev", "wl-i chev"));
+    const more = h("button", { type: "button", class: "wl-gbtn", "aria-haspopup": "menu", "aria-expanded": "false", title: _("Andocken, Reihenfolge, Ausblenden"), "aria-label": _`Menü des Bereichs „${PANELS[id]}“`,
       onclick: (e) => { e.stopPropagation(); panelMenu(id, more); } }, icon("more"));
-    const grip = h("button", { type: "button", class: "wl-grip", "aria-label": `Bereich „${PANELS[id]}“ verschieben: Pfeiltasten links, rechts, hoch, runter`, title: "Ziehen zum Verschieben (oder Pfeiltasten)",
+    const grip = h("button", { type: "button", class: "wl-grip", "aria-label": _`Bereich „${PANELS[id]}“ verschieben: Pfeiltasten links, rechts, hoch, runter`, title: _("Ziehen zum Verschieben (oder Pfeiltasten)"),
       onkeydown: (e) => keyMove(e, id) }, icon("grip"));
     const gh = h("div", { class: "wl-gh" }, grip, h("h2", { id: hid }, PANELS[id]), h("span", { class: "sp" }), HINT[id] ? h("span", { class: "hint" }, HINT[id]) : null, chev, more);
     gh.addEventListener("pointerdown", (e) => startDrag(e, id));
@@ -501,8 +502,8 @@ export async function dashboard(el, ctx, d) {
       P[id].el.hidden = L.aus.includes(id);
       P[id].el.classList.toggle("collapsed", zu);
       P[id].chev.setAttribute("aria-expanded", String(!zu));
-      P[id].chev.title = zu ? "Aufklappen" : "Einklappen";
-      P[id].chev.setAttribute("aria-label", `${PANELS[id]} ${zu ? "aufklappen" : "einklappen"}`);
+      P[id].chev.title = zu ? _("Aufklappen") : _("Einklappen");
+      P[id].chev.setAttribute("aria-label", `${PANELS[id]} ${zu ? _("aufklappen") : _("einklappen")}`);
     }
     for (const z of ["o", "l", "r"]) zoneEl[z].classList.toggle("leer", !L[z].some((id) => !L.aus.includes(id)));
   }
@@ -527,7 +528,7 @@ export async function dashboard(el, ctx, d) {
   function hide(id) {
     if (!L.aus.includes(id)) L.aus = [...L.aus, id];
     commit();
-    say(`${PANELS[id]} ausgeblendet. „Bereiche“ oben holt ihn zurück.`);
+    say(_`${PANELS[id]} ausgeblendet. „Bereiche“ oben holt ihn zurück.`);
   }
   function show(id) {
     L.aus = L.aus.filter((x) => x !== id);
@@ -537,23 +538,23 @@ export async function dashboard(el, ctx, d) {
   function panelMenu(id, anchor) {
     const z = zoneOf(L, id), list = L[z], i = list.indexOf(id), quer = z === "o";
     openMenu(anchor, PANELS[id], [
-      { label: "Links andocken", disabled: z === "l", act: () => { moveTo(id, "l"); say(`${PANELS[id]} links angedockt.`); } },
-      { label: "Oben andocken", disabled: z === "o", act: () => { moveTo(id, "o"); say(`${PANELS[id]} oben angedockt.`); } },
-      { label: "Rechts andocken", disabled: z === "r", act: () => { moveTo(id, "r"); say(`${PANELS[id]} rechts angedockt.`); } },
+      { label: _("Links andocken"), disabled: z === "l", act: () => { moveTo(id, "l"); say(_`${PANELS[id]} links angedockt.`); } },
+      { label: _("Oben andocken"), disabled: z === "o", act: () => { moveTo(id, "o"); say(_`${PANELS[id]} oben angedockt.`); } },
+      { label: _("Rechts andocken"), disabled: z === "r", act: () => { moveTo(id, "r"); say(_`${PANELS[id]} rechts angedockt.`); } },
       "-",
-      { label: quer ? "Nach links" : "Nach oben", disabled: i <= 0, act: () => shift(id, -1) },
-      { label: quer ? "Nach rechts" : "Nach unten", disabled: i >= list.length - 1, act: () => shift(id, 1) },
-      { label: L.zu.includes(id) ? "Aufklappen" : "Einklappen", act: () => toggleCollapse(id) },
+      { label: quer ? _("Nach links") : _("Nach oben"), disabled: i <= 0, act: () => shift(id, -1) },
+      { label: quer ? _("Nach rechts") : _("Nach unten"), disabled: i >= list.length - 1, act: () => shift(id, 1) },
+      { label: L.zu.includes(id) ? _("Aufklappen") : _("Einklappen"), act: () => toggleCollapse(id) },
       "-",
-      { label: "Ausblenden", act: () => hide(id) },
+      { label: _("Ausblenden"), act: () => hide(id) },
     ]);
   }
   function bereicheMenu(anchor) {
-    openMenu(anchor, "Bereiche", [
+    openMenu(anchor, _("Bereiche"), [
       ...Object.keys(PANELS).map((id) => ({ label: PANELS[id], checked: !L.aus.includes(id), act: () => (L.aus.includes(id) ? show(id) : hide(id)) })),
       "-",
-      { label: "Alle aufklappen", disabled: !L.zu.length, act: () => { L.zu = []; commit(); } },
-      { label: "Anordnung zurücksetzen", act: () => { L = DEF(); commit(); say("Anordnung zurückgesetzt."); } },
+      { label: _("Alle aufklappen"), disabled: !L.zu.length, act: () => { L.zu = []; commit(); } },
+      { label: _("Anordnung zurücksetzen"), act: () => { L = DEF(); commit(); say(_("Anordnung zurückgesetzt.")); } },
     ]);
   }
   // Tastatur am Griff: links/rechts wechselt die Zone, hoch/runter die Reihenfolge
@@ -562,10 +563,10 @@ export async function dashboard(el, ctx, d) {
     let done = false;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       const nz = order[order.indexOf(z) + (e.key === "ArrowLeft" ? -1 : 1)];
-      if (nz) { moveTo(id, nz); say(`${PANELS[id]}: ${ZONES[nz]} angedockt.`); done = true; }
+      if (nz) { moveTo(id, nz); say(_`${PANELS[id]}: ${ZONES[nz]} angedockt.`); done = true; }
     } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       done = shift(id, e.key === "ArrowUp" ? -1 : 1);
-      if (done) say(`${PANELS[id]}: Platz ${L[z].indexOf(id) + 1} von ${L[z].length}.`);
+      if (done) say(_`${PANELS[id]}: Platz ${L[z].indexOf(id) + 1} von ${L[z].length}.`);
     } else return;
     e.preventDefault();
     if (done) P[id].grip.focus();
@@ -622,7 +623,7 @@ export async function dashboard(el, ctx, d) {
         for (const z of ["o", "l", "r"]) L[z] = L[z].filter((x) => x !== id);
         L[zone] = ids;
         commit();
-        say(`${PANELS[id]} ${ZONES[zone]} angedockt.`);
+        say(_`${PANELS[id]} ${ZONES[zone]} angedockt.`);
       } else { slot.remove(); place(); }
     };
     const up = (ev) => end(ev);
@@ -644,7 +645,7 @@ export async function dashboard(el, ctx, d) {
   // Schnittstelle für Rahmen und Befehlspalette
   const dashApi = {
     bereicheMenu, show, zoom: (name) => map.zoom(name),
-    regions: () => ["Welt", "Europa", "Asien", "Nordamerika", "Südamerika"],
+    regions: () => [_("Welt"), _("Europa"), _("Asien"), _("Nordamerika"), _("Südamerika")],
     hidden: () => L.aus.slice(), ips: () => (cur.ips || []).slice(0, 20), countries: () => cur.countries || [],
   };
   if (R) R.dash = dashApi;

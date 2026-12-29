@@ -19,13 +19,14 @@ services:
     <<: *hardening
     build:
       context: ./hive
-      args: { VERSION: "${HIVORNET_VERSION:-0.9.7-beta.3}" }
-    image: hivornet/hive:${HIVORNET_VERSION:-0.9.7-beta.3}
+      args: { VERSION: "${HIVORNET_VERSION:-1.0.0}" }
+    image: hivornet/hive:${HIVORNET_VERSION:-1.0.0}
     read_only: true
     tmpfs: [/tmp]
     environment:
       HIVORNET_TOKEN: ${HIVORNET_TOKEN:?HIVORNET_TOKEN fehlt in .env - bitte install.sh ausführen}
       HIVE_ADMIN_USER: ${HIVE_ADMIN_USER:-admin}
+      HIVE_LANG: ${HIVE_LANG:-}
       HIVE_ADMIN_PASSWORD: ${HIVE_ADMIN_PASSWORD:-}
       HIVE_RESET_ADMIN: ${HIVE_RESET_ADMIN:-0}
       HIVE_RETENTION_DAYS: ${HIVE_RETENTION_DAYS:-30}
@@ -82,6 +83,11 @@ services:
       PORT_MSSQL: ${PORT_MSSQL:-11433}
       PORT_MODBUS: ${PORT_MODBUS:-10502}
       PORT_S7: ${PORT_S7:-10102}
+      PORT_MONGODB: ${PORT_MONGODB:-37017}
+      PORT_LANGFLOW: ${PORT_LANGFLOW:-17860}
+      PORT_COMFYUI: ${PORT_COMFYUI:-18188}
+      PORT_LITELLM: ${PORT_LITELLM:-14000}
+      PORT_N8N: ${PORT_N8N:-15678}
     volumes:
       - hive-data:/data
       - cowrie-log:/cowrie-log:ro
@@ -100,8 +106,8 @@ services:
     <<: *hardening
     build:
       context: ./honeypot
-      args: { VERSION: "${HIVORNET_VERSION:-0.9.7-beta.3}" }
-    image: hivornet/honeypot:${HIVORNET_VERSION:-0.9.7-beta.3}
+      args: { VERSION: "${HIVORNET_VERSION:-1.0.0}" }
+    image: hivornet/honeypot:${HIVORNET_VERSION:-1.0.0}
     read_only: true
     tmpfs: [/tmp]
     environment:
@@ -148,6 +154,12 @@ services:
       - "${PORT_S7:-10102}:10102"
       - "${PORT_K8S:-16443}:6443"
       - "${PORT_KUBELET:-20250}:10250"
+      # seit 1.0.0, im Honeypot zunächst aus
+      - "${PORT_MONGODB:-37017}:27017"
+      - "${PORT_LANGFLOW:-17860}:7860"
+      - "${PORT_COMFYUI:-18188}:8188"
+      - "${PORT_LITELLM:-14000}:4000"
+      - "${PORT_N8N:-15678}:5678"
     networks: [honeynet, ingest]
     # Kein DNS nach außen (N14 des dritten Audits): Docker leitet Namensanfragen sonst über den
     # Resolver des Hosts weiter, an der Netzsperre vorbei. Der Honeypot braucht nur "hive",
@@ -172,6 +184,10 @@ services:
     image: cowrie/cowrie:3.1.6@sha256:99dc2531f317b0d1a44feccd1cdd2a5ec8fc456b31cb0ed59e7bed1a35dbd345
     profiles: [cowrie]
     read_only: true
+    # Wie beim Honeypot: Der Resolver von Docker reichte Namensanfragen sonst an der Netzsperre
+    # vorbei weiter (Daten per DNS nach draußen). Nur zusammen mit ALLOW_DOWNLOADS=1 in .env
+    # einen echten Resolver eintragen, z. B. COWRIE_DNS=9.9.9.9
+    dns: ["${COWRIE_DNS:-192.0.2.1}"]
     environment:
       COWRIE_HONEYPOT_HOSTNAME: ${COWRIE_HOSTNAME:-nas-backup01}
       COWRIE_TELNET_ENABLED: "yes"

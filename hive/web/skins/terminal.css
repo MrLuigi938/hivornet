@@ -88,7 +88,7 @@ html[data-skin="terminal"] .t-fkeys { position: sticky; bottom: 0; z-index: 25; 
 html[data-skin="terminal"] .t-fkeys > a, html[data-skin="terminal"] .t-fkeys > button { display: flex; flex: 1 1 0; min-width: 0; max-width: 18ch; height: var(--t-lh); line-height: var(--t-lh);
   padding: 0; border: 0; background: none; color: var(--t-hi); font: inherit; text-decoration: none; cursor: pointer; text-shadow: inherit; }
 html[data-skin="terminal"] .t-fkeys b { padding: 0 .3ch 0 .6ch; color: var(--t-hi); font-weight: 700; }
-html[data-skin="terminal"] .t-fkeys span { flex: 1; min-width: 0; padding: 0 .5ch; background: var(--t-line2); color: var(--t-hi); overflow: hidden; text-overflow: ellipsis; text-align: left; text-shadow: none; }
+html[data-skin="terminal"] .t-fkeys span { flex: 1; min-width: 0; padding: 0 .5ch; background: var(--t-line2); color: var(--t-hi); overflow: hidden; text-overflow: ellipsis; text-align: start; text-shadow: none; }
 html[data-skin="terminal"] .t-fkeys > :hover span { text-decoration: underline; text-underline-offset: 3px; }
 html[data-skin="terminal"] .t-fkeys > a.on span { background: var(--t-fg); color: var(--t-inv); font-weight: 700; }
 html[data-skin="terminal"] .t-fkeys > a.on b { background: var(--t-hi); color: var(--t-inv); }
@@ -99,7 +99,7 @@ html[data-skin="terminal"] .t-help[hidden] { display: none; }
 html[data-skin="terminal"] .t-help-in { width: min(100ch, 100%); background: var(--t-bg); display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 html[data-skin="terminal"] .t-hrow { display: grid; grid-template-columns: 20ch minmax(0, 1fr); gap: 0 2ch; min-height: var(--t-lh); line-height: var(--t-lh); }
 html[data-skin="terminal"] .t-hrow > :first-child { color: var(--t-hi); font-weight: 700; white-space: pre; }
-html[data-skin="terminal"] .t-help-ft { text-align: right; }
+html[data-skin="terminal"] .t-help-ft { text-align: end; }
 html[data-skin="terminal"] .t-btn { background: none; border: 0; padding: 0 .5ch; color: var(--t-hi); font: inherit; cursor: pointer; text-shadow: inherit; }
 html[data-skin="terminal"] .t-btn:hover, html[data-skin="terminal"] .t-btn[aria-pressed="true"] { background: var(--t-fg); color: var(--t-inv); text-shadow: none; }
 
@@ -113,8 +113,8 @@ html[data-skin="terminal"] .t-box > .bm { flex: 1; min-height: 0; padding: 0 2ch
 html[data-skin="terminal"] .t-box > .bm.scroll { overflow: auto; }
 html[data-skin="terminal"] .t-box::before, html[data-skin="terminal"] .t-box::after { content: var(--t-rail); position: absolute; top: calc(var(--t-lh) / 2); bottom: calc(var(--t-lh) / 2);
   width: 1ch; line-height: 1; overflow: hidden; white-space: pre; color: var(--t-line); text-shadow: none; pointer-events: none; }
-html[data-skin="terminal"] .t-box::before { left: 0; }
-html[data-skin="terminal"] .t-box::after { right: 0; }
+html[data-skin="terminal"] .t-box::before { inset-inline-start: 0; }
+html[data-skin="terminal"] .t-box::after { inset-inline-end: 0; }
 html[data-skin="terminal"] .t-box.dbl::before, html[data-skin="terminal"] .t-box.dbl::after { content: var(--t-rail2); }
 html[data-skin="terminal"] .t-box.on > .bt, html[data-skin="terminal"] .t-box.on > .bb, html[data-skin="terminal"] .t-box.on::before, html[data-skin="terminal"] .t-box.on::after { color: var(--t-fg); }
 html[data-skin="terminal"] .t-app .ln { white-space: pre; height: var(--t-lh); line-height: var(--t-lh); overflow: hidden; text-overflow: ellipsis; }
@@ -199,7 +199,7 @@ html[data-skin="terminal"] .t-chart { min-height: calc(var(--t-lh) * 11); }
   html[data-skin="terminal"] .t-fkeys { flex-wrap: wrap; }
   html[data-skin="terminal"] .t-fkeys > a, html[data-skin="terminal"] .t-fkeys > button { flex: 0 0 20%; max-width: none; }
   html[data-skin="terminal"] .t-hrow { grid-template-columns: minmax(0, 1fr); }
-  html[data-skin="terminal"] .t-hrow > :last-child { padding-left: 2ch; color: var(--t-dim); }
+  html[data-skin="terminal"] .t-hrow > :last-child { padding-inline-start: 2ch; color: var(--t-dim); }
   html[data-skin="terminal"] .t-help { padding-top: 10px; }
   html[data-skin="terminal"] .seg { flex-wrap: wrap; max-width: 100%; }
   html[data-skin="terminal"] .seg button { white-space: nowrap; padding: 4px 1ch; }
@@ -213,7 +213,7 @@ html[data-skin="terminal"] h3::before { content: "▌"; color: var(--t-fg); }
 html[data-skin="terminal"] .muted, html[data-skin="terminal"] .sub, html[data-skin="terminal"] .hint, html[data-skin="terminal"] .help { color: var(--t-dim); }
 html[data-skin="terminal"] .card { position: relative; background: none; border: 1px solid var(--t-line); box-shadow: none; padding: 16px 2ch 12px; margin-top: 4px; }
 html[data-skin="terminal"] .card > .head:first-child { margin: -27px 0 8px; align-items: flex-start; min-height: 22px; }
-html[data-skin="terminal"] .card > .head:first-child h2, html[data-skin="terminal"] .card > h2:first-child { line-height: 22px; background: var(--t-bg); padding: 0 1ch; margin-left: -1ch; }
+html[data-skin="terminal"] .card > .head:first-child h2, html[data-skin="terminal"] .card > h2:first-child { line-height: 22px; background: var(--t-bg); padding: 0 1ch; margin-inline-start: -1ch; }
 html[data-skin="terminal"] .card > h2:first-child { display: table; margin-top: -27px; margin-bottom: 8px; }
 html[data-skin="terminal"] .card > .head:first-child h2::before, html[data-skin="terminal"] .card > h2:first-child::before { content: "┤ "; color: var(--t-line); }
 html[data-skin="terminal"] .card > .head:first-child h2::after, html[data-skin="terminal"] .card > h2:first-child::after { content: " ├"; color: var(--t-line); }
@@ -226,7 +226,7 @@ html[data-skin="terminal"] .spark .area { fill: color-mix(in srgb, var(--t-fg) 1
 
 html[data-skin="terminal"] .seg { border: 1px solid var(--t-line); background: none; }
 html[data-skin="terminal"] .seg button { color: var(--t-fg); text-shadow: inherit; }
-html[data-skin="terminal"] .seg button + button { border-left-color: var(--t-line); }
+html[data-skin="terminal"] .seg button + button { border-inline-start-color: var(--t-line); }
 html[data-skin="terminal"] .seg button:hover { background: var(--t-line2); color: var(--t-hi); }
 html[data-skin="terminal"] .seg button.on { background: var(--t-fg); color: var(--t-inv); text-shadow: none; }
 html[data-skin="terminal"] .btn { background: none; border: 1px solid var(--t-line); color: var(--t-fg); text-shadow: inherit; }

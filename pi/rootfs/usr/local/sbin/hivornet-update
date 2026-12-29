@@ -113,6 +113,7 @@ fi
 # Datenbank vorher sichern (wie update.sh im Docker-Betrieb); liegt dann unter /var/lib/hivornet/backups
 runuser -u hivornet-hive -- env HIVE_DB=/var/lib/hivornet/hive.db "$DEST/hive" backup >/dev/null 2>&1 || true
 systemctl stop hivornet-honeypot hivornet-hive || true
+cp -p "$DEST/VERSION" "$DEST/VERSION.alt" 2>/dev/null || rm -f "$DEST/VERSION.alt"
 for b in hive honeypot; do
   cp -p "$DEST/$b" "$DEST/$b.alt" 2>/dev/null || true
   cp "$tmp/x/$b" "$DEST/$b.neu" && mv "$DEST/$b.neu" "$DEST/$b"
@@ -120,12 +121,20 @@ done
 [ -f "$tmp/x/VERSION" ] && cp "$tmp/x/VERSION" "$DEST/VERSION"
 systemctl start hivornet-hive hivornet-honeypot || true
 sleep 15
-if systemctl is-active --quiet hivornet-hive; then
+# Beide Dienste müssen laufen: Ein Honeypot, der nach dem Update abstürzt, zeichnet nichts auf,
+# und niemand merkt es. Wer ihn bewusst abgeschaltet hat, wird davon nicht aufgehalten.
+healthy() {
+  systemctl is-active --quiet hivornet-hive || return 1
+  ! systemctl is-enabled --quiet hivornet-honeypot || systemctl is-active --quiet hivornet-honeypot
+}
+if healthy; then
   status "Aktualisiert auf $ver"
 else
   for b in hive honeypot; do
     [ -f "$DEST/$b.alt" ] && mv "$DEST/$b.alt" "$DEST/$b"
   done
+  # sonst hielte der Updater die gescheiterte Version für installiert
+  [ ! -f "$DEST/VERSION.alt" ] || mv "$DEST/VERSION.alt" "$DEST/VERSION"
   systemctl restart hivornet-hive hivornet-honeypot || true
   status "Update auf $ver fehlgeschlagen, alte Version wiederhergestellt"
   exit 1

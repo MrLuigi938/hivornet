@@ -19,7 +19,6 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"sort"
@@ -41,7 +40,7 @@ const (
 // erreichbaren Anschluss täglich Dutzende bis Tausende Verbindungen an.
 var commonPorts = map[int]bool{21: true, 22: true, 23: true, 25: true, 80: true, 443: true, 445: true, 1433: true,
 	1883: true, 2222: true, 2323: true, 2375: true, 3306: true, 3389: true, 5432: true, 5900: true, 6379: true,
-	8080: true, 9200: true}
+	8080: true, 9200: true, 27017: true}
 
 // ispBlocked: Ports, die Internetanbieter häufig für Privatanschlüsse sperren.
 var ispBlocked = map[int]bool{25: true, 135: true, 137: true, 138: true, 139: true, 445: true}
@@ -136,6 +135,7 @@ type PortStat struct {
 	LastConn    int64  `json:"last_conn"` // Beginn der letzten Stunde mit Verbindung (ms); 0 = keine in 8 Tagen
 	Silent      bool   `json:"silent"`
 	Text        string `json:"text,omitempty"`
+	satz        satz   // Text für andere Sprachen (i18n.go)
 }
 
 // portCounts: Verbindungen je Port aus der Zähltabelle (7 Tage, 48 Stunden, letzte Stunde).
@@ -224,52 +224,56 @@ func judgePort(s *PortStat, now time.Time, total48h int64, direct bool, pubHost 
 	quiet := time.Duration(nowMs-quietFrom) * time.Millisecond
 	observed := time.Duration(nowMs-s.ActiveSince) * time.Millisecond
 	common := commonPorts[s.Port]
-	label := fmt.Sprintf("Port %d (%s)", s.Port, svcTitle(s.Service))
-	var what string
+	label := S("Port %d (%s)", s.Port, fertig(svcTitle(s.Service)))
+	var what satz
 	switch {
 	case quiet >= silentAfter && (common || quiet >= silentRareAft):
 		if s.LastConn == 0 || s.LastConn+3600000 <= s.ActiveSince {
-			what = fmt.Sprintf("%s: seit %s keine einzige Verbindung", label, sinceDays(quiet))
+			what = S("%s: seit %s keine einzige Verbindung", label, sinceDays(quiet))
 		} else {
-			what = fmt.Sprintf("%s: seit %s keine Verbindung mehr", label, sinceDays(quiet))
+			what = S("%s: seit %s keine Verbindung mehr", label, sinceDays(quiet))
 		}
 	case common && observed >= fewWindow && s.Conns7d <= fewMax:
-		what = fmt.Sprintf("%s: in 7 Tagen nur %d Verbindung%s, obwohl dieser Port sonst laufend abgetastet wird", label, s.Conns7d, map[bool]string{true: "", false: "en"}[s.Conns7d == 1])
+		what = S("%s: in 7 Tagen nur %d Verbindungen, obwohl dieser Port sonst laufend abgetastet wird", label, s.Conns7d)
+		if s.Conns7d == 1 {
+			what = S("%s: in 7 Tagen nur %d Verbindung, obwohl dieser Port sonst laufend abgetastet wird", label, s.Conns7d)
+		}
 	default:
 		return
 	}
-	var why string
+	var why satz
 	switch {
 	case direct:
-		why = "im Router nicht auf dieses Gerät weitergeleitet"
+		why = S("im Router nicht auf dieses Gerät weitergeleitet")
 	case pubHost == "":
-		why = "in der .env nicht freigegeben oder im Router nicht weitergeleitet"
+		why = S("in der .env nicht freigegeben oder im Router nicht weitergeleitet")
 	default:
-		why = "im Router nicht auf NAS-Port " + pubHost + " weitergeleitet"
+		why = S("im Router nicht auf NAS-Port %s weitergeleitet", pubHost)
 	}
 	if ispBlocked[s.Port] {
-		why = "vermutlich vom Internetanbieter gesperrt (häufig bei 25 und 445) oder " + why
+		why = S("vermutlich vom Internetanbieter gesperrt (häufig bei 25 und 445) oder %s", why)
 	} else {
-		why = "vermutlich " + why
+		why = S("vermutlich %s", why)
 	}
 	s.Silent = true
-	s.Text = what + ", " + why + "."
+	s.satz = S("%s, %s.", what, why)
+	s.Text = s.satz.String()
 }
 
 // sinceDays: "3 Tagen" (Dativ, für "seit …"); unter zwei Tagen in Stunden.
-func sinceDays(d time.Duration) string {
+func sinceDays(d time.Duration) satz {
 	if d < 48*time.Hour {
-		return fmt.Sprintf("%d Stunden", int(d.Hours()))
+		return S("%d Stunden", int(d.Hours()))
 	}
-	return fmt.Sprintf("%d Tagen", int(d.Hours()/24))
+	return S("%d Tagen", int(d.Hours()/24))
 }
 
 // svcTitle: Dienstname wie in der Web-UI (charts.js: svcName), für Hinweise.
 func svcTitle(s string) string {
 	if t, ok := map[string]string{"http": "HTTP", "https": "HTTPS", "dockerapi": "Docker-API", "ftp": "FTP", "redis": "Redis",
-		"mysql": "MySQL", "ssh-tarpit": "SSH-Tarpit", "raw": "Rohdaten", "telnet": "Telnet", "smtp": "SMTP", "vnc": "VNC",
+		"mysql": "MySQL", "ssh-tarpit": "SSH-Tarpit", "raw": N("Rohdaten"), "telnet": "Telnet", "smtp": "SMTP", "vnc": "VNC",
 		"rdp": "RDP", "sip": "SIP", "snmp": "SNMP", "dns": "DNS", "adb": "ADB", "mqtt": "MQTT", "postgres": "PostgreSQL",
-		"elasticsearch": "Elasticsearch", "ollama": "Ollama", "kubernetes": "Kubernetes"}[s]; ok {
+		"elasticsearch": "Elasticsearch", "ollama": "Ollama", "kubernetes": "Kubernetes", "mongodb": "MongoDB"}[s]; ok {
 		return t
 	}
 	return s
@@ -298,7 +302,7 @@ func (h *Hive) silentWarnings(now time.Time) []warning {
 			}
 			if s.Silent && !seen[s.Port] {
 				seen[s.Port] = true
-				out = append(out, warning{"warn", s.Text + " Prüfen oder abschalten unter Einstellungen → Honeypot → Ports und Modi."})
+				out = append(out, neueWarnung("warn", S("%s Prüfen oder abschalten unter Einstellungen → Honeypot → Ports und Modi.", s.satz)))
 			}
 		}
 	}
@@ -309,7 +313,7 @@ func (h *Hive) silentWarnings(now time.Time) []warning {
 				total += s.Conns48h
 			}
 			if total == 0 {
-				out = append(out, warning{"warn", "Seit 48 Stunden kam auf keinem Port des Honeypots eine Verbindung an. Ist der Anschluss online und sind die Ports im Router weitergeleitet?"})
+				out = append(out, neueWarnung("warn", S("Seit 48 Stunden kam auf keinem Port des Honeypots eine Verbindung an. Ist der Anschluss online und sind die Ports im Router weitergeleitet?")))
 			}
 		}
 	}
@@ -353,10 +357,11 @@ func (h *Hive) cowrieSilentWarning(now time.Time) *warning {
 	if !others {
 		return nil // es kommt überall nichts an: kein Fehler von Port 22
 	}
-	return &warning{"warn", fmt.Sprintf("SSH (Cowrie, Port 22): seit %s keine Verbindung mehr, obwohl auf anderen Ports "+
+	w := neueWarnung("warn", S("SSH (Cowrie, Port 22): seit %s keine Verbindung mehr, obwohl auf anderen Ports "+
 		"Verbindungen ankommen. Mögliche Ursachen: Port 22 im Router nicht (mehr) weitergeleitet, vom Internetanbieter "+
 		"gesperrt oder die Drossel gegen Dauer-Brute-Force. Zum Prüfen die Drossel kurz ausschalten (Einstellungen → "+
-		"Dauer-Brute-Force) und Port 22 von außen (Mobilfunk) testen.", sinceDays(quiet))}
+		"Dauer-Brute-Force) und Port 22 von außen (Mobilfunk) testen.", sinceDays(quiet)))
+	return &w
 }
 
 func (h *Hive) portActivityAPI(w http.ResponseWriter, r *http.Request) {
@@ -364,6 +369,13 @@ func (h *Hive) portActivityAPI(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpErr(w, 500, "Verbindungszahlen nicht lesbar")
 		return
+	}
+	if lang := anfrageSprache(r); lang != "" {
+		for i := range stats {
+			if stats[i].Silent {
+				stats[i].Text = stats[i].satz.in(lang)
+			}
+		}
 	}
 	writeJSON(w, map[string]any{"ports": stats, "silent_after_h": int(silentAfter.Hours()), "direct_ports": os.Getenv("HIVE_DIRECT_PORTS") == "1"})
 }

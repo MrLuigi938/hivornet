@@ -7,16 +7,18 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
-// Notifier schickt Meldungen über wichtige Ereignisse an ntfy, Telegram und/oder
-// einen Webhook. Er hängt hinter dem Writer (nur gespeicherte Ereignisse lösen aus)
+// Notifier schickt Meldungen über wichtige Ereignisse per E-Mail, an ntfy,
+// Telegram und/oder einen Webhook. Er hängt hinter dem Writer (nur gespeicherte Ereignisse lösen aus)
 // und ist nach oben begrenzt, damit ein Angreifer weder das Handy noch den
 // Speicher fluten kann:
 //   - je Art und IP höchstens eine Meldung in 10 Minuten,
@@ -39,7 +41,19 @@ type Notifier struct {
 
 	// Adresse der Telegram-API; in Tests überschrieben.
 	telegramBase string
+
+	lang func() string // Systemsprache (i18n.go); nil = Deutsch
 }
+
+// sprache der Meldungen.
+func (n *Notifier) sprache() string {
+	if n.lang == nil {
+		return quellsprache
+	}
+	return n.lang()
+}
+
+func (n *Notifier) tr(format string, args ...any) string { return trans(n.sprache(), format, args...) }
 
 type notice struct {
 	Kind  string    `json:"kind"`
@@ -104,6 +118,7 @@ func (n *Notifier) allow(key string, maxPerHour int) bool {
 
 // push stellt eine Meldung ein; key bestimmt die Abklingzeit (gleiche Art und Quelle).
 func (n *Notifier) push(nt notice, key string, maxPerHour int) {
+	nt.Title, nt.Text = defang(nt.Title), defang(nt.Text) // enthält Angreifertext, auch im Wochenbericht
 	if !n.allow(nt.Kind+"|"+key, maxPerHour) {
 		return
 	}
@@ -116,12 +131,21 @@ func (n *Notifier) push(nt notice, key string, maxPerHour int) {
 	}
 }
 
-func origin(e *Event) string {
+func origin(lang string, e *Event) string {
 	s := e.SrcIP
 	if e.Country != "" {
-		s += " (" + strings.Join(nonEmpty(e.City, e.CountryName), ", ") + ")"
+		s += " (" + originIn(lang, e) + ")"
 	}
 	return s
+}
+
+// originIn: Ort und Land. Beide Namen sind deutsch gespeichert (geo.go), in anderen Sprachen
+// steht deshalb der Ländercode.
+func originIn(lang string, e *Event) string {
+	if lang == quellsprache {
+		return strings.Join(nonEmpty(e.City, e.CountryName), ", ")
+	}
+	return e.Country
 }
 
 // OnEvent wird vom Writer für jedes gespeicherte Ereignis aufgerufen. Darf nicht blockieren.
@@ -131,24 +155,25 @@ func (n *Notifier) OnEvent(e *Event) {
 		return
 	}
 	nt := notice{IP: e.SrcIP, Time: e.TS}
+	from := func() string { return origin(n.sprache(), e) } // erst beim Melden: läuft für jedes Ereignis
 	switch e.Type {
 	case "login":
 		if baitUsed(e) && c.OnSevere {
-			nt.Kind, nt.Title = "severe", "Köder-Zugangsdaten benutzt"
-			nt.Text = fmt.Sprintf("%s auf Port %d von %s\nDer Angreifer hat Zugangsdaten aus einer Köderdatei des Web-Honeypots ausprobiert (Benutzer %s).", e.Service, e.DstPort, origin(e), e.Username)
+			nt.Kind, nt.Title = "severe", n.tr("Köder-Zugangsdaten benutzt")
+			nt.Text = n.tr("%s auf Port %d von %s\nDer Angreifer hat Zugangsdaten aus einer Köderdatei des Web-Honeypots ausprobiert (Benutzer %s).", e.Service, e.DstPort, from(), e.Username)
 			break
 		}
 		if !c.OnLogin || !strings.Contains(string(e.Data), `"success":true`) {
 			return
 		}
-		nt.Kind, nt.Title = "login", "Erfolgreicher Login am Honeypot"
-		nt.Text = fmt.Sprintf("%s auf Port %d von %s\nZugangsdaten: %s / %s", e.Service, e.DstPort, origin(e), e.Username, e.Password)
+		nt.Kind, nt.Title = "login", n.tr("Erfolgreicher Login am Honeypot")
+		nt.Text = n.tr("%s auf Port %d von %s\nZugangsdaten: %s / %s", e.Service, e.DstPort, from(), e.Username, e.Password)
 	case "download":
 		if !c.OnDownload || strings.Contains(string(e.Data), `"failed":true`) {
 			return
 		}
-		nt.Kind, nt.Title = "download", "Angreifer hat eine Datei geladen"
-		nt.Text = fmt.Sprintf("%s von %s\n%s\nSHA-256: %s", e.Service, origin(e),
+		nt.Kind, nt.Title = "download", n.tr("Angreifer hat eine Datei geladen")
+		nt.Text = n.tr("%s von %s\n%s\nSHA-256: %s", e.Service, from(),
 			clip(dataString(e.Data, "url")+dataString(e.Data, "filename"), 300), dataString(e.Data, "sha256"))
 	case "command", "request":
 		text, on, revealed := analysisText(e)
@@ -161,8 +186,8 @@ func (n *Notifier) OnEvent(e *Event) {
 		}
 		switch {
 		case severe != "" && c.OnSevere:
-			nt.Kind, nt.Title = "severe", "Angriffsmuster erkannt: "+severe
-			nt.Text = fmt.Sprintf("%s auf Port %d von %s\n%s", e.Service, e.DstPort, origin(e), clip(strings.TrimSpace(text), 300))
+			nt.Kind, nt.Title = "severe", n.tr("Angriffsmuster erkannt: %s", transFertig(n.sprache(), severe))
+			nt.Text = n.tr("%s auf Port %d von %s\n%s", e.Service, e.DstPort, from(), clip(strings.TrimSpace(text), 300))
 		case e.Type == "command" && c.OnCommand && e.Session != "" && eventKind(e, false) == kindExec:
 			n.mu.Lock()
 			_, seen := n.cmdSeen[e.Session]
@@ -171,15 +196,14 @@ func (n *Notifier) OnEvent(e *Event) {
 			if seen {
 				return
 			}
-			nt.Kind, nt.Title = "command", "Befehle in einer Honeypot-Sitzung"
-			nt.Text = fmt.Sprintf("%s von %s\nErster Befehl: %s", e.Service, origin(e), clip(text, 300))
+			nt.Kind, nt.Title = "command", n.tr("Befehle in einer Honeypot-Sitzung")
+			nt.Text = n.tr("%s von %s\nErster Befehl: %s", e.Service, from(), clip(text, 300))
 		default:
 			return
 		}
 	default:
 		return
 	}
-	nt.Text = defang(nt.Text) // enthält Angreifertext
 	n.push(nt, nt.IP, c.MaxPerHour)
 }
 
@@ -219,7 +243,7 @@ func (n *Notifier) Warn(text string) {
 	if !c.Enabled || !c.OnWarning {
 		return
 	}
-	n.push(notice{Kind: "warning", Title: "Hivornet: Warnung", Text: text, Time: time.Now()}, clip(text, 60), c.MaxPerHour)
+	n.push(notice{Kind: "warning", Title: n.tr("Hivornet: Warnung"), Text: text, Time: time.Now()}, clip(text, 60), c.MaxPerHour)
 }
 
 // Run verschickt Meldungen, bis stop geschlossen wird.
@@ -318,8 +342,20 @@ func (n *Notifier) Send(c NotifyConfig, nt notice) error {
 		}
 		try("Webhook", req, err)
 	}
+	if c.EmailTo != "" {
+		targets++
+		if err := sendMail(c, nt, nil); err != nil {
+			msg := err.Error()
+			for _, s := range []string{c.EmailPassword, c.EmailUser, c.EmailTo, c.EmailFrom} {
+				if s != "" {
+					msg = strings.ReplaceAll(msg, s, "…")
+				}
+			}
+			errs = append(errs, n.tr("E-Mail: %s", msg))
+		}
+	}
 	if targets == 0 {
-		return fmt.Errorf("kein Ziel eingerichtet (ntfy, Telegram oder Webhook)")
+		return fmt.Errorf("kein Ziel eingerichtet (E-Mail, ntfy, Telegram oder Webhook)")
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
@@ -341,9 +377,13 @@ func webhookBody(nt notice) map[string]any {
 	return m
 }
 
-// asciiHeader ersetzt Umlaute und entfernt alles außerhalb von ASCII (HTTP-Kopfzeile).
+// asciiHeader ersetzt Umlaute; bleiben andere Schriftzeichen übrig (Chinesisch, Arabisch …), wird
+// der Titel nach RFC 2047 kodiert, das ntfy versteht. Kopfzeilen dürfen nur ASCII enthalten.
 func asciiHeader(s string) string {
-	s = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss").Replace(s)
+	s = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss", "„", "\"", "“", "\"", "–", "-").Replace(s)
+	if strings.ContainsFunc(s, func(r rune) bool { return r > 0x7f && unicode.IsLetter(r) }) {
+		return mime.BEncoding.Encode("utf-8", s)
+	}
 	var b strings.Builder
 	for _, r := range s {
 		if r >= 32 && r < 127 {
@@ -377,7 +417,7 @@ func (h *Hive) watchWarnings(stop <-chan struct{}) {
 			}, w.Text)
 			if time.Since(seen[key]) > 6*time.Hour {
 				seen[key] = time.Now()
-				h.notifier.Warn(w.Text)
+				h.notifier.Warn(w.satz.in(h.ausgabesprache()))
 			}
 		}
 	}
@@ -385,8 +425,8 @@ func (h *Hive) watchWarnings(stop <-chan struct{}) {
 
 // testNotify: Knopf "Testnachricht senden" in den Einstellungen.
 func (h *Hive) testNotify(w http.ResponseWriter, r *http.Request) {
-	err := h.notifier.Send(h.Extras().Notify, notice{Kind: "test", Title: "Hivornet: Testnachricht",
-		Text: "Die Benachrichtigungen sind eingerichtet.", Time: time.Now()})
+	err := h.notifier.Send(h.Extras().Notify, notice{Kind: "test", Title: h.tr("Hivornet: Testnachricht"),
+		Text: h.tr("Die Benachrichtigungen sind eingerichtet."), Time: time.Now()})
 	if err != nil {
 		httpErr(w, 502, err.Error())
 		return

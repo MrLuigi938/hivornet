@@ -1,8 +1,9 @@
 // Diagramme als SVG: Weltkarte, Zeitverlauf (gestapelte Säulen), Top-Listen.
-import { h, s, fmtNum, hoverTip, hideTip, api, flag } from "./dom.js";
+import { LOCALE, _, landName } from "./i18n.js";
+import { h, s, fmtNum, hoverTip, hideTip, api, flag, fmtTagKurz } from "./dom.js";
 import { COUNTRIES, COUNTRY_NAMES } from "./world.js";
 
-export const countryName = (cc) => COUNTRY_NAMES[cc] || (cc === "LAN" ? "Lokales Netz" : cc) || "Unbekannt";
+export const countryName = (cc) => landName(cc) || COUNTRY_NAMES[cc] || (cc === "LAN" ? _("Lokales Netz") : cc) || _("Unbekannt");
 
 // Farbe folgt dem Dienst, nie dem Rang: jeder Dienst hat seinen festen Platz.
 // Verwandte Dienste teilen sich eine Farbe (Fernzugriff, Web, Datenbanken, Mail).
@@ -10,14 +11,14 @@ const SVC_COLOR = {
   ssh: "--s1", http: "--s2", https: "--s3", telnet: "--s4", ftp: "--s5", redis: "--s6", mysql: "--s7", dockerapi: "--s8",
   "ssh-tarpit": "--s1", rdp: "--s7", vnc: "--s8", smtp: "--s5", sip: "--s6", snmp: "--s3", dns: "--s2",
   adb: "--s6", mqtt: "--s3", postgres: "--s7", elasticsearch: "--s4", ollama: "--s5", kubernetes: "--s1",
-  ntp: "--s2", ssdp: "--s3", memcached: "--s6", cldap: "--s4", proxy: "--s8", pop3: "--s5", imap: "--s5", mssql: "--s7", modbus: "--s4", s7: "--s4",
+  ntp: "--s2", ssdp: "--s3", memcached: "--s6", cldap: "--s4", proxy: "--s8", pop3: "--s5", imap: "--s5", mssql: "--s7", modbus: "--s4", s7: "--s4", mongodb: "--s3",
 };
 const SVC_NAME = {
-  ssh: "SSH", telnet: "Telnet", http: "HTTP", https: "HTTPS", ftp: "FTP", redis: "Redis", mysql: "MySQL",
-  dockerapi: "Docker-API", "ssh-tarpit": "SSH-Tarpit", raw: "Generisch", other: "Andere",
-  smtp: "SMTP", vnc: "VNC", rdp: "RDP", sip: "SIP (UDP)", snmp: "SNMP (UDP)", dns: "DNS (UDP)",
-  adb: "ADB", mqtt: "MQTT", postgres: "PostgreSQL", elasticsearch: "Elasticsearch", ollama: "Ollama/KI-API", kubernetes: "Kubernetes",
-  ntp: "NTP (UDP)", ssdp: "SSDP (UDP)", memcached: "memcached (UDP)", cldap: "CLDAP (UDP)", proxy: "Proxy (HTTP/SOCKS)", pop3: "POP3", imap: "IMAP", mssql: "MSSQL", modbus: "Modbus (ICS)", s7: "Siemens S7 (ICS)",
+  ssh: "SSH", telnet: _("Telnet"), http: "HTTP", https: "HTTPS", ftp: "FTP", redis: _("Redis"), mysql: _("MySQL"),
+  dockerapi: _("Docker-API"), "ssh-tarpit": "SSH-Tarpit", raw: _("Generisch"), other: _("Andere"),
+  smtp: "SMTP", vnc: "VNC", rdp: "RDP", sip: _("SIP (UDP)"), snmp: _("SNMP (UDP)"), dns: _("DNS (UDP)"),
+  adb: "ADB", mqtt: "MQTT", postgres: _("PostgreSQL"), elasticsearch: _("Elasticsearch"), ollama: _("Ollama/KI-API"), kubernetes: _("Kubernetes"),
+  ntp: _("NTP (UDP)"), ssdp: _("SSDP (UDP)"), memcached: _("memcached (UDP)"), cldap: _("CLDAP (UDP)"), proxy: _("Proxy (HTTP/SOCKS)"), pop3: "POP3", imap: "IMAP", mssql: "MSSQL", modbus: _("Modbus (ICS)"), s7: _("Siemens S7 (ICS)"), mongodb: "MongoDB",
 };
 export const svcName = (s) => SVC_NAME[s] || s;
 export const svcColor = (s) => `var(${SVC_COLOR[s] || "--other"})`;
@@ -28,6 +29,8 @@ export const svcColor = (s) => `var(${SVC_COLOR[s] || "--other"})`;
 export const REGIONS = {
   Welt: [0, 5, 360, 150], Europa: [160, 22, 78, 32.5], Asien: [235, 28, 110, 46], Nordamerika: [40, 18, 100, 41.7], Südamerika: [80, 85, 72, 30],
 };
+const REGION_NAMEN = { Welt: _("Welt"), Europa: _("Europa"), Asien: _("Asien"), Nordamerika: _("Nordamerika"), Südamerika: _("Südamerika") };
+export const regionName = (r) => REGION_NAMEN[r] || r;
 
 // worldMap zeichnet die Herkunft der Angriffe.
 //   points:    Orte [{lat, lon, n, country, city}]
@@ -56,7 +59,7 @@ export function worldMap(points, { home = null, large = false, countries = null,
   api("stats/countries?today_from=" + midnight.getTime()).then((d) => Object.assign(stats, d)).catch(() => {});
   const countryRows = (cc) => {
     const st = stats[cc] || { today: 0, total: 0 };
-    return [["Im Zeitraum", fmtNum(counts.get(cc) || 0)], ["Heute", fmtNum(st.today)], ["Insgesamt", fmtNum(st.total)]];
+    return [[_("Im Zeitraum"), fmtNum(counts.get(cc) || 0)], [_("Heute"), fmtNum(st.today)], [_("Insgesamt"), fmtNum(st.total)]];
   };
 
   const land = s("g", { class: "countries" });
@@ -72,7 +75,7 @@ export function worldMap(points, { home = null, large = false, countries = null,
   }
   const dots = s("g"), live = s("g"), activeG = s("g", { class: "active-lines" }), homeG = s("g", { class: "home" });
   const lines = new Map(); // IP -> { path, dot, last, open } (Linien gerade aktiver Angreifer)
-  const svg = s("svg", { viewBox: vb.join(" "), preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": "Weltkarte der Angriffsherkunft" }, land, dots, activeG, live, homeG);
+  const svg = s("svg", { viewBox: vb.join(" "), preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": _("Weltkarte der Angriffsherkunft") }, land, dots, activeG, live, homeG);
 
   function paint() {
     svg.classList.toggle("mode-orte", mode === "orte"); // Länder reagieren dann nicht auf die Maus
@@ -95,7 +98,7 @@ export function worldMap(points, { home = null, large = false, countries = null,
         s("circle", { class: "pt", cx, cy, r: r.toFixed(3), "stroke-width": (0.08 * f).toFixed(3) }));
       hoverTip(c, () => [
         [flag(p.country), " ", [p.city, countryName(p.country)].filter(Boolean).join(", ")],
-        [["Verbindungen von hier (Zeitraum)", fmtNum(p.n)], ...(p.country ? countryRows(p.country).slice(1) : [])],
+        [[_("Verbindungen von hier (Zeitraum)"), fmtNum(p.n)], ...(p.country ? countryRows(p.country).slice(1) : [])],
       ]);
       dots.append(c);
     }
@@ -106,7 +109,7 @@ export function worldMap(points, { home = null, large = false, countries = null,
     const x = home.lon + 180, y = 90 - home.lat;
     homeG.append(s("circle", { class: "home-ring", cx: x, cy: y, r: 2.4 * k(), "stroke-width": 0.3 * k() }), s("circle", { class: "home-dot", cx: x, cy: y, r: 1.1 * k() }));
   }
-  hoverTip(homeG, () => [(home && home.label) || "Honeypot", [["Ziel der Angriffe", ""]]]);
+  hoverTip(homeG, () => [(home && home.label) || _("Honeypot"), [[_("Ziel der Angriffe"), ""]]]);
   function clamp([x, y, w]) {
     w = Math.min(360, Math.max(12, w));
     const hh = w / 2.4;
@@ -174,12 +177,12 @@ export function worldMap(points, { home = null, large = false, countries = null,
   apply();
 
   const box = h("div", { class: "mapbox" }, svg,
-    h("div", { class: "scale" }, "wenige ", h("i"), " viele Verbindungen"),
-    h("div", { class: "hint" }, "Mausrad: zoomen · Ziehen: verschieben · Doppelklick: Welt"));
+    h("div", { class: "scale" }, _("wenige "), h("i"), _(" viele Verbindungen")),
+    h("div", { class: "hint" }, _("Mausrad: zoomen · Ziehen: verschieben · Doppelklick: Welt")));
   let ctl = null;
   if (controls) {
-    const modeSeg = h("div", { class: "seg", role: "group", "aria-label": "Darstellung" });
-    for (const [v, l] of [["laender", "Länder"], ["orte", "Orte"], ["beides", "Beides"]]) {
+    const modeSeg = h("div", { class: "seg", role: "group", "aria-label": _("Darstellung") });
+    for (const [v, l] of [["laender", _("Länder")], ["orte", _("Orte")], ["beides", _("Beides")]]) {
       const b = h("button", { class: v === mode ? "on" : "", "aria-pressed": String(v === mode), onclick: () => {
         mode = v;
         modeSeg.querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
@@ -189,7 +192,7 @@ export function worldMap(points, { home = null, large = false, countries = null,
       modeSeg.append(b);
     }
     ctl = h("div", { class: "mapctl" },
-      h("div", { class: "seg", role: "group", "aria-label": "Ausschnitt" }, Object.keys(REGIONS).map((r) => h("button", { onclick: () => setView(REGIONS[r], true) }, r))),
+      h("div", { class: "seg", role: "group", "aria-label": _("Ausschnitt") }, Object.keys(REGIONS).map((r) => h("button", { onclick: () => setView(REGIONS[r], true) }, regionName(r)))),
       modeSeg);
   }
   const el = h("div", { class: "chart map" + (large ? " large" : "") }, box);
@@ -271,8 +274,8 @@ export function worldMap(points, { home = null, large = false, countries = null,
     if (spur) path.style.strokeWidth = 0.55 * k(); else dashStyle(path);
     const dot = s("circle", { class: "arc-src", cx: x1, cy: y1, r: 1.1 * k() });
     const g = s("g", { class: "active-line" + (spur ? " spur" : "") }, glow, path, dot);
-    hoverTip(g, () => [[flag(country), " ", ip], [["Ort", [city, countryName(country)].filter(Boolean).join(", ") || "unbekannt"],
-      ["Zuletzt aktiv", new Date(lines.get(ip)?.last || Date.now()).toLocaleTimeString("de-DE")]]]);
+    hoverTip(g, () => [[flag(country), " ", ip], [[_("Ort"), [city, countryName(country)].filter(Boolean).join(", ") || _("unbekannt")],
+      [_("Zuletzt aktiv"), new Date(lines.get(ip)?.last || Date.now()).toLocaleTimeString(LOCALE)]]]);
     activeG.append(g);
     const l = { g, glow, path, dot, last, fresh, drawn: 0 };
     lines.set(ip, l);
@@ -366,7 +369,7 @@ function niceMax(v) {
   return 10 * p;
 }
 
-const wd = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const wd = [_("So"), _("Mo"), _("Di"), _("Mi"), _("Do"), _("Fr"), _("Sa")];
 
 export function timeline(data) {
   const bh = data.bucket_hours;
@@ -416,7 +419,7 @@ export function timeline(data) {
     if (i % every === 0) {
       const d = new Date(bk.t);
       const label = bh === 1 ? `${String(d.getHours()).padStart(2, "0")}:00`
-        : bh === 6 ? `${wd[d.getDay()]} ${d.getDate()}.` : `${d.getDate()}.${d.getMonth() + 1}.`;
+        : bh === 6 ? `${wd[d.getDay()]} ${d.getDate()}.` : fmtTagKurz(d);
       g.append(s("text", { class: "axis-label", x: (L + i * slot + slot / 2).toFixed(1), y: H - 6, "text-anchor": "middle" }, label));
     }
     // Trefferfläche über die ganze Höhe, größer als die Säule
@@ -425,7 +428,7 @@ export function timeline(data) {
       const d = new Date(bk.t), e = new Date(bk.t + bms);
       const f = (x) => `${x.getDate()}.${x.getMonth() + 1}. ${String(x.getHours()).padStart(2, "0")}:00`;
       const rows = series.map((sv) => [svcName(sv), fmtNum(val(bk, sv)), col(sv)]).filter((r) => r[1] !== "0");
-      rows.push(["Gesamt", fmtNum(bk.total)]);
+      rows.push([_("Gesamt"), fmtNum(bk.total)]);
       return [`${f(d)} – ${f(e)}`, rows];
     });
     g.append(hit);
@@ -433,15 +436,15 @@ export function timeline(data) {
 
   const legend = h("div", { class: "legend" },
     series.map((sv) => h("span", null, h("i", { class: "swatch", style: { background: col(sv) } }), svcName(sv))));
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Verbindungen pro Zeitraum nach Dienst" }, g);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": _("Verbindungen pro Zeitraum nach Dienst") }, g);
   return h("div", { class: "chart" }, series.length > 1 ? legend : null, svg,
-    buckets.every((b) => !b.total) ? h("div", { class: "empty" }, "Noch keine Verbindungen in diesem Zeitraum.") : null);
+    buckets.every((b) => !b.total) ? h("div", { class: "empty" }, _("Noch keine Verbindungen in diesem Zeitraum.")) : null);
 }
 
 // ---------- Top-Liste ----------
 
 export function toplist(rows, { key = (r) => r.key, extra = null, link = null, fmt = fmtNum } = {}) {
-  if (!rows || !rows.length) return h("div", { class: "empty" }, "Noch keine Daten.");
+  if (!rows || !rows.length) return h("div", { class: "empty" }, _("Noch keine Daten."));
   const max = Math.max(...rows.map((r) => r.n));
   return h("ul", { class: "toplist" }, rows.map((r) => {
     const k = key(r);

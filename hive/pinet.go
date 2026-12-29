@@ -88,13 +88,13 @@ func (n *netStatus) mgmtWarning() string {
 	names := strings.Join(up, ", ")
 	switch {
 	case !n.Supported:
-		return "Netzwerkadapter " + names + " ist verbunden, aber dieses Image schützt keinen Verwaltungsanschluss. Bitte das aktuelle Image aufspielen oder den Adapter abziehen."
+		return N("Netzwerkadapter " + names + " ist verbunden, aber dieses Image schützt keinen Verwaltungsanschluss. Bitte das aktuelle Image aufspielen oder den Adapter abziehen.")
 	case n.Firewall == nil || n.Firewall.State != "ok":
-		text := "keine Rückmeldung"
+		text := N("keine Rückmeldung")
 		if n.Firewall != nil {
 			text = n.Firewall.Text
 		}
-		return "Verwaltungsanschluss " + names + " ist verbunden, aber die Netzsperre wirkt nicht (" + text + "). Adapter abziehen und die Seite Protokolle prüfen."
+		return N("Verwaltungsanschluss " + names + " ist verbunden, aber die Netzsperre wirkt nicht (" + text + "). Adapter abziehen und die Seite Protokolle prüfen.")
 	}
 	return ""
 }

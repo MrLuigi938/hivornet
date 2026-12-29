@@ -273,6 +273,7 @@ func TestN8RestoreSizeLimit(t *testing.T) {
 	}
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
+	mw.WriteField("login", "adminpasswort1")
 	mw.WriteField("password", "adminpasswort1")
 	fw, _ := mw.CreateFormFile("file", "s.hvbak")
 	fw.Write(file.Bytes())

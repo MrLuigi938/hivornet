@@ -1,19 +1,21 @@
 // Angriffe statt Ereignisse: Ereignisse einer IP werden zu Angriffen gebündelt
 // (Lücke unter 15 Minuten, siehe hive/attacks.go). Karte je Angriff mit Stufe,
 // vermuteter Art, Zusammenfassung und Zeitstreifen; kompakte Zeile fürs Dashboard.
-import { h, mount, api, fmtNum, fmtTime, fmtDur, toMs, relTime, flag, store, fmtClock, fmtClockDay, fmtSpan, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE } from "./dom.js";
+import { LOCALE, _ } from "./i18n.js";
+import { roh } from "./serverfelder.js";
+import { h, mount, api, fmtNum, fmtTime, fmtDur, toMs, relTime, flag, store, fmtClock, fmtClockDay, fmtSpan, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE, eingabe, fmtKomma, hinweis } from "./dom.js";
 import { svcName, svcColor, countryName } from "./charts.js";
 import { header, card, TYPE_NAME, rangePicker, rangeOK, liveActiveCount, liveStatFns } from "./app.js";
 import { briefBox, loadBriefs, aiSearch } from "./ai.js";
 
-export const STUFE = ["Abtasten", "Versuche", "Login angenommen", "Befehle ausgeführt", "Datei nachgeladen"];
-export const STUFE_KURZ = ["Scan", "Versuche", "Login ok", "Befehle", "Download"];
+export const STUFE = [_("Abtasten"), _("Versuche"), _("Login angenommen"), _("Befehle ausgeführt"), _("Datei nachgeladen")];
+export const STUFE_KURZ = [_("Scan"), _("Versuche"), _("Login ok"), _("Befehle"), _("Download")];
 export const sevColor = (n) => `var(--sev${n})`;
 const TYPCOL = { connect: "var(--other)", client_version: "var(--other)", tls: "var(--other)", fingerprint: "var(--other)",
   login: "var(--sev1)", request: "var(--s2)", payload: "var(--s7)", command: "var(--sev3)", click: "var(--s2)", download: "var(--sev4)", tty: "var(--sev3)", ai_reply: "var(--s7)",
   condensed: "var(--sev1)" };
 // Dauer-Brute-Force (hive/bruteforce.go): Erklärung für Merkmal und Filter
-export const BRUTE_TITLE = "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).";
+export const BRUTE_TITLE = _("Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).");
 // Drossel und Sperren der Firewall (hive/brutebans.go); jede Antwort von /api/attacks bringt
 // den Stand mit, noteBrute merkt ihn sich für die Hinweise an aktiven Dauer-Brute-Forcern.
 const bruteState = { limit: null, bans: {} };
@@ -29,7 +31,7 @@ export function groupBadge(a) {
   const g = a.group;
   if (!g || g.n_ips < 2) return null;
   return h("a", { class: "badge group", href: "#/attacker/" + encodeURIComponent(a.ip),
-    title: `Gehört vermutlich mit ${g.n_ips - 1} weiteren IP${g.n_ips > 2 ? "s" : ""} zusammen: ${(g.reasons || []).join("; ")}` }, `Gruppe · ${g.n_ips} IPs`);
+    title: _`Gehört vermutlich zu einer Gruppe von ${g.n_ips} IPs: ${(g.reasons || []).join("; ")}` }, _`Gruppe · ${g.n_ips} IPs`);
 }
 
 // Hinweis für einen gerade aktiven Dauer-Brute-Forcer, z. B.
@@ -37,20 +39,20 @@ export function groupBadge(a) {
 export function bruteHint(a) {
   if (!a.brute || Date.now() - a.last > ACTIVE_MS) return null;
   const l = bruteState.limit, until = bruteState.bans[a.ip];
-  const parts = ["Dauer-Brute-Force"];
+  const parts = [_("Dauer-Brute-Force")];
   let title = BRUTE_TITLE;
   if (!l || !l.enabled) {
-    parts.push("keine Drossel eingestellt");
-    title = "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.";
+    parts.push(_("keine Drossel eingestellt"));
+    title = _("Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.");
   } else if (l.platform !== "pi") {
-    parts.push(`Drossel eingestellt (${l.rate}/min, Firewall des Hosts)`, "Status je IP unbekannt");
+    parts.push(_`Drossel eingestellt (${l.rate}/min, Firewall des Hosts)`, _("Status je IP unbekannt"));
     title = l.note || title;
   } else {
-    parts.push(`wird gedrosselt (${l.rate}/min, Spitze ${l.burst})`);
-    if (until && until > Date.now()) parts.push(`gesperrt bis ${fmtClockDay(until)}`);
-    else if (l.known) parts.push(l.ban_minutes ? "zurzeit nicht gesperrt" : "ohne Sperre");
-    else parts.push("Status je IP unbekannt");
-    title = l.known ? "Stand der Sperrliste der Firewall, höchstens eine Minute alt." : (l.note || "Ob diese IP gerade gesperrt ist, sieht der Hive nicht.");
+    parts.push(_`wird gedrosselt (${l.rate}/min, Spitze ${l.burst})`);
+    if (until && until > Date.now()) parts.push(_`gesperrt bis ${fmtClockDay(until)}`);
+    else if (l.known) parts.push(l.ban_minutes ? _("zurzeit nicht gesperrt") : _("ohne Sperre"));
+    else parts.push(_("Status je IP unbekannt"));
+    title = l.known ? _("Stand der Sperrliste der Firewall, höchstens eine Minute alt.") : (l.note || _("Ob diese IP gerade gesperrt ist, sieht der Hive nicht."));
   }
   return h("div", { class: "brute-hint" + (until && until > Date.now() ? " banned" : ""), title }, parts.join(" · "));
 }
@@ -60,36 +62,36 @@ export function bruteHint(a) {
 export const bruteStatsParam = () => (store("statsBrute") === "1" ? "" : "&nobrute=1");
 export function bruteStatsNote(onChange) {
   const hidden = store("statsBrute") !== "1";
-  return h("p", { class: "muted brute-stats", title: "Ausgeblendet wird alles von IPs, die als Dauer-Brute-Force markiert sind (Einstellungen → Honeypot → Dauer-Brute-Force), auch was sie vor der Erkennung versuchten. Die Rohdaten bleiben vollständig." },
-    hidden ? "Ohne Dauer-Brute-Force · " : "Mit Dauer-Brute-Force · ",
-    h("button", { class: "linklike", onclick: () => { store("statsBrute", hidden ? "1" : "0"); onChange(); } }, hidden ? "einblenden" : "ausblenden"));
+  return h("p", { class: "muted brute-stats", title: _("Ausgeblendet wird alles von IPs, die als Dauer-Brute-Force markiert sind (Einstellungen → Honeypot → Dauer-Brute-Force), auch was sie vor der Erkennung versuchten. Die Rohdaten bleiben vollständig.") },
+    hidden ? _("Ohne Dauer-Brute-Force · ") : _("Mit Dauer-Brute-Force · "),
+    h("button", { class: "linklike", onclick: () => { store("statsBrute", hidden ? "1" : "0"); onChange(); } }, hidden ? _("einblenden") : _("ausblenden")));
 }
 
-const RANGES = [["1h", "1 Std"], ["24h", "24 Std"], ["7d", "7 Tage"], ["30d", "30 Tage"], ["90d", "90 Tage"], ["all", "Alles"]];
+const RANGES = [["1h", _("1 Std")], ["24h", _("24 Std")], ["7d", _("7 Tage")], ["30d", _("30 Tage")], ["90d", _("90 Tage")], ["all", _("Alles")]];
 
 // Kurzfassung in einer Zeile
 export function summary(a) {
   const c = a.counts || {}, p = [];
-  if (c.login) p.push(`${fmtNum(c.login)} Login-Versuch${c.login > 1 ? "e" : ""}`);
-  if (a.success) p.push("Login angenommen");
+  if (c.login) p.push(`${plural(c.login, "Login-Versuch", "Login-Versuche")}`);
+  if (a.success) p.push(_("Login angenommen"));
   const web = !a.services.every((s) => s === "sip" || s === "dns");
-  if (c.request) p.push(web ? `${fmtNum(c.request)} Web-Anfrage${c.request > 1 ? "n" : ""}` : `${fmtNum(c.request)} Anfrage${c.request > 1 ? "n" : ""}`);
-  if (c.forward) p.push(`${fmtNum(c.forward)} Weiterleitungsversuch${c.forward > 1 ? "e" : ""} (SSH-Tunnel)`);
+  if (c.request) p.push(web ? `${plural(c.request, "Web-Anfrage", "Web-Anfragen")}` : `${plural(c.request, "Anfrage", "Anfragen")}`);
+  if (c.forward) p.push(`${plural(c.forward, "Weiterleitungsversuch", "Weiterleitungsversuche")} (SSH-Tunnel)`);
   if (c.payload) p.push(`${fmtNum(c.payload)}× Daten`);
-  if (c.command) p.push(`${fmtNum(c.command)} Befehl${c.command > 1 ? "e" : ""} ausgeführt`);
+  if (c.command) p.push(_`${plural(c.command, "Befehl", "Befehle")} ausgeführt`);
   const proto = (c.proto_command || 0) + (c.probe_command || 0);
-  if (proto) p.push(`${fmtNum(proto)} Protokoll-Befehl${proto > 1 ? "e" : ""}`);
-  if (c.prompt) p.push(`${fmtNum(c.prompt)}× Befehle an der Login-Abfrage`);
-  if (c.tls_plain) p.push("TLS-Handshake am Klartext-Port");
-  if (c.foreign) p.push(`${fmtNum(c.foreign)}× HTTP oder Binärdaten an fremdem Port`);
-  if (c.download) p.push(`${fmtNum(c.download)} Download${c.download > 1 ? "s" : ""}`);
-  if (c.ai_reply) p.push(`${fmtNum(c.ai_reply)}× von der KI beantwortet`);
-  if (c.click) p.push(`${fmtNum(c.click)}× auf den VNC-Desktop geklickt`);
-  if (!p.length) p.push(a.ports.length > 1 ? `${a.ports.length} Ports abgetastet` : `Verbindung zu Port ${a.ports[0] || "?"}`);
+  if (proto) p.push(`${plural(proto, "Protokoll-Befehl", "Protokoll-Befehle")}`);
+  if (c.prompt) p.push(_`${fmtNum(c.prompt)}× Befehle an der Login-Abfrage`);
+  if (c.tls_plain) p.push(_("TLS-Handshake am Klartext-Port"));
+  if (c.foreign) p.push(_`${fmtNum(c.foreign)}× HTTP oder Binärdaten an fremdem Port`);
+  if (c.download) p.push(`${plural(c.download, "Download", "Downloads")}`);
+  if (c.ai_reply) p.push(_`${fmtNum(c.ai_reply)}× von der KI beantwortet`);
+  if (c.click) p.push(_`${fmtNum(c.click)}× auf den VNC-Desktop geklickt`);
+  if (!p.length) p.push(a.ports.length > 1 ? _`${a.ports.length} Ports abgetastet` : _`Verbindung zu Port ${a.ports[0] || "?"}`);
   return p.join(" · ");
 }
 
-const where = (a) => [a.country ? [a.city, a.country_name || countryName(a.country)].filter(Boolean).join(", ") : "Herkunft unbekannt", a.asn ? `AS${a.asn} ${a.as_org || ""}`.trim() : ""].filter(Boolean).join(" · ");
+const where = (a) => [a.country ? [a.city, a.country_name || countryName(a.country)].filter(Boolean).join(", ") : _("Herkunft unbekannt"), a.asn ? `AS${a.asn} ${a.as_org || ""}`.trim() : ""].filter(Boolean).join(" · ");
 const svcBadges = (a) => a.services.map((sv) => h("span", { class: "badge svc", style: { background: svcColor(sv) } }, svcName(sv)));
 const counted = (list, max, fmt = (k) => k) => list.slice(0, max).map((x) => (x.n > 1 ? `${fmt(x.key)} ×${fmtNum(x.n)}` : fmt(x.key)));
 
@@ -139,19 +141,19 @@ async function cveFlush() {
 
 const SEV_CLASS = { CRITICAL: "crit", HIGH: "high", MEDIUM: "med", LOW: "low" };
 // Prozent mit sinnvoller Genauigkeit; knapp unter 100 % nicht auf 100 runden
-const pct = (x) => (x >= 0.9995 ? "> 99,9" : (x * 100).toFixed(x >= 0.1 && x < 0.99 ? 0 : x >= 0.01 ? 1 : 2).replace(".", ",")) + " %";
-const pctile = (x) => Math.min(99.9, x * 100).toFixed(1).replace(".", ",") + " %";
+const pct = (x) => (x >= 0.9995 ? "> " + fmtKomma(99.9, 1) : fmtKomma(x * 100, x >= 0.1 && x < 0.99 ? 0 : x >= 0.01 ? 1 : 2)) + " %";
+const pctile = (x) => fmtKomma(Math.min(99.9, x * 100), 1) + " %";
 
 // Kennzeichen einer CVE: CVSS, EPSS, KEV, Ransomware; Hinweis, solange etwas aussteht.
 export function cveBadges(info) {
   if (!info) return [];
   const out = [];
-  if (info.cvss) out.push(h("span", { class: "badge cvss " + (SEV_CLASS[info.severity] || ""), title: `CVSS ${info.cvss_version || ""} ${info.vector || ""}`.trim() }, `CVSS ${String(info.cvss).replace(".", ",")}`));
-  if (info.epss) out.push(h("span", { class: "badge", title: `EPSS: Wahrscheinlichkeit einer Ausnutzung in den nächsten 30 Tagen (FIRST), höher als bei ${pctile(info.epss_pct)} aller CVEs` }, "EPSS " + pct(info.epss)));
-  if (info.kev) out.push(h("span", { class: "badge err", title: `Im CISA-Katalog der ausgenutzten Lücken seit ${info.kev_added || "?"}` }, "KEV"));
-  if (info.ransomware) out.push(h("span", { class: "badge err", title: "Laut CISA von Ransomware-Gruppen genutzt" }, "Ransomware"));
-  if (info.unknown) out.push(h("span", { class: "badge", title: "Die NVD kennt diese Nummer nicht" }, "unbekannt"));
-  else if (info.pending && !info.cvss) out.push(h("span", { class: "muted small" }, "Details werden geladen …"));
+  if (info.cvss) out.push(h("span", { class: "badge cvss " + (SEV_CLASS[info.severity] || ""), title: `CVSS ${info.cvss_version || ""} ${info.vector || ""}`.trim() }, `CVSS ${fmtNum(info.cvss)}`));
+  if (info.epss) out.push(h("span", { class: "badge", title: _`EPSS: Wahrscheinlichkeit einer Ausnutzung in den nächsten 30 Tagen (FIRST), höher als bei ${pctile(info.epss_pct)} aller CVEs` }, "EPSS " + pct(info.epss)));
+  if (info.kev) out.push(h("span", { class: "badge err", title: _`Im CISA-Katalog der ausgenutzten Lücken seit ${info.kev_added || "?"}` }, "KEV"));
+  if (info.ransomware) out.push(h("span", { class: "badge err", title: _("Laut CISA von Ransomware-Gruppen genutzt") }, _("Ransomware")));
+  if (info.unknown) out.push(h("span", { class: "badge", title: _("Die NVD kennt diese Nummer nicht") }, _("unbekannt")));
+  else if (info.pending && !info.cvss) out.push(h("span", { class: "muted small" }, _("Details werden geladen …")));
   return out;
 }
 
@@ -159,12 +161,12 @@ export function cveBadges(info) {
 export function cveDetails(id, info) {
   info = info || {};
   const rows = [
-    info.kev_name ? ["CISA KEV", `${info.kev_name} (aufgenommen ${info.kev_added || "?"})`] : null,
-    info.vendor || info.product ? ["Hersteller / Produkt", [info.vendor, info.product].filter(Boolean).join(" / ")] : null,
-    info.published ? ["Veröffentlicht", info.published] : null,
-    info.cvss ? ["CVSS", `${String(info.cvss).replace(".", ",")} (${info.severity || "?"}, Version ${info.cvss_version || "?"})${info.vector ? " · " + info.vector : ""}`] : null,
-    info.epss ? ["EPSS", `${pct(info.epss)} · höher als bei ${pctile(info.epss_pct)} aller CVEs${info.epss_date ? " · Stand " + info.epss_date : ""}`] : null,
-    info.cwe && info.cwe.length ? ["Schwäche", info.cwe.join(", ")] : null,
+    info.kev_name ? ["CISA KEV", _`${info.kev_name} (aufgenommen ${info.kev_added || "?"})`] : null,
+    info.vendor || info.product ? [_("Hersteller / Produkt"), [info.vendor, info.product].filter(Boolean).join(" / ")] : null,
+    info.published ? [_("Veröffentlicht"), info.published] : null,
+    info.cvss ? ["CVSS", `${fmtNum(info.cvss)} (${info.severity || "?"}, Version ${info.cvss_version || "?"})${info.vector ? " · " + info.vector : ""}`] : null,
+    info.epss ? ["EPSS", _`${pct(info.epss)} · höher als bei ${pctile(info.epss_pct)} aller CVEs${info.epss_date ? _(" · Stand ") + info.epss_date : ""}`] : null,
+    info.cwe && info.cwe.length ? [_("Schwäche"), info.cwe.join(", ")] : null,
   ].filter(Boolean);
   const links = [
     ["NVD", "https://nvd.nist.gov/vuln/detail/" + id],
@@ -173,13 +175,13 @@ export function cveDetails(id, info) {
     ...(info.refs || []).map((u) => { try { const x = new URL(u); return x.protocol === "https:" ? [x.hostname, u] : null; } catch { return null; } }),
   ].filter(Boolean);
   return h("div", { class: "cve-details" },
-    info.desc ? h("p", null, info.desc) : h("p", { class: "muted" }, info.pending ? "Beschreibung wird bei der NVD abgefragt …" : "Keine Beschreibung vorhanden (Lückendetails ausgeschaltet oder NVD ohne Eintrag)."),
+    info.desc ? h("p", null, info.desc) : h("p", { class: "muted" }, info.pending ? _("Beschreibung wird bei der NVD abgefragt …") : _("Keine Beschreibung vorhanden (Lückendetails ausgeschaltet oder NVD ohne Eintrag).")),
     rows.length ? h("dl", null, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])) : null,
     h("p", { class: "cve-links" }, links.map(([t, u]) => h("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, t))));
 }
 
-const KIND_LABEL = { exploit: "Ausnutzung", probe: "Probe" };
-export const kindChip = (kind) => h("span", { class: "chip" + (kind === "exploit" ? " warn" : ""), title: kind === "exploit" ? "Die Anfrage trägt die Nutzlast der Lücke oder nutzt eine Fehlkonfiguration" : "Prüft nur, ob das Produkt vorhanden ist" }, KIND_LABEL[kind] || kind);
+const KIND_LABEL = { exploit: _("Ausnutzung"), probe: _("Probe") };
+export const kindChip = (kind) => h("span", { class: "chip" + (kind === "exploit" ? " warn" : ""), title: kind === "exploit" ? _("Die Anfrage trägt die Nutzlast der Lücke oder nutzt eine Fehlkonfiguration") : _("Prüft nur, ob das Produkt vorhanden ist") }, KIND_LABEL[kind] || kind);
 
 // Regeltreffer eines Angriffs oder Berichts: Art, Produkt, Lücke mit Kennzeichen, Pfad.
 export function exploitHits(list) {
@@ -192,9 +194,9 @@ export function exploitHits(list) {
       more.hidden = !more.hidden;
       toggle.setAttribute("aria-expanded", String(!more.hidden));
       if (!more.hidden) mount(more, cveDetails(x.cve, info));
-    } }, x.cve) : h("span", { class: "muted" }, "ohne CVE");
+    } }, x.cve) : h("span", { class: "muted" }, _("ohne CVE"));
     return h("li", null,
-      h("div", { class: "row" }, kindChip(x.kind), h("b", null, x.product), h("span", null, x.name), x.custom ? h("span", { class: "chip", title: "Eigene Regel aus einem KI-Vorschlag" }, "eigene Regel") : null),
+      h("div", { class: "row" }, kindChip(x.kind), h("b", null, x.product), h("span", null, x.name), x.custom ? h("span", { class: "chip", title: _("Eigene Regel aus einem KI-Vorschlag") }, _("eigene Regel")) : null),
       h("div", { class: "row" }, toggle, badges, x.n > 1 ? h("span", { class: "muted" }, fmtNum(x.n) + "×") : null, x.path ? h("code", { class: "mono", title: x.path }, x.path) : null),
       more);
   }));
@@ -205,22 +207,22 @@ function evText(e) {
   let d = e.data || {};
   if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
   switch (e.type) {
-    case "login": return d.cookie ? `${e.username || "–"} (RDP-Cookie)` : `${e.username || "(leer)"} / ${d.password_hashed ? "(gehasht)" : e.password || "(leer)"}${d.success || d.accepted ? " ✓ angenommen" : ""}`;
+    case "login": return d.cookie ? _`${e.username || "–"} (RDP-Cookie)` : `${e.username || _("(leer)")} / ${d.password_hashed ? _("(gehasht)") : e.password || _("(leer)")}${d.success || d.accepted ? _(" ✓ angenommen") : ""}`;
     case "request": return `${d.method || ""} ${d.path || ""}`.trim();
     case "command": return d.input || "";
     case "download": return d.url || "";
     case "client_version": return d.version || "";
     case "payload": return d.text || "";
-    case "connect": return `Port ${e.dst_port}`;
+    case "connect": return _`Port ${e.dst_port}`;
     case "tls": return d.sni ? `SNI ${d.sni}` : "TLS";
-    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : d.sequence ? `${d.protocol || ""} Ablauf ${d.sequence}`.trim() : "";
-    case "tty": return "Terminal-Mitschnitt";
-    case "click": return `Klick auf ${d.target || "?"}`;
+    case "fingerprint": return d.hassh ? `HASSH ${d.hassh}` : d.sequence ? _`${d.protocol || ""} Ablauf ${d.sequence}`.trim() : "";
+    case "tty": return _("Terminal-Mitschnitt");
+    case "click": return _`Klick auf ${d.target || "?"}`;
     case "condensed": {
-      const t = d.types || {}, parts = [["login", "Login", "Logins"], ["connect", "Verbindung", "Verbindungen"]].filter(([k]) => t[k]).map(([k, e, m]) => plural(t[k], e, m));
-      return `${plural(d.n || 0, "Ereignis", "Ereignisse")} verdichtet (${parts.join(", ")}) seit ${fmtTime(d.from)}`;
+      const t = d.types || {}, parts = [["login", _("Login"), _("Logins")], ["connect", _("Verbindung"), _("Verbindungen")]].filter(([k]) => t[k]).map(([k, e, m]) => plural(t[k], e, m));
+      return _`${plural(d.n || 0, "Ereignis", "Ereignisse")} verdichtet (${parts.join(", ")}) seit ${fmtTime(d.from)}`;
     }
-    case "ai_reply": return `${d.input || ""} → ${String(d.output || "").split("\n").find((l) => l.trim()) || "(leer)"}`;
+    case "ai_reply": return `${d.input || ""} → ${String(d.output || "").split("\n").find((l) => l.trim()) || _("(leer)")}`;
   }
   return "";
 }
@@ -245,7 +247,7 @@ function eventGroups({ groups, more }) {
       h("span", { class: "num muted" }, fmtTime(g.items[0].ts)),
       h("b", null, TYPE_NAME[g.type] || g.type, " ", h("span", { class: "muted" }, svcName(g.service)), g.items.length > 1 ? h("span", { class: "xn" }, "×" + fmtNum(g.items.length)) : null),
       h("span", { class: "mono" }, kinds.slice(0, 6).join("  ·  ") + (kinds.length > 6 ? `  · +${kinds.length - 6}` : "")));
-  }), more ? h("p", { class: "muted" }, "Nur die neuesten 500 Ereignisse; alle unter Angreifer-Profil.") : null];
+  }), more ? h("p", { class: "muted" }, _("Nur die neuesten 500 Ereignisse; alle unter Angreifer-Profil.")) : null];
 }
 
 // Antworten des Sprachmodells (Einstellungen → Antworten mit Sprachmodell): Eingabe des
@@ -253,14 +255,14 @@ function eventGroups({ groups, more }) {
 export function aiReplies(list, { max = 3 } = {}) {
   if (!list || !list.length) return null;
   const one = (r) => h("details", { class: "aireply" },
-    h("summary", null, h("span", { class: "badge ai" }, r.kind === "web" ? "Web" : "Shell"), " ",
+    h("summary", null, h("span", { class: "badge ai" }, r.kind === "web" ? _("Web") : _("Shell")), " ",
       h("span", { class: "mono" }, r.input), r.status ? h("span", { class: "muted" }, ` · HTTP ${r.status}`) : null,
-      r.cached ? h("span", { class: "muted", title: "Aus dem Zwischenspeicher, das Modell wurde nicht erneut gefragt" }, " · gespeichert") : null,
+      r.cached ? h("span", { class: "muted", title: _("Aus dem Zwischenspeicher, das Modell wurde nicht erneut gefragt") }, _(" · gespeichert")) : null,
       h("span", { class: "muted" }, " · " + fmtTime(r.t))),
-    h("pre", { class: "mono" }, r.output || "(leer)"));
+    h("pre", { class: "mono" }, r.output || _("(leer)")));
   const box = h("div", { class: "ai-list" }, list.slice(0, max).map(one));
   if (list.length > max) {
-    const btn = h("button", { class: "linklike", onclick: () => { mount(box, list.map(one)); btn.remove(); } }, `alle ${list.length} anzeigen`);
+    const btn = h("button", { class: "linklike", onclick: () => { mount(box, list.map(one)); btn.remove(); } }, _`alle ${list.length} anzeigen`);
     return h("div", null, box, btn);
   }
   return box;
@@ -271,45 +273,45 @@ export function aiReplies(list, { max = 3 } = {}) {
 export function attackCard(a, { fresh = false, open = null, showIP = true, brief = null, profileLink = showIP } = {}) {
   const now = Date.now(), span = Math.max(1, a.last - a.first);
   const evBox = h("div", { class: "evs", hidden: true });
-  const showText = `${plural(a.events, "Ereignis", "Ereignisse")} anzeigen`;
+  const showText = _`${plural(a.events, "Ereignis", "Ereignisse")} anzeigen`;
   const toggle = h("button", null, showText);
   let loaded = false;
   const setOpen = async (on) => {
     evBox.hidden = !on;
-    toggle.textContent = on ? "Ereignisse ausblenden" : showText;
+    toggle.textContent = on ? _("Ereignisse ausblenden") : showText;
     if (open) on ? open.add(a.id) : open.delete(a.id);
     if (on && !loaded) {
       loaded = true;
-      mount(evBox, h("p", { class: "muted" }, "Lade …"));
+      mount(evBox, h("p", { class: "muted" }, _("Lade …")));
       try { mount(evBox, eventGroups(await attackEvents(a))); } catch (e) { mount(evBox, h("div", { class: "msg err" }, e.message)); loaded = false; }
     }
   };
   toggle.onclick = () => setOpen(evBox.hidden);
   const facts = [
-    a.creds && a.creds.length ? ["Zugangsdaten" + (a.creds_distinct > 1 ? ` (${fmtNum(a.creds_distinct)} verschiedene)` : ""), counted(a.creds, 8, credText), a.creds_distinct > 8 ? `+${fmtNum(a.creds_distinct - 8)}` : null] : null,
-    a.paths && a.paths.length ? [(a.services.every((s) => s === "sip" || s === "dns") ? "Anfragen" : "Aufgerufene Pfade") + (a.paths_distinct > 1 ? ` (${fmtNum(a.paths_distinct)})` : ""), counted(a.paths, 8), a.paths_distinct > 8 ? `+${fmtNum(a.paths_distinct - 8)}` : null] : null,
-    a.commands && a.commands.length ? ["Befehle (ausgeführt)", a.commands.slice(0, 6), a.commands.length > 6 ? `+${a.commands.length - 6}` : null] : null,
-    a.proto_commands && a.proto_commands.length ? ["Protokoll-Befehle (ohne Anmeldung)", a.proto_commands.slice(0, 6), a.proto_commands.length > 6 ? `+${a.proto_commands.length - 6}` : null] : null,
-    a.urls && a.urls.length ? ["Nachlade-Adressen (nicht aufrufen)", a.urls, null, "hot"] : null,
-    a.forwards && a.forwards.length ? ["Tunnel-Ziele (SSH-Weiterleitung, nicht ausgeführt)", a.forwards, null] : null,
-    a.decoded && a.decoded.length ? ["Entschlüsselt (Base64, Hex …)", a.decoded, null, "decoded"] : null,
-    a.tags && a.tags.length ? ["Erkannte Muster", a.tags.map((t) => t.label || t.key), null, "tag"] : null,
-    a.cves && a.cves.length && !(a.exploits && a.exploits.length) ? ["Bekannte Lücken", a.cves.map((c) => `${c.key} ${c.label || ""}`.trim()), null, "hot"] : null,
-    a.clients && a.clients.length ? ["Client", a.clients, null] : null,
-    a.fingerprints && a.fingerprints.length ? ["Fingerabdrücke", a.fingerprints, null] : null,
+    a.creds && a.creds.length ? [_("Zugangsdaten") + (a.creds_distinct > 1 ? _` (${fmtNum(a.creds_distinct)} verschiedene)` : ""), counted(a.creds, 8, credText), a.creds_distinct > 8 ? `+${fmtNum(a.creds_distinct - 8)}` : null] : null,
+    a.paths && a.paths.length ? [(a.services.every((s) => s === "sip" || s === "dns") ? _("Anfragen") : _("Aufgerufene Pfade")) + (a.paths_distinct > 1 ? ` (${fmtNum(a.paths_distinct)})` : ""), counted(a.paths, 8), a.paths_distinct > 8 ? `+${fmtNum(a.paths_distinct - 8)}` : null] : null,
+    a.commands && a.commands.length ? [_("Befehle (ausgeführt)"), a.commands.slice(0, 6), a.commands.length > 6 ? `+${a.commands.length - 6}` : null] : null,
+    a.proto_commands && a.proto_commands.length ? [_("Protokoll-Befehle (ohne Anmeldung)"), a.proto_commands.slice(0, 6), a.proto_commands.length > 6 ? `+${a.proto_commands.length - 6}` : null] : null,
+    a.urls && a.urls.length ? [_("Nachlade-Adressen (nicht aufrufen)"), a.urls, null, "hot"] : null,
+    a.forwards && a.forwards.length ? [_("Tunnel-Ziele (SSH-Weiterleitung, nicht ausgeführt)"), a.forwards, null] : null,
+    a.decoded && a.decoded.length ? [_("Entschlüsselt (Base64, Hex …)"), a.decoded, null, "decoded"] : null,
+    a.tags && a.tags.length ? [_("Erkannte Muster"), a.tags.map((t) => t.label || t.key), null, "tag"] : null,
+    a.cves && a.cves.length && !(a.exploits && a.exploits.length) ? [_("Bekannte Lücken"), a.cves.map((c) => `${c.key} ${c.label || ""}`.trim()), null, "hot"] : null,
+    a.clients && a.clients.length ? [_("Client"), a.clients, null] : null,
+    a.fingerprints && a.fingerprints.length ? [_("Fingerabdrücke"), a.fingerprints, null] : null,
     a.mitre && a.mitre.length ? ["MITRE ATT&CK", a.mitre, null] : null,
   ].filter(Boolean);
   const el = h("article", { class: "atk" + (fresh ? " fresh" : ""), style: { "--c": sevColor(a.stufe) } },
     h("div", { class: "l1" },
       showIP ? [flag(a.country), h("a", { class: "ip mono", href: "#/attacker/" + encodeURIComponent(a.ip) }, a.ip), h("span", { class: "where" }, where(a))] : null,
       h("div", { class: "right" },
-        a.own ? h("span", { class: "badge", title: "Adresse aus einem eigenen Netz (Einstellungen → Eigene Netze)" }, "eigener Test") : null,
-        a.brute ? h("span", { class: "badge", title: BRUTE_TITLE }, "Dauer-Brute-Force" + (a.condensed ? ` · ${fmtNum(a.condensed)} verdichtet` : "")) : null,
+        a.own ? h("span", { class: "badge", title: _("Adresse aus einem eigenen Netz (Einstellungen → Eigene Netze)") }, _("eigener Test")) : null,
+        a.brute ? h("span", { class: "badge", title: BRUTE_TITLE }, _("Dauer-Brute-Force") + (a.condensed ? _` · ${fmtNum(a.condensed)} verdichtet` : "")) : null,
         groupBadge(a),
-        a.scanner ? h("span", { class: "badge", title: "Bekannter Forschungs- oder Vermessungsdienst bzw. per DNS geprüfter Suchmaschinen-Bot" }, "Scanner: " + a.scanner) : null,
-        a.bot && !a.scanner ? h("span", { class: "badge" + (a.bot.includes("gefälscht") ? " err" : ""), title: "Prüfung per Rückwärts- und Vorwärtsauflösung" }, a.bot) : null,
-        a.ai_replies && a.ai_replies.length ? h("span", { class: "badge ai", title: "Das Sprachmodell hat diesem Angreifer geantwortet (Einstellungen → Antworten mit Sprachmodell)" }, "beantwortet durch KI") : null,
-        a.seen > 1 ? h("span", { class: "badge" }, `${a.seen}. Angriff dieser IP`) : null,
+        a.scanner ? h("span", { class: "badge", title: _("Bekannter Forschungs- oder Vermessungsdienst bzw. per DNS geprüfter Suchmaschinen-Bot") }, _("Scanner: ") + a.scanner) : null,
+        a.bot && !a.scanner ? h("span", { class: "badge" + (roh(a, "bot").includes("gefälscht") ? " err" : ""), title: _("Prüfung per Rückwärts- und Vorwärtsauflösung") }, a.bot) : null,
+        a.ai_replies && a.ai_replies.length ? h("span", { class: "badge ai", title: _("Das Sprachmodell hat diesem Angreifer geantwortet (Einstellungen → Antworten mit Sprachmodell)") }, _("beantwortet durch KI")) : null,
+        a.seen > 1 ? h("span", { class: "badge" }, _`${a.seen}. Angriff dieser IP`) : null,
         activeBadge(a.last, now),
         h("span", { class: "num" }, `${fmtSpan(a.first, a.last)} · ${fmtDur(span)}`),
         h("span", null, relTime(a.last)))),
@@ -320,19 +322,19 @@ export function attackCard(a, { fresh = false, open = null, showIP = true, brief
       h("span", { class: "muted" }, summary(a)),
       tarpitBadge(a)),
     bruteHint(a),
-    a.strip && a.strip.length > 1 ? h("div", { class: "strip", title: "Jeder Strich ist ein Ereignis; Farbe = Art" },
+    a.strip && a.strip.length > 1 ? h("div", { class: "strip", title: _("Jeder Strich ist ein Ereignis; Farbe = Art") },
       a.strip.map((e) => h("i", { style: { left: `calc(${((e.t - a.first) / span) * 100}% - 1px)`, background: TYPCOL[e.type] || "var(--other)" } })),
       h("span", { class: "t", style: { left: 0 } }, fmtTime(a.first)), h("span", { class: "t", style: { right: 0 } }, fmtTime(a.last))) : null,
     brief ? briefBox(brief) : null, // KI-Kurzanalyse (hive/aiplus.go)
     facts.length ? h("div", { class: "facts", style: a.strip && a.strip.length > 1 ? null : { marginTop: "12px" } }, facts.map(([k, items, more, cls]) => h("div", { class: "fact" },
       h("div", { class: "k" }, k),
       h("div", { class: "v" }, items.map((x) => h("span", { class: "pill mono" + (cls ? " " + cls : ""), title: x }, x)), more ? h("span", { class: "muted" }, more) : null)))) : null,
-    a.exploits && a.exploits.length ? h("div", { class: "fact xp-fact" }, h("div", { class: "k" }, "Produkte und Lücken (Pfad → Produkt → CVE)"), exploitHits(a.exploits)) : null,
-    a.ai_replies && a.ai_replies.length ? h("div", { class: "fact ai-fact" }, h("div", { class: "k" }, "Antworten der KI (vom Honeypot ausgeliefert, nichts ausgeführt)"), aiReplies(a.ai_replies)) : null,
+    a.exploits && a.exploits.length ? h("div", { class: "fact xp-fact" }, h("div", { class: "k" }, _("Produkte und Lücken (Pfad → Produkt → CVE)")), exploitHits(a.exploits)) : null,
+    a.ai_replies && a.ai_replies.length ? h("div", { class: "fact ai-fact" }, h("div", { class: "k" }, _("Antworten der KI (vom Honeypot ausgeliefert, nichts ausgeführt)")), aiReplies(a.ai_replies)) : null,
     h("div", { class: "foot" },
       toggle,
-      profileLink ? h("a", { class: "btn small", href: "#/attacker/" + encodeURIComponent(a.ip) }, "Angreifer-Profil und Bericht") : null,
-      (a.sessions || []).length && (a.counts.command || a.counts.tty) ? h("a", { href: "#/session/" + encodeURIComponent(a.sessions[a.sessions.length - 1]) }, "Sitzung ansehen") : null),
+      profileLink ? h("a", { class: "btn small", href: "#/attacker/" + encodeURIComponent(a.ip) }, _("Angreifer-Profil und Bericht")) : null,
+      (a.sessions || []).length && (a.counts.command || a.counts.tty) ? h("a", { href: "#/session/" + encodeURIComponent(a.sessions[a.sessions.length - 1]) }, _("Sitzung ansehen")) : null),
     evBox);
   if (open && open.has(a.id)) setOpen(true);
   return el;
@@ -362,12 +364,12 @@ export function attackRow(a, { fresh = false, open = null } = {}) {
     if (open) on ? open.add(a.id) : open.delete(a.id);
     if (on && !loaded) {
       loaded = true;
-      mount(detail, h("p", { class: "muted" }, "Lade …"));
+      mount(detail, h("p", { class: "muted" }, _("Lade …")));
       try {
         const d = await attackEvents(a);
         d.groups = d.groups.slice(-14);
         mount(detail, eventGroups(d).map((x) => x), h("div", { class: "links" },
-          h("a", { href: "#/attacker/" + encodeURIComponent(a.ip) }, "Angreifer-Profil"), h("a", { href: "#/attacks?q=" + encodeURIComponent(a.ip) }, "Alle Angriffe dieser IP")));
+          h("a", { href: "#/attacker/" + encodeURIComponent(a.ip) }, _("Angreifer-Profil")), h("a", { href: "#/attacks?q=" + encodeURIComponent(a.ip) }, _("Alle Angriffe dieser IP"))));
         detail.querySelectorAll(".evrow").forEach((r) => r.classList.replace("evrow", "ev"));
       } catch (e) { mount(detail, h("div", { class: "msg err" }, e.message)); loaded = false; }
     }
@@ -404,14 +406,14 @@ export function liveAttacks(ctx, onUpdate) {
 export const attLayout = () => (store("attLayout") === "klassisch" ? "klassisch" : "lagebild");
 
 export function layoutPicker(onChange, { gross = false, erklaerung = {} } = {}) {
-  const box = h("div", { class: "layout-pick" + (gross ? " gross" : ""), role: "radiogroup", "aria-label": "Ansicht der Seite Angriffe" });
+  const box = h("div", { class: "layout-pick" + (gross ? " gross" : ""), role: "radiogroup", "aria-label": _("Ansicht der Seite Angriffe") });
   const opt = (k, label, sketch) => h("button", { class: "lp" + (attLayout() === k ? " on" : ""), role: "radio", "aria-checked": String(attLayout() === k), title: label,
     onclick: (e) => { e.stopPropagation(); store("attLayout", k); box.querySelectorAll(".lp").forEach((b) => { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }); onChange?.(k); } },
     h("span", { class: "sk" }, sketch), h("span", null, label), erklaerung[k] ? h("span", { class: "lp-desc" }, erklaerung[k]) : null);
   const bars = h("span", { class: "sk-bars" }, [3, 5, 2, 6, 4, 7, 3, 5, 6, 2].map((n) => h("i", { style: { height: n * 2 + "px" } })));
   mount(box,
-    opt("lagebild", "Lagebild", [bars, [1, 2, 3, 4].map((i) => h("span", { class: "sk-row", style: { "--c": sevColor(i % 4) } }))]),
-    opt("klassisch", "Klassisch", [1, 2].map((i) => h("span", { class: "sk-card", style: { "--c": sevColor(i + 1) } }))));
+    opt("lagebild", _("Lagebild"), [bars, [1, 2, 3, 4].map((i) => h("span", { class: "sk-row", style: { "--c": sevColor(i % 4) } }))]),
+    opt("klassisch", _("Klassisch"), [1, 2].map((i) => h("span", { class: "sk-card", style: { "--c": sevColor(i + 1) } }))));
   return box;
 }
 
@@ -443,19 +445,19 @@ export function attackLine(a, { fresh = false, open = null, brief = null, extra 
       h("div", { class: "w", title: where(a) }, where(a))),
     h("div", { class: "what" },
       h("div", { class: "l1" }, h("span", { class: "badge stufe" }, STUFE[a.stufe]), h("span", { class: "prof" }, a.profile), svcBadges(a), h("span", { class: "cnt" }, summary(a)),
-        a.own ? h("span", { class: "badge" }, "eigener Test") : null,
-        a.brute ? h("span", { class: "badge", title: BRUTE_TITLE }, "Dauer-Brute-Force") : null,
+        a.own ? h("span", { class: "badge" }, _("eigener Test")) : null,
+        a.brute ? h("span", { class: "badge", title: BRUTE_TITLE }, _("Dauer-Brute-Force")) : null,
         groupBadge(a),
-        a.scanner ? h("span", { class: "badge" }, "Scanner: " + a.scanner) : null,
+        a.scanner ? h("span", { class: "badge" }, _("Scanner: ") + a.scanner) : null,
         a.ai_replies && a.ai_replies.length ? h("span", { class: "badge ai" }, "KI") : null,
         tarpitBadge(a),
-        a.seen > 1 ? h("span", { class: "badge" }, `${a.seen}. Angriff`) : null, extra),
+        a.seen > 1 ? h("span", { class: "badge" }, _`${a.seen}. Angriff`) : null, extra),
       h("div", { class: "l2", title: (a.commands || []).join("\n") }, kernLine(a)),
       (a.tags || []).length ? h("div", { class: "tagline" }, a.tags.map((t) => h("span", { class: "pill tag" }, t.label || t.key)), (a.mitre || []).map((m) => h("span", { class: "chip mitre" }, m))) : null),
     h("div", { class: "when" },
       h("span", { class: "num" }, h("b", null, fmtSpan(a.first, a.last)), " · ", fmtDur(span)),
       activeBadge(a.last, now) || h("span", { "data-rel": a.last }, relTime(a.last)),
-      h("a", { class: "ar-prof", href: "#/attacker/" + encodeURIComponent(a.ip), title: "Angreifer-Profil mit allen Angriffen, Bericht und Angriffskette", onclick: (e) => e.stopPropagation() }, "Profil →"),
+      h("a", { class: "ar-prof", href: "#/attacker/" + encodeURIComponent(a.ip), title: _("Angreifer-Profil mit allen Angriffen, Bericht und Angriffskette"), onclick: (e) => e.stopPropagation() }, _("Profil →")),
       a.strip && a.strip.length > 1 ? h("span", { class: "mini" }, a.strip.map((e) => h("i", { style: { left: `calc(${((e.t - a.first) / span) * 100}% - 1px)`, background: TYPCOL[e.type] || "var(--other)" } }))) : null));
   const el = h("article", { class: "ar" + (fresh ? " fresh" : ""), style: { "--c": sevColor(a.stufe) } }, row, det);
   const toggle = (on) => {
@@ -478,7 +480,7 @@ function overviewCard(ov, f, reload) {
   const mx = Math.max(1, ...tot), bw = W / B, span = ov.step * B;
   const NS = "http://www.w3.org/2000/svg";
   const mk = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-  const svg = mk("svg", { viewBox: `0 0 ${W} ${H + 12}`, preserveAspectRatio: "none", role: "img", "aria-label": "Verlauf der Angriffe nach Stufe" });
+  const svg = mk("svg", { viewBox: `0 0 ${W} ${H + 12}`, preserveAspectRatio: "none", role: "img", "aria-label": _("Verlauf der Angriffe nach Stufe") });
   // Uhrzeit; liegt der Zeitpunkt nicht auf dem heutigen Tag, steht das Datum davor
   const lbl = (ms) => fmtClockDay(ms);
   // Achsenbeschriftung: Uhrzeit, Datum nur beim ersten Wert und bei Tageswechsel (ab 2 Tagen Spanne immer)
@@ -494,14 +496,14 @@ function overviewCard(ov, f, reload) {
       y -= hh;
       const r = mk("rect", { x: i * bw + 0.5, y, width: Math.max(0.5, bw - 1), height: hh, fill: sevColor(s) });
       const t = mk("title", {});
-      t.textContent = `${lbl(ov.from + i * ov.step)}–${lbl(ov.from + (i + 1) * ov.step)}: ${fmtNum(tot[i])} Angriffe` + col.map((c, k) => (c ? `\n${STUFE[k]}: ${fmtNum(c)}` : "")).join("");
+      t.textContent = _`${lbl(ov.from + i * ov.step)}–${lbl(ov.from + (i + 1) * ov.step)}: ${fmtNum(tot[i])} Angriffe` + col.map((c, k) => (c ? `\n${STUFE[k]}: ${fmtNum(c)}` : "")).join("");
       r.append(t);
       svg.append(r);
     });
   });
   for (let k = 0; k <= 8; k++) {
     const t = mk("text", { x: Math.min(W - 2, Math.max(2, (k / 8) * W)), y: H + 11, class: "ax", "text-anchor": k === 0 ? "start" : k === 8 ? "end" : "middle" });
-    t.textContent = k === 8 ? "jetzt" : axLbl(ov.from + (k / 8) * span, k ? ov.from + ((k - 1) / 8) * span : null);
+    t.textContent = k === 8 ? _("jetzt") : axLbl(ov.from + (k / 8) * span, k ? ov.from + ((k - 1) / 8) * span : null);
     svg.append(t);
   }
   if (f.win) svg.append(mk("rect", { class: "sel", x: ((f.win[0] - ov.from) / span) * W, y: 0, width: Math.max(2, ((f.win[1] - f.win[0]) / span) * W), height: H }));
@@ -519,11 +521,11 @@ function overviewCard(ov, f, reload) {
   });
   const st = ov.stufen, all = st.reduce((p, q) => p + q, 0), ab = (s) => st.slice(s).reduce((p, q) => p + q, 0);
   const funnel = h("div", { class: "stz" }, STUFE.map((name, s) => h("button", { class: f.stufe.has(s) ? "on" : null, style: { "--c": sevColor(s) }, "aria-pressed": String(f.stufe.has(s)),
-    title: s ? `${fmtNum(ab(s))} von ${fmtNum(all)} Angriffen kamen mindestens so weit. Strg+Klick wählt mehrere Stufen.` : "Strg+Klick wählt mehrere Stufen.",
+    title: s ? _`${fmtNum(ab(s))} von ${fmtNum(all)} Angriffen kamen mindestens so weit. Strg+Klick wählt mehrere Stufen.` : _("Strg+Klick wählt mehrere Stufen."),
     onclick: (ev) => { if (!ev.ctrlKey && !ev.metaKey && !f.stufe.has(s)) f.stufe.clear(); f.stufe.has(s) ? f.stufe.delete(s) : f.stufe.add(s); reload(); } },
-  h("b", null, fmtNum(st[s])), h("span", null, name), h("small", null, s ? `≥ hier: ${all ? Math.round((ab(s) / all) * 100) : 0} %` : `${fmtNum(all)} gesamt`))));
+  h("b", null, fmtNum(st[s])), h("span", null, name), h("small", null, s ? _`≥ hier: ${all ? Math.round((ab(s) / all) * 100) : 0} %` : _`${fmtNum(all)} gesamt`))));
   return h("section", { class: "card ov" },
-    h("div", { class: "head" }, h("h2", null, "Verlauf und Stufen"), h("span", { class: "hint" }, "Farbe = wie weit der Angreifer kam · Ziehen oder Klick wählt einen Zeitabschnitt"), h("div", { class: "grow" }),
+    h("div", { class: "head" }, h("h2", null, _("Verlauf und Stufen")), h("span", { class: "hint" }, _("Farbe = wie weit der Angreifer kam · Ziehen oder Klick wählt einen Zeitabschnitt")), h("div", { class: "grow" }),
       f.win ? h("button", { class: "btn small", onclick: () => { f.win = null; reload(); } }, `${lbl(f.win[0])}–${lbl(f.win[1])} ✕`) : null),
     h("div", { class: "vl" }, svg, funnel));
 }
@@ -534,7 +536,7 @@ function fieldStats(ov, f, setQ) {
   return h("div", { class: "fs" }, (ov.fields || []).map((fd) => {
     const top = fd.top[0]?.n || 1;
     return [h("h3", null, h("span", null, fd.title), h("span", { class: "muted" }, fmtNum(fd.distinct))),
-      h("ol", null, fd.top.slice(0, 6).map((v) => h("li", { class: has(v.q) ? "on" : null, title: `${v.l || v.v}\nKlick: Suche „${v.q}“`,
+      h("ol", null, fd.top.slice(0, 6).map((v) => h("li", { class: has(v.q) ? "on" : null, title: _`${v.l || v.v}\nKlick: Suche „${v.q}“`,
         onclick: () => setQ(has(v.q) ? f.q.replace(v.q, "").replace(/\s+/g, " ").trim() : [f.q, v.q].filter(Boolean).join(" ")) },
       h("span", { class: "k" + (["cred", "cmd", "host"].includes(fd.key) ? " mono" : "") },
         fd.key === "country" ? [flag(v.v), " ", v.l || countryName(v.v)] : fd.key === "service" ? svcName(v.v) : v.l || v.v),
@@ -567,11 +569,11 @@ export async function viewAttacks(el, ctx, query = "") {
   const briefs = {}; // KI-Kurzanalysen je Angriff (hive/aiplus.go)
 
   const rangeSeg = rangePicker(f.range, RANGES, (v) => { f.range = v; store("attRange", v); load(); });
-  const pauseBtn = h("button", { class: "btn", onclick: () => { f.paused = !f.paused; pauseBtn.textContent = f.paused ? "Fortsetzen" : "Pausieren"; if (!f.paused) load(); } }, "Pausieren");
-  header("Angriffe", { extra: [viewSwitch("gruppen", () => sharedQS(f)), rangeSeg, pauseBtn] });
+  const pauseBtn = h("button", { class: "btn", onclick: () => { f.paused = !f.paused; pauseBtn.textContent = f.paused ? _("Fortsetzen") : _("Pausieren"); if (!f.paused) load(); } }, _("Pausieren"));
+  header(_("Angriffe"), { extra: [viewSwitch("gruppen", () => sharedQS(f)), rangeSeg, pauseBtn] });
 
   let qTimer;
-  const search = h("input", { type: "search", placeholder: "Suchen, z. B. service:ssh stufe>=3", title: "Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)", value: f.q, "aria-label": "Suche",
+  const search = h("input", { type: "search", placeholder: _("Suchen, z. B. service:ssh stufe>=3"), title: _("Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)"), value: f.q, "aria-label": _("Suche"),
     style: { minWidth: "320px", flex: "1" },
     oninput: (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { f.q = e.target.value.trim(); load(); }, 350); } });
   // Gespeicherte Suchen (hive/query.go): Klick setzt die Suche, × löscht (nur Admin)
@@ -579,26 +581,26 @@ export async function viewAttacks(el, ctx, query = "") {
   const setQ = (q) => { search.value = q; f.q = q; load(); };
   const renderSaved = (list) => mount(saved, list.map((s) => h("span", { class: "fchip" + (f.q === s.q ? " on" : ""), title: s.q },
     h("a", { href: "#", onclick: (e) => { e.preventDefault(); setQ(s.q); renderSaved(list); } }, s.name),
-    h("button", { class: "linklike", title: "Gespeicherte Suche löschen", "aria-label": "löschen", onclick: async () => {
+    h("button", { class: "linklike", title: _("Gespeicherte Suche löschen"), "aria-label": _("löschen"), onclick: async () => {
       try { renderSaved(await api("searches/" + encodeURIComponent(s.name), { method: "DELETE" })); } catch { /* Leserolle */ }
     } }, "×"))),
-    h("button", { class: "btn small", title: "Aktuelle Suche unter einem Namen speichern", onclick: async () => {
-      if (!f.q) { alert("Erst etwas suchen, dann speichern."); return; }
-      const name = prompt("Name für diese Suche:", "");
+    h("button", { class: "btn small", title: _("Aktuelle Suche unter einem Namen speichern"), onclick: async () => {
+      if (!f.q) { hinweis(_("Noch nichts gesucht"), _("Erst etwas suchen, dann speichern.")); return; }
+      const name = await eingabe(_("Suche speichern"), _("Name für diese Suche"), { ja: _("Speichern"), maxlength: 60 });
       if (!name) return;
-      try { renderSaved(await api("searches", { method: "POST", body: { name, q: f.q } })); } catch (e) { alert(e.message); }
-    } }, "Suche speichern"),
-    h("details", { class: "aw-small" }, h("summary", null, "Suchsprache"),
+      try { renderSaved(await api("searches", { method: "POST", body: { name, q: f.q } })); } catch (e) { hinweis(_("Das hat nicht geklappt"), e.message); }
+    } }, _("Suche speichern")),
+    h("details", { class: "aw-small" }, h("summary", null, _("Suchsprache")),
       h("div", { class: "muted", style: { maxWidth: "640px" } },
-        "Mehrere Teile müssen alle zutreffen, „-“ davor kehrt um, Anführungszeichen halten Wörter zusammen. Felder: ",
-        h("code", null, "ip country asn org service port stufe events user pass cred cmd path url tag cve regel produkt client fp wallet art scanner login ki nachladen dauer"),
-        ". Zahlen mit = < > <= >= (", h("code", null, "stufe>=3"), ", ", h("code", null, "port:5555"), "), Stufe auch als Wort (", h("code", null, "stufe:befehle"),
-        "), * als Platzhalter (", h("code", null, "cmd:*xmrig*"), "), ", h("code", null, "scanner:ja"), " / ", h("code", null, "login:ja"), " / ", h("code", null, "ki:ja"), " (das Sprachmodell hat geantwortet) / ", h("code", null, "nachladen:ja"), " (wollte eine Datei nachladen) / ", h("code", null, "dauer:ja"), " (Dauer-Brute-Force).")));
+        _("Mehrere Teile müssen alle zutreffen, „-“ davor kehrt um, Anführungszeichen halten Wörter zusammen. Felder: "),
+        h("code", null, ("ip country asn org service port stufe events user pass cred cmd path url tag cve regel produkt client fp wallet art scanner login ki nachladen dauer")),
+        _(". Zahlen mit = < > <= >= ("), h("code", null, "stufe>=3"), ", ", h("code", null, "port:5555"), _("), Stufe auch als Wort ("), h("code", null, "stufe:befehle"),
+        _("), * als Platzhalter ("), h("code", null, "cmd:*xmrig*"), "), ", h("code", null, "scanner:ja"), " / ", h("code", null, "login:ja"), " / ", h("code", null, "ki:ja"), _(" (das Sprachmodell hat geantwortet) / "), h("code", null, "nachladen:ja"), _(" (wollte eine Datei nachladen) / "), h("code", null, "dauer:ja"), _(" (Dauer-Brute-Force)."))));
   api("searches").then(renderSaved).catch(() => {});
   const chips = h("div", { class: "filters" });
   const info = h("div", { class: "muted", style: { fontSize: "12.5px" } });
   const feed = h("div", { class: "feed" });
-  const more = h("button", { class: "btn", hidden: true, onclick: () => load(true) }, "Ältere laden");
+  const more = h("button", { class: "btn", hidden: true, onclick: () => load(true) }, _("Ältere laden"));
   const nAct = h("div", { class: "big num", title: ACTIVE_TITLE }, "–");
   const onLiveStat = () => { if (!nAct.isConnected) { liveStatFns.delete(onLiveStat); return; } renderSide(); };
   liveStatFns.add(onLiveStat);
@@ -608,23 +610,23 @@ export async function viewAttacks(el, ctx, query = "") {
     const chip = (on, label, n, color, click) => h("button", { class: "fchip" + (on ? " on" : ""), onclick: click, "aria-pressed": String(on) },
       color ? h("i", { style: { background: color } }) : null, label, n != null ? h("b", null, fmtNum(n)) : null);
     mount(chips,
-      f.success ? chip(true, "Nur angenommene Logins ✕", null, sevColor(2), () => { f.success = false; load(); }) : null,
+      f.success ? chip(true, _("Nur angenommene Logins ✕"), null, sevColor(2), () => { f.success = false; load(); }) : null,
       lage ? null : [STUFE.map((st, i) => chip(f.stufe.has(i), st, stufen[i], sevColor(i), () => { f.stufe.has(i) ? f.stufe.delete(i) : f.stufe.add(i); load(); })),
         h("span", { class: "fsep" })], // im Lagebild über den Trichter
       ["ssh", "telnet", "http", "https", "mysql", "redis", "rdp", "vnc", "ftp", "smtp"].map((sv) => chip(f.service === sv, svcName(sv), null, svcColor(sv), () => { f.service = f.service === sv ? "" : sv; load(); })),
       h("span", { class: "fsep" }),
-      chip(f.ai, "Beantwortet durch KI", null, "var(--s7)", () => { f.ai = !f.ai; load(); }),
+      chip(f.ai, _("Beantwortet durch KI"), null, "var(--s7)", () => { f.ai = !f.ai; load(); }),
       nBrute || f.hideBrute ? [h("span", { class: "fsep" }), h("span", { title: BRUTE_TITLE },
-        chip(f.hideBrute, "Dauer-Brute-Force ausblenden", nBrute, null, () => { f.hideBrute = !f.hideBrute; store("attHideBrute", f.hideBrute ? "1" : "0"); load(); }))] : null,
-      nOwn || f.own ? [h("span", { class: "fsep" }), chip(f.own, "Eigene Tests zeigen", nOwn, null, () => { f.own = !f.own; load(); })] : null);
+        chip(f.hideBrute, _("Dauer-Brute-Force ausblenden"), nBrute, null, () => { f.hideBrute = !f.hideBrute; store("attHideBrute", f.hideBrute ? "1" : "0"); load(); }))] : null,
+      nOwn || f.own ? [h("span", { class: "fsep" }), chip(f.own, _("Eigene Tests zeigen"), nOwn, null, () => { f.own = !f.own; load(); })] : null);
   }
   const ovBox = h("div");
   const actList = h("div", { class: "act-list" });
   const fsBox = h("div");
   // Knöpfe einmal bauen und nur umschalten: Ein Theme kann die Leiste als Auswahl mit gleitendem Glas führen
-  const groupBtns = [[false, "Einzeln"], [true, "Gleiche Abläufe bündeln"]].map(([v, l]) => h("button", { "data-v": v ? "1" : "0",
+  const groupBtns = [[false, _("Einzeln")], [true, _("Gleiche Abläufe bündeln")]].map(([v, l]) => h("button", { "data-v": v ? "1" : "0",
     onclick: () => { if (f.group === v) return; f.group = v; store("attGroup", v ? "1" : "0"); load(); } }, l));
-  const groupSeg = h("div", { class: "seg", role: "group", "aria-label": "Bündelung" }, groupBtns);
+  const groupSeg = h("div", { class: "seg", role: "group", "aria-label": _("Bündelung") }, groupBtns);
   function renderOverview() {
     if (!lage) return;
     mount(ovBox, ov ? overviewCard(ov, f, () => load()) : null);
@@ -636,7 +638,7 @@ export async function viewAttacks(el, ctx, query = "") {
     if (lage) {
       const act = list.filter((a) => now - a.last < ACTIVE_MS);
       mount(actList, act.length ? act.slice(0, 8).map((a) => h("a", { class: "act-row", href: "#/attacker/" + encodeURIComponent(a.ip), style: { "--c": sevColor(a.stufe) } },
-        h("i"), flag(a.country), h("span", { class: "mono" }, a.ip), h("span", { class: "muted p" }, a.profile), h("span", { class: "muted", "data-rel": a.last }, relTime(a.last)))) : h("div", { class: "empty" }, listLoaded ? "Gerade niemand." : "Lade …"));
+        h("i"), flag(a.country), h("span", { class: "mono" }, a.ip), h("span", { class: "muted p" }, a.profile), h("span", { class: "muted", "data-rel": a.last }, relTime(a.last)))) : h("div", { class: "empty" }, listLoaded ? _("Gerade niemand.") : _("Lade …")));
     }
     // dieselbe Zahl wie in der Kopfzeile (vom Hive gezählt, unabhängig von Filtern und geladener Liste)
     const live = liveActiveCount();
@@ -653,12 +655,12 @@ export async function viewAttacks(el, ctx, query = "") {
     for (const a of [...list].sort((x, y) => x.first - y.first)) { by.set(a.ip, (by.get(a.ip) || 0) + 1); a.seen = by.get(a.ip); }
   };
   const els = new Map(); // Angriff -> Element, damit Live-Updates nur die geänderte Karte ersetzen
-  const setInfo = () => { info.textContent = `${fmtNum(list.length)} von ${plural(matched, "Angriff", "Angriffen")} angezeigt` + (truncated ? " · sehr viele Daten: nur die neuesten 500.000 Ereignisse ausgewertet" : ""); };
+  const setInfo = () => { info.textContent = _`${fmtNum(list.length)} von ${plural(matched, "Angriff", "Angriffen")} angezeigt` + (truncated ? _(" · sehr viele Daten: nur die neuesten 500.000 Ereignisse ausgewertet") : ""); };
   const make = (a, o) => (lage ? attackLine(a, { ...o, brief: () => briefs[a.id] }) : attackCard(a, o));
   const groupOpen = new Set();
   function renderFeed() {
     els.clear();
-    if (!list.length) { mount(feed, h("div", { class: "card empty" }, "Keine Angriffe für diese Auswahl.")); return; }
+    if (!list.length) { mount(feed, h("div", { class: "card empty" }, _("Keine Angriffe für diese Auswahl."))); return; }
     if (!(lage && f.group)) { mount(feed, list.map((a) => { const e = make(a, { open, brief: briefs[a.id] }); els.set(a.id, e); return e; })); return; }
     // gleiche Abläufe: der neueste Angriff steht für alle, die übrigen auf Klick
     const g = new Map();
@@ -666,7 +668,7 @@ export async function viewAttacks(el, ctx, query = "") {
     mount(feed, [...g].map(([k, items]) => {
       const auf = groupOpen.has(k), ips = new Set(items.map((a) => a.ip)).size;
       const chip = items.length > 1 ? h("button", { class: "grp-same", "aria-expanded": String(auf), onclick: (e) => { e.stopPropagation(); auf ? groupOpen.delete(k) : groupOpen.add(k); renderFeed(); } },
-        `${auf ? "▾" : "▸"} +${fmtNum(items.length - 1)} gleiche · ${fmtNum(ips)} IP${ips > 1 ? "s" : ""}`) : null;
+        _`${auf ? "▾" : "▸"} +${fmtNum(items.length - 1)} gleiche · ${plural(ips, "IP", "IPs")}`) : null;
       return h("div", { class: "grp" }, attackLine(items[0], { open, brief: () => briefs[items[0].id], extra: chip }), auf ? items.slice(1).map((a) => attackLine(a, { open, brief: () => briefs[a.id] })) : null);
     }));
   }
@@ -752,21 +754,21 @@ export async function viewAttacks(el, ctx, query = "") {
     h("div", { class: "angriffe" },
       h("div", { class: "stack" }, h("div", { class: "filters" }, groupSeg), h("div", { class: "al" }, feed), more),
       h("aside", { class: "side" },
-        card("Aktiv (15 Min)", nAct, actList),
-        card("Im gewählten Zeitraum", h("div", { class: "note-box", style: { marginBottom: "8px" } }, "Häufigste Werte; Klick filtert, nochmal Klick hebt auf."), fsBox)))));
+        card(_("Aktiv (15 Min)"), nAct, actList),
+        card(_("Im gewählten Zeitraum"), h("div", { class: "note-box", style: { marginBottom: "8px" } }, _("Häufigste Werte; Klick filtert, nochmal Klick hebt auf.")), fsBox)))));
   else mount(el, h("div", { class: "angriffe" },
     h("div", { class: "stack" },
       h("div", { class: "filters" }, search, info),
       aiSearch((q, range) => { location.hash = "#/attacks?" + new URLSearchParams({ range, q }); }, RANGES), // Suche in Alltagssprache (hive/aiplus.go)
       saved, chips, feed, more),
     h("aside", { class: "side" },
-      card("Aktiv (15 Min)", nAct, h("div", { class: "note-box" }, "Angreifer mit Aktivität in den letzten 15 Minuten (Zahl wie in der Kopfzeile)")),
-      card("Herkunft (angezeigte Angriffe)", sideTop),
-      card("So ist die Liste aufgebaut", h("div", { class: "note-box" },
-        "Alle Ereignisse einer IP gehören zu einem Angriff, solange zwischen ihnen weniger als 15 Minuten liegen. ",
-        "Die Farbe zeigt, wie weit der Angreifer kam: ",
+      card(_("Aktiv (15 Min)"), nAct, h("div", { class: "note-box" }, _("Angreifer mit Aktivität in den letzten 15 Minuten (Zahl wie in der Kopfzeile)"))),
+      card(_("Herkunft (angezeigte Angriffe)"), sideTop),
+      card(_("So ist die Liste aufgebaut"), h("div", { class: "note-box" },
+        _("Alle Ereignisse einer IP gehören zu einem Angriff, solange zwischen ihnen weniger als 15 Minuten liegen. "),
+        _("Die Farbe zeigt, wie weit der Angreifer kam: "),
         STUFE.map((s, i) => [h("span", { style: { color: sevColor(i), fontWeight: 600 } }, s), i < 4 ? " → " : ""]),
-        ". Die Art (z. B. „SSH-Brute-Force“) ist aus dem Verhalten geschätzt.")))));
+        _(". Die Art (z. B. „SSH-Brute-Force“) ist aus dem Verhalten geschätzt."))))));
   await load();
 
   const matchesFilter = (a) => (!f.stufe.size || f.stufe.has(a.stufe)) && (!f.service || a.services.includes(f.service)) && (!f.success || a.success) && (!f.ai || (a.ai_replies || []).length > 0) && (!f.hideBrute || !a.brute) && !f.q;
@@ -790,8 +792,8 @@ export async function viewAttacks(el, ctx, query = "") {
 // Umschalter der Seite "Angriffe": gebündelt, einzelne Ereignisse, Sitzungen (drei Routen).
 // qs: liefert die gemeinsamen Filter als Adressteil; sie gelten in der neuen Ansicht weiter.
 export function viewSwitch(cur, qs) {
-  return h("div", { class: "seg", role: "group", "aria-label": "Ansicht" },
-    [["gruppen", "#/attacks", "Gebündelt"], ["einzeln", "#/feed", "Einzelne Ereignisse"], ["sitzungen", "#/sessions", "Sitzungen"]].map(([k, href, label]) =>
+  return h("div", { class: "seg", role: "group", "aria-label": _("Ansicht") },
+    [["gruppen", "#/attacks", _("Gebündelt")], ["einzeln", "#/feed", _("Einzelne Ereignisse")], ["sitzungen", "#/sessions", _("Sitzungen")]].map(([k, href, label]) =>
       h("button", { class: cur === k ? "on" : "", "aria-pressed": String(cur === k), onclick: () => { const q = qs ? qs() : ""; location.hash = href + (q ? "?" + q : ""); } }, label)));
 }
 
@@ -829,7 +831,7 @@ export const sharedRange = (f, onChange) => rangePicker(f.range, RANGES, (v) => 
 const CHIP_SERVICES = ["ssh", "telnet", "http", "https", "mysql", "redis", "rdp", "vnc", "ftp", "smtp"];
 export function sharedBar(f, onChange, extra = null, allServices = []) {
   let t;
-  const search = h("input", { type: "search", value: f.q, placeholder: "Suchen, z. B. service:ssh stufe>=3", title: "Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)", "aria-label": "Suche",
+  const search = h("input", { type: "search", value: f.q, placeholder: _("Suchen, z. B. service:ssh stufe>=3"), title: _("Text oder Felder, z. B. service:ssh stufe>=3 cmd:*wget* -scanner:ja (mehr unter „Suchsprache“)"), "aria-label": _("Suche"),
     style: { minWidth: "320px", flex: "1" }, oninput: (e) => { clearTimeout(t); t = setTimeout(() => { f.q = e.target.value.trim(); onChange(); }, 350); } });
   const chips = h("div", { class: "filters" });
   const render = () => mount(chips,
@@ -838,8 +840,8 @@ export function sharedBar(f, onChange, extra = null, allServices = []) {
     h("span", { class: "fsep" }),
     CHIP_SERVICES.map((sv) => h("button", { class: "fchip" + (f.service === sv ? " on" : ""), "aria-pressed": String(f.service === sv),
       onclick: () => { f.service = f.service === sv ? "" : sv; render(); onChange(); } }, h("i", { style: { background: svcColor(sv) } }), svcName(sv))),
-    allServices.length ? h("select", { "aria-label": "Weitere Dienste", onchange: (e) => { f.service = e.target.value; render(); onChange(); } },
-      h("option", { value: "" }, "Weitere Dienste …"), allServices.filter((sv) => !CHIP_SERVICES.includes(sv)).map((sv) => h("option", { value: sv, selected: f.service === sv }, svcName(sv)))) : null);
+    allServices.length ? h("select", { "aria-label": _("Weitere Dienste"), onchange: (e) => { f.service = e.target.value; render(); onChange(); } },
+      h("option", { value: "" }, _("Weitere Dienste …")), allServices.filter((sv) => !CHIP_SERVICES.includes(sv)).map((sv) => h("option", { value: sv, selected: f.service === sv }, svcName(sv)))) : null);
   render();
   return h("div", { class: "stack" }, h("div", { class: "filters" }, search, extra), chips);
 }
@@ -851,16 +853,16 @@ export function sharedBar(f, onChange, extra = null, allServices = []) {
 // Zeilen, die sich zur vollen Karte aufklappen. Bis 3 Angriffe bleibt die Liste wie bisher.
 export const HISTORY_FROM = 4;
 
-const fmtDayTime = (ms) => new Date(ms).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const fmtGap = (ms) => (ms >= 48 * 3600e3 ? `${Math.round(ms / 86400e3)} Tage` : fmtDur(ms).replace(/ \d+ s$/, ""));
+const fmtDayTime = (ms) => new Date(ms).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtGap = (ms) => (ms >= 48 * 3600e3 ? _`${Math.round(ms / 86400e3)} Tage` : fmtDur(ms).replace(/ \d+ s$/, ""));
 
 function historyTiles(hs) {
   const t = (label, value, hint) => h("div", { class: "card tile" }, h("div", { class: "label" }, label), h("div", { class: "value num" }, value), h("div", { class: "hint" }, hint));
   return h("div", { class: "grid kpi" },
-    t("Angriffe", fmtNum(hs.attacks), `an ${fmtNum(hs.days)} Tag${hs.days === 1 ? "" : "en"}`),
-    t("Rhythmus", hs.median_gap_ms ? "≈ " + fmtGap(hs.median_gap_ms) : "–", "Abstand zwischen Angriffen (Median)"),
-    t("Logins angenommen", fmtNum(hs.logins_ok), `von ${fmtNum(hs.logins)} Versuchen`),
-    t("Zuletzt", relTime(hs.last), fmtDayTime(hs.last)));
+    t(_("Angriffe"), fmtNum(hs.attacks), `an ${plural(hs.days, "Tag", "Tagen")}`),
+    t(_("Rhythmus"), hs.median_gap_ms ? "≈ " + fmtGap(hs.median_gap_ms) : "–", _("Abstand zwischen Angriffen (Median)")),
+    t(_("Mit angenommenem Login"), fmtNum(hs.logins_ok), _`Angriffe, bei ${fmtNum(hs.logins)} Login-Versuchen`),
+    t(_("Zuletzt"), relTime(hs.last), fmtDayTime(hs.last)));
 }
 
 // Zeitstreifen: ein Punkt je Angriff, Farbe = Stufe, groß = Befehle ausgeführt, dunkel = Nacht (0–6 Uhr, Browser-Zeit)
@@ -877,16 +879,16 @@ function historyStrip(hs) {
   }
   const dots = pts.map((p) => h("span", {
     class: "hs-dot" + (p.commands ? " big" : ""), style: { left: x(p.t) + "%", "--c": sevColor(p.stufe) },
-    title: `${fmtDayTime(p.t)} · ${STUFE[p.stufe]} · ${p.kind || ""}\n${fmtNum(p.logins)} Logins${p.commands ? ` · ${fmtNum(p.commands)} Befehle` : ""}${p.success ? " · Login angenommen" : ""}`,
+    title: _`${fmtDayTime(p.t)} · ${STUFE[p.stufe]} · ${p.kind || ""}\n${fmtNum(p.logins)} Logins${p.commands ? _` · ${fmtNum(p.commands)} Befehle` : ""}${p.success ? _(" · Login angenommen") : ""}`,
   }));
   return h("div", null, h("div", { class: "hs-strip" }, nights, dots),
-    h("div", { class: "hs-axis" }, h("span", null, fmtDayTime(pts[0].t)), h("span", null, "dunkel = Nacht (0–6 Uhr)"), h("span", null, "jetzt")));
+    h("div", { class: "hs-axis" }, h("span", null, fmtDayTime(pts[0].t)), h("span", null, _("dunkel = Nacht (0–6 Uhr)")), h("span", null, _("jetzt"))));
 }
 
 function historyStages(hs) {
   const total = hs.by_stufe.reduce((a, b) => a + b, 0) || 1;
   return h("div", null,
-    h("div", { class: "hs-stbar" }, hs.by_stufe.map((n, s) => (n ? h("i", { style: { width: (n / total) * 100 + "%", background: sevColor(s) }, title: `${STUFE[s]}: ${fmtNum(n)} Angriffe` }) : null))),
+    h("div", { class: "hs-stbar" }, hs.by_stufe.map((n, s) => (n ? h("i", { style: { width: (n / total) * 100 + "%", background: sevColor(s) }, title: _`${STUFE[s]}: ${fmtNum(n)} Angriffe` }) : null))),
     h("div", { class: "hs-legend" }, hs.by_stufe.map((n, s) => (n ? h("span", null, h("i", { class: "dot", style: { background: sevColor(s) } }), `${STUFE[s]} ${fmtNum(n)}`) : null))));
 }
 
@@ -910,8 +912,8 @@ function olderRows(list, open, cache) {
     },
     h("span", { class: "w num" }, fmtDayTime(a.first)),
     h("span", { class: "k" }, h("i", { class: "dot", style: { background: sevColor(a.stufe) } }), STUFE[a.stufe] + " · " + a.profile),
-    h("span", { class: "n num" }, a.counts && a.counts.login ? `${fmtNum(a.counts.login)} Logins` : ""),
-    h("span", { class: "n num" }, a.commands && a.commands.length ? `${fmtNum(a.commands.length)} Befehle` : ""),
+    h("span", { class: "n num" }, a.counts && a.counts.login ? _`${fmtNum(a.counts.login)} Logins` : ""),
+    h("span", { class: "n num" }, a.commands && a.commands.length ? _`${fmtNum(a.commands.length)} Befehle` : ""),
     h("span", { class: "n num" }, fmtDur(Math.max(0, a.last - a.first)).replace(/ \d+ s$/, "")));
     const el = h("div", null, row, box);
     cache.set(a.id, el);
@@ -924,37 +926,37 @@ export function historyView(hs, attacks, { open = null } = {}) {
   let shown = 3;
   const older = h("div"), more = h("div", { class: "hs-more" }), cache = new Map();
   const draw = () => {
-    mount(older, shown > 3 ? [h("h3", { class: "hs-h3" }, "Ältere Angriffe", h("span", { class: "r" }, "anklicken zum Aufklappen")), olderRows(attacks.slice(3, shown), open, cache)] : []);
+    mount(older, shown > 3 ? [h("h3", { class: "hs-h3" }, _("Ältere Angriffe"), h("span", { class: "r" }, _("anklicken zum Aufklappen"))), olderRows(attacks.slice(3, shown), open, cache)] : []);
     const rest = attacks.length - shown;
     mount(more, rest > 0
-      ? [h("button", { class: "btn", onclick: () => { shown = Math.min(attacks.length, shown + 10); draw(); } }, `${Math.min(10, rest)} ältere anzeigen`),
-        rest > 10 ? h("button", { class: "linklike", onclick: () => { shown = attacks.length; draw(); } }, `alle ${fmtNum(rest)}`) : null]
-      : shown > 3 ? h("button", { class: "linklike", onclick: () => { shown = 3; draw(); } }, "wieder einklappen") : []);
+      ? [h("button", { class: "btn", onclick: () => { shown = Math.min(attacks.length, shown + 10); draw(); } }, _`${Math.min(10, rest)} ältere anzeigen`),
+        rest > 10 ? h("button", { class: "linklike", onclick: () => { shown = attacks.length; draw(); } }, _`alle ${fmtNum(rest)}`) : null]
+      : shown > 3 ? h("button", { class: "linklike", onclick: () => { shown = 3; draw(); } }, _("wieder einklappen")) : []);
   };
   draw();
   const notLoaded = hs.attacks - attacks.length;
   const nCmds = hs.commands.length + (hs.commands_more || 0);
   return h("div", { class: "hs" },
     historyTiles(hs),
-    h("h3", { class: "hs-h3" }, "Verlauf", h("span", { class: "r" }, "jeder Punkt ein Angriff, groß = Befehle ausgeführt")),
+    h("h3", { class: "hs-h3" }, _("Verlauf"), h("span", { class: "r" }, _("jeder Punkt ein Angriff, groß = Befehle ausgeführt"))),
     historyStrip(hs),
-    h("h3", { class: "hs-h3" }, "Wie weit er kam"),
+    h("h3", { class: "hs-h3" }, _("Wie weit er kam")),
     historyStages(hs),
-    h("h3", { class: "hs-h3" }, "Was er gemacht hat"),
+    h("h3", { class: "hs-h3" }, _("Was er gemacht hat")),
     h("ul", { class: "hs-story" }, (hs.story || []).map((s) => h("li", null, s))),
     h("div", { class: "grid two" },
-      h("div", null, h("h3", { class: "hs-h3" }, "Häufigste Zugangsdaten", h("span", { class: "r" }, `${fmtNum(hs.creds_distinct)} verschiedene`)),
+      h("div", null, h("h3", { class: "hs-h3" }, _("Häufigste Zugangsdaten"), h("span", { class: "r" }, _`${fmtNum(hs.creds_distinct)} verschiedene`)),
         hs.creds.length ? h("div", { class: "chips" }, hs.creds.map((c) => h("span", { class: "chip mono", title: c.key }, credText(c.key) + " ", h("b", null, fmtNum(c.n)))))
-          : h("div", { class: "empty" }, "Keine Logins.")),
-      h("div", null, h("h3", { class: "hs-h3" }, "Alle Befehle", h("span", { class: "r" }, `${fmtNum(nCmds)}, in Reihenfolge`)),
+          : h("div", { class: "empty" }, _("Keine Logins."))),
+      h("div", null, h("h3", { class: "hs-h3" }, _("Alle Befehle"), h("span", { class: "r" }, _`${fmtNum(nCmds)}, in Reihenfolge`)),
         hs.commands.length ? h("div", { class: "hs-term mono" }, hs.commands.map((c) => h("div", null, c)),
-          hs.commands_more ? h("div", { class: "muted" }, `… und ${fmtNum(hs.commands_more)} weitere`) : null)
-          : h("div", { class: "empty" }, "Keine Befehle ausgeführt."))),
-    hs.truncated ? h("p", { class: "muted" }, "Sehr viele Ereignisse: Die ältesten Angriffe fehlen in der Auswertung.") : null,
-    h("h3", { class: "hs-h3" }, "Letzte 3 Angriffe"),
+          hs.commands_more ? h("div", { class: "muted" }, _`… und ${fmtNum(hs.commands_more)} weitere`) : null)
+          : h("div", { class: "empty" }, _("Keine Befehle ausgeführt.")))),
+    hs.truncated ? h("p", { class: "muted" }, _("Sehr viele Ereignisse: Die ältesten Angriffe fehlen in der Auswertung.")) : null,
+    h("h3", { class: "hs-h3" }, _("Letzte 3 Angriffe")),
     h("div", { class: "feed" }, attacks.slice(0, 3).map((a, k) => { a.seen = Math.max(hs.attacks, attacks.length) - k; return attackCard(a, { showIP: false, open }); })),
     older, more,
-    notLoaded > 0 ? h("p", { class: "muted" }, `Geladen sind die neuesten ${fmtNum(attacks.length)} Angriffe; die Zusammenfassung oben umfasst alle ${fmtNum(hs.attacks)}.`) : null);
+    notLoaded > 0 ? h("p", { class: "muted" }, _`Geladen sind die neuesten ${fmtNum(attacks.length)} Angriffe; die Zusammenfassung oben umfasst alle ${fmtNum(hs.attacks)}.`) : null);
 }
 
 // tarpitBadge: Haltezeit eines Angriffs. Bei mehreren Verbindungen ist sie die Summe;
@@ -962,7 +964,7 @@ export function historyView(hs, attacks, { open = null } = {}) {
 function tarpitBadge(a) {
   if (!(a.tarpit_ms > 1000)) return null;
   const n = a.tarpit_conns || 0;
-  if (n < 2) return h("span", { class: "badge tarpit" }, `festgehalten ${fmtDur(a.tarpit_ms)}`);
-  return h("span", { class: "badge tarpit", title: `Summe der Haltezeiten aller ${n} festgehaltenen Verbindungen; sie liefen teils gleichzeitig. Längste einzelne: ${fmtDur(a.tarpit_max_ms)}.` },
-    `${fmtNum(n)}× festgehalten, zusammen ${fmtDur(a.tarpit_ms)}`);
+  if (n < 2) return h("span", { class: "badge tarpit" }, _`festgehalten ${fmtDur(a.tarpit_ms)}`);
+  return h("span", { class: "badge tarpit", title: _`Summe der Haltezeiten aller ${n} festgehaltenen Verbindungen; sie liefen teils gleichzeitig. Längste einzelne: ${fmtDur(a.tarpit_max_ms)}.` },
+    _`${fmtNum(n)}× festgehalten, zusammen ${fmtDur(a.tarpit_ms)}`);
 }

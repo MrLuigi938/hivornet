@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/csv"
@@ -9,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"os"
 	"runtime"
@@ -139,6 +139,10 @@ func rangeSince(r *http.Request) (time.Time, time.Duration) {
 	return time.Now().Add(-d), d
 }
 
+// hourFrom: erstes Stundenfach des Zeitraums. Aufgerundet: 24 Stunden sind genau 24 Fächer samt der laufenden
+// Stunde; abgerundet wären es 25, mehr als im Vergleichszeitraum davor.
+func hourFrom(since time.Time) int64 { return (since.UnixMilli() + 3599999) / 3600000 }
+
 func qInt(r *http.Request, k string, def, max int) int {
 	v, err := strconv.Atoi(r.URL.Query().Get(k))
 	if err != nil || v <= 0 {
@@ -155,19 +159,50 @@ const evCols = `id, ts, sensor, service, type, src_ip, src_port, dst_port, sessi
 
 // ---- Sensor-Endpunkte ----
 
+const ingestMax = 10000
+
+var errIngestMany = errors.New("zu viele Ereignisse")
+
+// ingestBatch liest die Ereignisse einzeln und bricht beim ersten zu viel ab. Ganz eingelesen belegten
+// Millionen leerer Einträge ("{},{},…" passt in 16 MB) mehrere GB Speicher.
+type ingestBatch []Event
+
+func (b *ingestBatch) UnmarshalJSON(raw []byte) error {
+	*b = nil
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	t, err := dec.Token()
+	if err != nil || t == nil {
+		return err
+	}
+	if t != json.Delim('[') {
+		return errors.New("Liste erwartet")
+	}
+	for dec.More() {
+		if len(*b) >= ingestMax {
+			return errIngestMany
+		}
+		var e Event
+		if err := dec.Decode(&e); err != nil {
+			return err
+		}
+		*b = append(*b, e)
+	}
+	return nil
+}
+
 func (h *Hive) ingest(w http.ResponseWriter, r *http.Request) {
 	http.NewResponseController(w).SetReadDeadline(time.Now().Add(60 * time.Second))
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<20)
 	var req struct {
-		Sensor string  `json:"sensor"`
-		Events []Event `json:"events"`
+		Sensor string      `json:"sensor"`
+		Events ingestBatch `json:"events"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, errIngestMany) {
+			httpErr(w, 413, "zu viele Ereignisse auf einmal")
+			return
+		}
 		httpErr(w, 400, "ungültiges JSON")
-		return
-	}
-	if len(req.Events) > 10000 {
-		httpErr(w, 413, "zu viele Ereignisse auf einmal")
 		return
 	}
 	bound := boundSensor(r) // eigenes Sensor-Token: Name steht fest (sensortokens.go)
@@ -207,6 +242,13 @@ func (h *Hive) heartbeat(w http.ResponseWriter, r *http.Request) {
 	hb.Version, hb.Egress, hb.LastError = clip(hb.Version, 64), clip(hb.Egress, 256), clip(hb.LastError, 512)
 	if len(hb.HeldTarpits) > 300 { // so viele schickt der Honeypot höchstens (main.go)
 		hb.HeldTarpits = hb.HeldTarpits[:300]
+	}
+	for i := range hb.HeldTarpits {
+		t := &hb.HeldTarpits[i]
+		t.IP, t.Service, t.Mode = clip(t.IP, 45), clip(t.Service, 32), clip(t.Mode, 32)
+	}
+	if len(hb.Listeners) > 32<<10 { // 64 Listener brauchen höchstens ein Viertel davon
+		hb.Listeners = nil
 	}
 	bound := boundSensor(r)
 	if bound != "" {
@@ -249,14 +291,14 @@ func (h *Hive) me(w http.ResponseWriter, r *http.Request) {
 	linked, hasPW := h.userOIDC(u)
 	writeJSON(w, map[string]any{"username": u, "role": role, "version": version, "update": h.newerRelease(), "retention_days": h.retentionDays(),
 		"can_install": os.Getenv("HIVE_UPDATE_REQUEST") != "", "logs": logsEnabled() && role == "admin",
-		"oidc_linked": linked, "has_password": hasPW})
+		"oidc_linked": linked, "has_password": hasPW, "totp": h.auth.totpSecret(u) != "", "sprache": h.systemsprache()})
 }
 
 func (h *Hive) summary(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	since, _ := rangeSince(r)
-	hour := since.UnixMilli() / 3600000
+	hour := hourFrom(since)
 	res := map[string]any{"events": 0, "connect": 0, "login": 0, "command": 0, "download": 0, "request": 0, "tarpit_ms": 0}
 	rs, err := h.rows(ctx, `SELECT type, SUM(cnt) AS n, SUM(tarpit_ms) AS t FROM hourly WHERE hour >= ? GROUP BY type`, hour)
 	if err != nil {
@@ -593,7 +635,9 @@ func (h *Hive) attacker(w http.ResponseWriter, r *http.Request) {
 	// Verlauf über alle Angriffe dieser IP (history.go); nur diese IP, über den Index
 	from := time.Now().AddDate(0, 0, -max(h.retentionDays(), 1))
 	if list, tr, err := h.loadAttacks(ctx, from, []string{ip}); err == nil {
-		out["history"] = buildHistory(list, tr)
+		hs := buildHistory(list, tr)
+		hs.uebersetzen(anfrageSprache(r))
+		out["history"] = hs
 		// „Befehle“ wie auf den Angriffskarten zählen: nur ausgeführte (einstufung.go). Der Zähler
 		// der Tabelle attackers nimmt jedes command-Ereignis, auch Protokoll-Befehle und leere
 		// Eingaben (Live-Check 0.9.6: 52 gegen „51 Befehle ausgeführt“). Nur wenn die Rohdaten die
@@ -844,28 +888,32 @@ func (h *Hive) exportEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// blocklist liefert Angreifer-IPs als Textliste (eine pro Zeile), z. B. für Firewall-Regeln.
+// blocklist liefert Angreifer-IPs als Textliste (eine pro Zeile), z. B. für Firewall-Regeln. Gleiche
+// Schutzregeln wie die abonnierte Liste (feed.go): ohne UDP (Absender fälschbar), eigene und geschützte Adressen.
 func (h *Hive) blocklist(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	since, _ := rangeSince(r)
 	minEvents := qInt(r, "min", 1, 1000000)
-	rs, err := h.st.db.QueryContext(ctx, `SELECT ip FROM attackers WHERE last_seen >= ? AND events >= ? ORDER BY events DESC LIMIT 100000`,
-		since.UnixMilli(), minEvents)
+	untrusted := h.untrustedSensors()
+	list, _, err := h.loadAttacksSkip(ctx, since, nil, untrusted)
 	if err != nil {
 		httpErr(w, 500, err.Error())
 		return
 	}
-	defer rs.Close()
+	events := map[string]int{}
+	for _, a := range list {
+		events[a.IP] += a.Events
+	}
+	c := h.feedConfig()
+	c.MinStufe = 0
+	ips := feedIPs(list, c, func(a *Attack) bool {
+		return events[a.IP] < minEvents || !trustedAttack(a, untrusted) || h.neverBlock(a.IP)
+	})
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="hivornet-blocklist.txt"`)
-	fmt.Fprintf(w, "# Hivornet Blockliste, %s, Zeitraum %s, mindestens %d Ereignisse\n", time.Now().Format(time.RFC3339), r.URL.Query().Get("range"), minEvents)
-	for rs.Next() {
-		var ip string
-		rs.Scan(&ip)
-		if p := net.ParseIP(ip); p == nil || p.IsPrivate() || p.IsLoopback() || p.IsLinkLocalUnicast() {
-			continue
-		}
+	fmt.Fprintf(w, "# %s\n", trans(h.downloadSprache(r), "Hivornet Blockliste, %s, Zeitraum %s, mindestens %d Ereignisse", time.Now().Format(time.RFC3339), r.URL.Query().Get("range"), minEvents))
+	for _, ip := range ips {
 		io.WriteString(w, ip+"\n")
 	}
 }
@@ -880,6 +928,7 @@ var publishedPorts = map[int]string{
 	5555: "PORT_ADB", 1883: "PORT_MQTT", 5432: "PORT_POSTGRES", 9200: "PORT_ELASTIC", 11434: "PORT_OLLAMA", 6443: "PORT_K8S", 10250: "PORT_KUBELET",
 	1080: "PORT_SOCKS", 3128: "PORT_PROXY", 110: "PORT_POP3", 143: "PORT_IMAP",
 	1433: "PORT_MSSQL", 502: "PORT_MODBUS", 102: "PORT_S7",
+	27017: "PORT_MONGODB", 7860: "PORT_LANGFLOW", 8188: "PORT_COMFYUI", 4000: "PORT_LITELLM", 5678: "PORT_N8N",
 	123: "PORT_NTP", 1900: "PORT_SSDP", 11211: "PORT_MEMCACHED", 389: "PORT_CLDAP",
 }
 
@@ -1013,46 +1062,58 @@ func (h *Hive) changePassword(w http.ResponseWriter, r *http.Request) {
 type warning struct {
 	Level string `json:"level"` // warn | critical
 	Text  string `json:"text"`
+	satz  satz   // für die Ausgabe in anderen Sprachen (i18n.go)
+}
+
+func neueWarnung(level string, s satz) warning { return warning{level, s.String(), s} }
+
+// warningsIn: Warnungen mit übersetztem Text.
+func (h *Hive) warningsIn(lang string) []warning {
+	out := h.warnings()
+	for i := range out {
+		out[i].Text = out[i].satz.in(lang)
+	}
+	return out
 }
 
 func (h *Hive) warnings() []warning {
 	var out []warning
-	add := func(level, f string, a ...any) { out = append(out, warning{level, fmt.Sprintf(f, a...)}) }
+	add := func(level, f string, a ...any) { out = append(out, neueWarnung(level, satz{f, a})) }
 	sensors := h.sensors.All()
 	if len(sensors) == 0 && time.Since(h.started) > 2*time.Minute {
-		add("critical", "Kein Sensor hat sich gemeldet. Läuft der Honeypot-Container?")
+		add("critical", N("Kein Sensor hat sich gemeldet. Läuft der Honeypot-Container?"))
 	}
 	for _, s := range sensors {
 		if time.Since(s.Seen) > 2*time.Minute {
-			add("critical", "Sensor %s meldet sich seit %s nicht mehr.", s.Sensor, time.Since(s.Seen).Round(time.Minute))
+			add("critical", N("Sensor %s meldet sich seit %s nicht mehr."), s.Sensor, time.Since(s.Seen).Round(time.Minute))
 		}
 		if s.Egress == "offen" {
-			add("critical", "Sensor %s kann ins Internet verbinden: Die Netzsperre fehlt (tools/firewall.sh, siehe README).", s.Sensor)
+			add("critical", N("Sensor %s kann ins Internet verbinden: Die Netzsperre fehlt (tools/firewall.sh, siehe README)."), s.Sensor)
 		}
 		if s.ProxiedConns > 0 {
-			add("warn", "Sensor %s: %d Verbindungen kamen scheinbar aus dem eigenen Docker-Netz. Vermutlich gehen die echten Angreifer-IPs verloren (Userland-Proxy, siehe README).", s.Sensor, s.ProxiedConns)
+			add("warn", N("Sensor %s: %d Verbindungen kamen scheinbar aus dem eigenen Docker-Netz. Vermutlich gehen die echten Angreifer-IPs verloren (Userland-Proxy, siehe README)."), s.Sensor, s.ProxiedConns)
 		}
 		if s.EventsDropped > 0 {
-			add("warn", "Sensor %s hat %d Ereignisse verworfen (Warteschlange voll oder vom Hive abgelehnt).", s.Sensor, s.EventsDropped)
+			add("warn", N("Sensor %s hat %d Ereignisse verworfen (Warteschlange voll oder vom Hive abgelehnt)."), s.Sensor, s.EventsDropped)
 		}
 		out = append(out, listenerWarnings(s)...)
 	}
 	out = append(out, h.silentWarnings(time.Now())...)
 	if n := h.writer.dropped.Load(); n > 0 {
-		add("critical", "Der Hive konnte %d Ereignisse nicht speichern: %s", n, h.writer.lastErr.Load())
+		add("critical", N("Der Hive konnte %d Ereignisse nicht speichern: %s"), n, h.writer.lastErr.Load())
 	}
 	if p := h.retention().Pressure; p != "" {
-		add("warn", "Speicher knapp (%s): älteste Ereignisse wurden vorzeitig gelöscht.", p)
+		add("warn", N("Speicher knapp (%s): älteste Ereignisse wurden vorzeitig gelöscht."), fertig(p))
 	}
 	out = append(out, h.dbWarnings()...)
 	if free := diskFree(h.dbPath); free >= 0 && free < 1<<30 {
-		add("warn", "Nur noch %d MB frei auf dem Datenträger.", free>>20)
+		add("warn", N("Nur noch %d MB frei auf dem Datenträger."), free>>20)
 	}
 	if t := piNetStatus().mgmtWarning(); t != "" {
-		add("critical", "%s", t)
+		add("critical", "%s", fertig(t))
 	}
 	if st, _ := h.geo.Status(); strings.HasPrefix(st, "Download fehlgeschlagen") {
-		add("warn", "GeoIP: %s", st)
+		add("warn", N("GeoIP: %s"), fertig(st))
 	}
 	if h.cowrie != nil {
 		found, last := h.cowrieLast()
@@ -1060,23 +1121,23 @@ func (h *Hive) warnings() []warning {
 		switch {
 		case found:
 		case ci != nil && ci.State == "running":
-			add("warn", "Cowrie wird gerade installiert: %s (seit %d Min.). Auf dem Raspberry Pi dauert das 10 bis 20 Minuten.", ci.Text, int(time.Since(ci.Since).Minutes()))
+			add("warn", N("Cowrie wird gerade installiert: %s (seit %d Min.). Auf dem Raspberry Pi dauert das 10 bis 20 Minuten."), ci.Text, int(time.Since(ci.Since).Minutes()))
 		case ci != nil && ci.State == "failed":
-			add("warn", "Cowrie-Installation gescheitert: %s", ci.Text)
+			add("warn", N("Cowrie-Installation gescheitert: %s"), ci.Text)
 		case time.Since(h.started) < 2*time.Minute:
 		case ci != nil && ci.State == "ok":
-			add("warn", "Cowrie ist installiert, schreibt aber kein Log. Den Grund zeigt die Seite Protokolle (Quelle Cowrie).")
+			add("warn", N("Cowrie ist installiert, schreibt aber kein Log. Den Grund zeigt die Seite Protokolle (Quelle Cowrie)."))
 		case logsEnabled():
-			add("warn", "Cowrie-Log nicht gefunden. Cowrie wird nach dem ersten Start mit Internet installiert; den Stand zeigt die Seite Protokolle.")
+			add("warn", N("Cowrie-Log nicht gefunden. Cowrie wird nach dem ersten Start mit Internet installiert; den Stand zeigt die Seite Protokolle."))
 		default:
-			add("warn", "Cowrie-Log nicht gefunden. Läuft der Cowrie-Container (COMPOSE_PROFILES=cowrie)?")
+			add("warn", N("Cowrie-Log nicht gefunden. Läuft der Cowrie-Container (COMPOSE_PROFILES=cowrie)?"))
 		}
 		if found && !last.IsZero() && time.Since(last) > 48*time.Hour {
-			add("warn", "Seit %s kein Cowrie-Ereignis. Ist Port 22 im Router weitergeleitet?", time.Since(last).Round(time.Hour))
+			add("warn", N("Seit %s kein Cowrie-Ereignis. Ist Port 22 im Router weitergeleitet?"), time.Since(last).Round(time.Hour))
 		}
 		out = append(out, h.probe.warnings()...)
 		if logsEnabled() && cowrieAcceptsAll(cowrieCfgPath) && !h.cowrieAllChosen() {
-			add("warn", "Cowrie nimmt jede SSH- und Telnet-Anmeldung schon beim ersten Versuch an; geübte Bots erkennen daran den Honeypot. Umstellen unter Einstellungen → SSH und Telnet (Cowrie).")
+			add("warn", N("Cowrie nimmt jede SSH- und Telnet-Anmeldung schon beim ersten Versuch an; geübte Bots erkennen daran den Honeypot. Umstellen unter Einstellungen → SSH und Telnet (Cowrie)."))
 		}
 	}
 	return out
@@ -1125,7 +1186,7 @@ func (h *Hive) system(w http.ResponseWriter, r *http.Request) {
 		evStored = evMax.Int64 - evMin.Int64 + 1
 	}
 	writeJSON(w, map[string]any{
-		"warnings": h.warnings(),
+		"warnings": h.warningsIn(anfrageSprache(r)),
 		"hive": map[string]any{
 			"version": version, "uptime_s": int64(time.Since(h.started).Seconds()), "mem_bytes": ms.Sys,
 			"goroutines": runtime.NumGoroutine(), "db_bytes": file, "db_used_bytes": used, "disk_free": diskFree(h.dbPath),

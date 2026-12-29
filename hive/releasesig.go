@@ -4,8 +4,10 @@ package main
 // Ed25519-Schlüssel, dessen privater Teil nur als GitHub-Secret (HIVORNET_SIGNING_KEY)
 // existiert. Der öffentliche Teil steht hier im Programm. Der Pi-Updater (hivornet-update)
 // lässt das bereits installierte Programm die Signatur prüfen, bevor er ein Paket einspielt:
-// Wer nur die Veröffentlichung auf GitHub verändert (Konto übernommen, Paket ausgetauscht),
-// kann keine passende Signatur erzeugen.
+// Wer nur eine Veröffentlichung verändert (Paket ausgetauscht), kann keine passende Signatur
+// erzeugen. Wer dagegen den Quelltext oder den Workflow ändern und einen Tag setzen darf, kann
+// den Workflow auch signieren lassen: Dagegen hilft nur, die Umgebung "release" auf GitHub mit
+// Freigabe und geschützten Tags zu versehen oder den Schlüssel offline aufzubewahren.
 //
 //   hive verify-release SHA256SUMS SHA256SUMS.sig
 //   hive sign-release SHA256SUMS SHA256SUMS.sig   (nur im Release-Workflow; privater Schlüssel

@@ -69,7 +69,7 @@ html[data-skin="taschenformat"] .tf-top { position: sticky; top: 0; z-index: 20;
 html[data-skin="taschenformat"] .tf-top-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 html[data-skin="taschenformat"] .tf-top-in > .brand { display: none; }
 html[data-skin="taschenformat"] .tf-ampel { --c: var(--muted); --bg-c: var(--surface); flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 10px;
-  text-align: left; font: inherit; cursor: pointer; border: 2px solid var(--c); background: var(--bg-c); color: var(--c); border-radius: 999px; padding: 6px 16px 6px 8px; box-shadow: var(--shadow); }
+  text-align: start; font: inherit; cursor: pointer; border: 2px solid var(--c); background: var(--bg-c); color: var(--c); border-radius: 999px; padding: 6px 16px 6px 8px; box-shadow: var(--shadow); }
 html[data-skin="taschenformat"] .tf-ampel[data-s="ok"], html[data-skin="taschenformat"] .tf-arow[data-s="ok"] { --c: var(--tf-ok); --bg-c: var(--tf-ok-bg); }
 html[data-skin="taschenformat"] .tf-ampel[data-s="warn"], html[data-skin="taschenformat"] .tf-arow[data-s="warn"] { --c: var(--tf-warn); --bg-c: var(--tf-warn-bg); }
 html[data-skin="taschenformat"] .tf-ampel[data-s="bad"], html[data-skin="taschenformat"] .tf-arow[data-s="bad"] { --c: var(--tf-bad); --bg-c: var(--tf-bad-bg); }
@@ -78,7 +78,7 @@ html[data-skin="taschenformat"] .tf-atx { min-width: 0; display: grid; }
 html[data-skin="taschenformat"] .tf-atx b, html[data-skin="taschenformat"] .tf-atx small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 html[data-skin="taschenformat"] .tf-atx b { font-size: 16.5px; line-height: 1.15; }
 html[data-skin="taschenformat"] .tf-atx small { font-size: 13px; line-height: 1.25; }
-html[data-skin="taschenformat"] .tf-dot { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; animation: tf-pulse 2s ease-in-out infinite; }
+html[data-skin="taschenformat"] .tf-dot { margin-inline-start: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; animation: tf-pulse 2s ease-in-out infinite; }
 @keyframes tf-pulse { 50% { opacity: .3; transform: scale(.7); } }
 html[data-skin="taschenformat"] .tf-top .livepill { padding: 0 12px; min-height: 40px; font-size: 13px; flex: none; }
 html[data-skin="taschenformat"] .tf-top .livepill > span { display: inline-flex; align-items: center; min-height: 40px; }
@@ -94,7 +94,7 @@ html[data-skin="taschenformat"] .tf-avatar { width: 48px; height: 48px; border-r
 html[data-skin="taschenformat"] .tf-top .tf-avatar { display: none; }
 
 /* ---------- Tableiste: unten, Daumen-Reichweite ---------- */
-html[data-skin="taschenformat"] .tf-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center;
+html[data-skin="taschenformat"] .tf-tabs { position: fixed; inset-inline-start: 0; inset-inline-end: 0; bottom: 0; z-index: 30; display: flex; justify-content: center;
   padding: 8px calc(12px + var(--tf-sr)) calc(8px + var(--tf-sb)) calc(12px + var(--tf-sl)); background: linear-gradient(transparent, var(--page) 40%); pointer-events: none; }
 html[data-skin="taschenformat"] .tf-tabs-in { pointer-events: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, 520px);
   background: var(--surface); border: 1px solid var(--border); border-radius: 26px; padding: 5px; box-shadow: var(--shadow); }
@@ -110,7 +110,7 @@ html[data-skin="taschenformat"] .tf-main { max-width: 1080px; margin: 0 auto; mi
   padding: 4px calc(16px + var(--tf-sr)) 16px calc(16px + var(--tf-sl)); }
 html[data-skin="taschenformat"] .tf-view { min-width: 0; }
 html[data-skin="taschenformat"] .tf-main > .top { gap: 8px 12px; margin: 8px 0 14px; align-items: center; }
-html[data-skin="taschenformat"] .tf-main > .top > h1 { margin-right: auto; }
+html[data-skin="taschenformat"] .tf-main > .top > h1 { margin-inline-end: auto; }
 html[data-skin="taschenformat"] .tf-main > .top > .grow { display: none; }
 html[data-skin="taschenformat"] .credit { padding-top: 24px; }
 
@@ -122,7 +122,7 @@ html[data-skin="taschenformat"] .range-pick > .seg { display: flex; gap: 8px; bo
 html[data-skin="taschenformat"] .range-pick > .seg::-webkit-scrollbar { display: none; }
 html[data-skin="taschenformat"] .range-pick > .seg button { scroll-snap-align: start; flex: 1 0 auto; min-width: 88px; min-height: 48px; padding: 0 16px; border-radius: 999px;
   border: 2px solid var(--line2); background: var(--surface); font-weight: 700; color: var(--text-2); font-size: 15px; white-space: nowrap; }
-html[data-skin="taschenformat"] .range-pick > .seg button + button { border-left: 2px solid var(--line2); }
+html[data-skin="taschenformat"] .range-pick > .seg button + button { border-inline-start: 2px solid var(--line2); }
 html[data-skin="taschenformat"] .range-pick > .seg button.on { background: var(--text); color: var(--page); border-color: var(--text); }
 html[data-skin="taschenformat"] .range-pop { border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
 html[data-skin="taschenformat"] .range-pop input, html[data-skin="taschenformat"] .range-pop select, html[data-skin="taschenformat"] .range-pop .btn { min-height: 48px; }
@@ -157,7 +157,7 @@ html[data-skin="taschenformat"] .tf-user b { font-size: 18px; }
 html[data-skin="taschenformat"] .tf-user .tf-avatar { width: 56px; height: 56px; font-size: 22px; cursor: default; }
 html[data-skin="taschenformat"] .tf-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--tf-r); overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; }
 html[data-skin="taschenformat"] .tf-li { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: none; border: 0; border-bottom: 1px solid var(--border);
-  text-align: left; font: inherit; font-weight: 650; color: var(--text); cursor: pointer; text-decoration: none; }
+  text-align: start; font: inherit; font-weight: 650; color: var(--text); cursor: pointer; text-decoration: none; }
 html[data-skin="taschenformat"] .tf-li:last-child { border-bottom: 0; }
 html[data-skin="taschenformat"] .tf-li:hover { background: var(--surface-2); text-decoration: none; }
 html[data-skin="taschenformat"] .tf-li.on { color: var(--accent); background: var(--accent-soft); }
@@ -192,7 +192,7 @@ html[data-skin="taschenformat"] .tf-mini a { background: var(--tf-hero-tile); bo
 html[data-skin="taschenformat"] .tf-mini b { display: block; font-size: 24px; line-height: 1.1; }
 html[data-skin="taschenformat"] .tf-mini span { font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-skin="taschenformat"] .tf-nlist { display: grid; gap: 8px; margin: 14px 0; }
-html[data-skin="taschenformat"] .tf-item { background: var(--surface); color: var(--text); border-radius: 16px; border-left: 6px solid var(--c); padding: 10px 14px; display: grid;
+html[data-skin="taschenformat"] .tf-item { background: var(--surface); color: var(--text); border-radius: 16px; border-inline-start: 6px solid var(--c); padding: 10px 14px; display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 60px; text-decoration: none; }
 html[data-skin="taschenformat"] .tf-item:hover { text-decoration: none; }
 html[data-skin="taschenformat"] .tf-flag { font-size: 26px; line-height: 1; }
@@ -214,7 +214,7 @@ html[data-skin="taschenformat"] .tf-chartbox { width: 100%; min-width: 0; }
 html[data-skin="taschenformat"] .tf-bars { display: block; width: 100%; height: 150px; }
 html[data-skin="taschenformat"] .tf-bars .ax { font-size: 11px; fill: var(--muted); font-family: ui-monospace, Consolas, monospace; }
 html[data-skin="taschenformat"] .tf-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text-2); margin-top: 8px; }
-html[data-skin="taschenformat"] .tf-dotc { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 6px; flex: none; }
+html[data-skin="taschenformat"] .tf-dotc { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-inline-end: 6px; flex: none; }
 html[data-skin="taschenformat"] .tf-stackbar { display: flex; height: 22px; border-radius: 11px; overflow: hidden; gap: 2px; background: var(--surface-2); }
 html[data-skin="taschenformat"] .tf-stackbar i { background: var(--c); min-width: 6px; }
 html[data-skin="taschenformat"] .tf-stackbar i.none { flex: 1; background: none; }
@@ -242,7 +242,7 @@ html[data-skin="taschenformat"] .tf-mapmini .chart.map, html[data-skin="taschenf
 html[data-skin="taschenformat"] .tf-mapmini .mapbox { aspect-ratio: 2.2; background: var(--map-bg); border-radius: 0; border: 0; }
 html[data-skin="taschenformat"] .tf-mapmini svg { pointer-events: none; }
 html[data-skin="taschenformat"] .tf-mapmini .scale, html[data-skin="taschenformat"] .tf-mapmini .hint { display: none; }
-html[data-skin="taschenformat"] .tf-cta { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; background: var(--surface); color: var(--text);
+html[data-skin="taschenformat"] .tf-cta { position: absolute; inset-inline-end: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; background: var(--surface); color: var(--text);
   border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; box-shadow: var(--shadow); }
 html[data-skin="taschenformat"] .tf-cta .tf-ic { width: 16px; height: 16px; }
 html[data-skin="taschenformat"] .tf-mapbig { position: relative; border-radius: 18px; overflow: hidden; background: var(--map-bg); border: 1px solid var(--border); touch-action: none; }
@@ -259,7 +259,7 @@ html[data-skin="taschenformat"] .tf-dash .map .country, html[data-skin="taschenf
 
 /* ---------- Alle anderen Seiten: weiche Karten, große Bedienelemente, keine Überbreite ---------- */
 html[data-skin="taschenformat"] .card { border-radius: var(--tf-r); padding: 16px; box-shadow: var(--shadow); }
-html[data-skin="taschenformat"] .card-foot { margin-left: -16px; margin-right: -16px; border-radius: 0 0 var(--tf-r) var(--tf-r); }
+html[data-skin="taschenformat"] .card-foot { margin-inline-start: -16px; margin-inline-end: -16px; border-radius: 0 0 var(--tf-r) var(--tf-r); }
 html[data-skin="taschenformat"] .grid.two, html[data-skin="taschenformat"] .grid.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 html[data-skin="taschenformat"] button.btn, html[data-skin="taschenformat"] .btn { min-height: 44px; padding: 6px 16px; border-radius: 999px; }
 html[data-skin="taschenformat"] .btn.small { min-height: 40px; padding: 4px 14px; font-size: 13.5px; }
@@ -281,7 +281,7 @@ html[data-skin="taschenformat"] .tablewrap { -webkit-overflow-scrolling: touch; 
   html[data-skin="taschenformat"] .grid.aw-21 { grid-template-columns: minmax(0, 1fr); }
   /* Schlüssel/Wert-Tabellen (ohne Kopfzeile, z. B. Seite System) als Liste: Name über dem Wert */
   html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr > th,
-  html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr > td { display: block; width: auto; text-align: left; padding-left: 0; padding-right: 0; }
+  html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr > td { display: block; width: auto; text-align: start; padding-inline-start: 0; padding-inline-end: 0; }
   html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr > th { padding-bottom: 0; border-bottom: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
   html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr > td { padding-top: 2px; }
   html[data-skin="taschenformat"] .tf-view table:not(:has(> thead)) > tbody > tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border); }

@@ -38,7 +38,7 @@ type SensorConfig struct {
 var knownProfiles = []string{"", "linux-server", "nas", "router", "ip-camera", "smart-home", "dev-server"}
 
 // Köder des Web-Honeypots für häufig angegriffene Produkte (honeypot/lures.go, TestLureNamesInSync).
-var knownLures = []string{"fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "tomcat", "java-app", "iis"}
+var knownLures = []string{"loot", "fortinet", "ivanti", "cisco-asa", "hikvision", "onvif", "ai-apps", "tomcat", "java-app", "iis", "nextjs"}
 
 // validLures: leer (passend zum Profil), "all", "off" oder eine Liste bekannter Köder.
 func validLures(v string) bool {
@@ -60,7 +60,7 @@ func validLures(v string) bool {
 // Muss zur Tabelle "handlers" im Honeypot passen (dort prüft das TestServiceListsInSync).
 var knownServices = []string{"http", "https", "dockerapi", "ftp", "redis", "mysql", "ssh-tarpit", "raw", "telnet", "smtp", "vnc", "rdp", "sip", "snmp", "dns",
 	"adb", "mqtt", "postgres", "elasticsearch", "ollama", "kubernetes",
-	"ntp", "ssdp", "memcached", "cldap", "proxy", "pop3", "imap", "mssql", "modbus", "s7"}
+	"ntp", "ssdp", "memcached", "cldap", "proxy", "pop3", "imap", "mssql", "modbus", "s7", "mongodb"}
 var knownModes = []string{"emulate", "tarpit", "hybrid", "desktop", "desktop-tarpit"}
 
 // desktopModes gibt es nur bei VNC (falscher Desktop im Honeypot).
@@ -77,7 +77,7 @@ var defaultPorts = map[string]int{
 	"sip": 5060, "snmp": 161, "dns": 53,
 	"adb": 5555, "mqtt": 1883, "postgres": 5432, "elasticsearch": 9200, "ollama": 11434, "kubernetes": 6443,
 	"ntp": 123, "ssdp": 1900, "memcached": 11211, "cldap": 389, "proxy": 1080, "pop3": 110, "imap": 143,
-	"mssql": 1433, "modbus": 502, "s7": 102,
+	"mssql": 1433, "modbus": 502, "s7": 102, "mongodb": 27017,
 }
 
 // reservedPorts: alle Ports, die reservedPort ablehnt, für Hinweise in der UI.
@@ -107,9 +107,9 @@ func contains(list []string, s string) bool {
 func reservedPort(p int) string {
 	switch {
 	case p == 8088:
-		return "Web-UI des Hive"
+		return N("Web-UI des Hive")
 	case p == 8089:
-		return "Sensor-API des Hive"
+		return N("Sensor-API des Hive")
 	case os.Getenv("HIVE_DIRECT_PORTS") == "1" && (p == 22 || p == 23):
 		return "Cowrie"
 	}

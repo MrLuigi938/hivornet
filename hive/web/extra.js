@@ -3,6 +3,8 @@
 //
 // Wie überall gilt: Angreiferdaten werden nur als Text eingefügt (h() aus dom.js).
 // Adressen aus Angreiferdaten werden nie zu Links gemacht.
+import { _ } from "./i18n.js";
+import { roh } from "./serverfelder.js";
 import { h, s, mount, api, fmtNum, fmtDur, fmtDateTime, relTime, plural } from "./dom.js";
 import { toplist } from "./charts.js";
 import { state, card } from "./app.js";
@@ -16,7 +18,7 @@ export async function homeLocation() {
   if (!homeCache) {
     try { homeCache = (await api("extras")).extras.home; } catch { homeCache = null; }
   }
-  return homeCache || { lat: 51.1, lon: 10.4, label: "Honeypot" };
+  return homeCache || { lat: 51.1, lon: 10.4, label: _("Honeypot") };
 }
 // Nach dem Speichern des Standorts (Einstellungen) neu laden
 export function forgetHome() { homeCache = null; }
@@ -26,7 +28,7 @@ function lookupBtn(name, path, fmt) {
   const out = h("span", { class: "muted" });
   const b = h("button", { class: "btn small", onclick: async () => {
     b.disabled = true;
-    out.textContent = " frage " + name + " …";
+    out.textContent = _(" frage ") + name + " …";
     try { const d = await api(path); out.textContent = " " + fmt(d.data); } catch (e) { out.textContent = " " + e.message; }
     b.disabled = false;
   } }, name);
@@ -41,37 +43,37 @@ function sampleBtn(hash) {
   const b = h("button", { class: "btn small", onclick: async () => {
     b.disabled = true;
     out.hidden = false;
-    mount(out, h("span", { class: "muted" }, "untersuche …"));
+    mount(out, h("span", { class: "muted" }, _("untersuche …")));
     try {
       const d = await api("sample?hash=" + hash);
       const facts = [
-        ["Typ", [d.type, d.arch ? `${d.arch}, ${d.bits} Bit, ${d.endian}` : "", d.static ? "statisch gelinkt" : "", d.packed ? "gepackt mit " + d.packed : ""].filter(Boolean).join(" · ")],
-        ["Größe", fmtNum(d.size) + " Bytes" + (d.truncated ? " (nur die ersten 16 MB untersucht)" : "")],
-        d.interpreter ? ["Erste Zeile", d.interpreter] : null,
-        d.patterns?.length ? ["Muster", d.patterns.map((p) => `${p.label} (${fmtNum(p.n)})`).join(", ")] : null,
-        d.urls?.length ? ["Adressen", d.urls.join("  ·  ")] : null,
+        [_("Typ"), [d.type, d.arch ? `${d.arch}, ${d.bits} Bit, ${d.endian}` : "", d.static ? _("statisch gelinkt") : "", d.packed ? _("gepackt mit ") + d.packed : ""].filter(Boolean).join(" · ")],
+        [_("Größe"), fmtNum(d.size) + _(" Bytes") + (d.truncated ? _(" (nur die ersten 16 MB untersucht)") : "")],
+        d.interpreter ? [_("Erste Zeile"), d.interpreter] : null,
+        d.patterns?.length ? [_("Muster"), d.patterns.map((p) => `${p.label} (${fmtNum(p.n)})`).join(", ")] : null,
+        d.urls?.length ? [_("Adressen"), d.urls.join("  ·  ")] : null,
         d.ips?.length ? ["IPs", d.ips.join(", ")] : null,
-        d.wallets?.length ? ["Wallets", d.wallets.join(", ")] : null,
-        d.pools?.length ? ["Mining-Pools", d.pools.join(", ")] : null,
-        ["Zeichenketten", fmtNum(d.strings)],
+        d.wallets?.length ? [_("Wallets"), d.wallets.join(", ")] : null,
+        d.pools?.length ? [_("Mining-Pools"), d.pools.join(", ")] : null,
+        [_("Zeichenketten"), fmtNum(d.strings)],
       ].filter(Boolean);
       mount(out, h("div", { class: "facts-row" }, facts.map(([k, v]) => [h("div", { class: "k" }, k), h("div", { class: "v mono" }, v)])),
-        d.hash_mismatch ? h("div", { class: "msg warn" }, "Der Inhalt passt nicht zum Hash im Dateinamen.") : null,
-        d.type === "Skript" || d.type === "Text" || /^ELF/.test(d.type || "") ? explainSlot({ hash }) : null,
-        h("p", { class: "muted aw-small" }, "Nur gelesen, nie ausgeführt. Die Datei liegt weiter im Cowrie-Ordner und ist echte Schadsoftware."));
+        d.hash_mismatch ? h("div", { class: "msg warn" }, _("Der Inhalt passt nicht zum Hash im Dateinamen.")) : null,
+        ["Skript", "Text"].includes(roh(d, "type")) || /^ELF/.test(roh(d, "type") || "") ? explainSlot({ hash }) : null,
+        h("p", { class: "muted aw-small" }, _("Nur gelesen, nie ausgeführt. Die Datei liegt weiter im Cowrie-Ordner und ist echte Schadsoftware.")));
     } catch (e) { mount(out, h("span", { class: "muted" }, e.message)); }
     b.disabled = false;
-  } }, "Datei untersuchen");
+  } }, _("Datei untersuchen"));
   return h("span", null, b, out);
 }
 
-const urlhausText = (d) => d.query_status === "no_results" ? "bei URLhaus unbekannt"
-  : `URLhaus: ${d.threat || "gelistet"}, ${d.url_status === "online" ? "noch online" : d.url_status || "Status unbekannt"}` +
+const urlhausText = (d) => d.query_status === "no_results" ? _("bei URLhaus unbekannt")
+  : _`URLhaus: ${d.threat || _("gelistet")}, ${d.url_status === "online" ? _("noch online") : d.url_status || _("Status unbekannt")}` +
     (d.signatures && d.signatures.length ? ", " + d.signatures.join(", ") : "") + (d.tags && d.tags.length ? " · " + d.tags.join(", ") : "") +
-    (d.date_added ? " · seit " + d.date_added : "");
-const bazaarText = (d) => d.query_status === "hash_not_found" ? "bei MalwareBazaar unbekannt"
-  : d.query_status !== "ok" ? "MalwareBazaar: " + d.query_status
-  : `MalwareBazaar: ${d.signature || "ohne Familie"} (${d.file_type || "?"})` + (d.tags && d.tags.length ? " · " + d.tags.join(", ") : "") + (d.first_seen ? " · zuerst " + d.first_seen : "");
+    (d.date_added ? _(" · seit ") + d.date_added : "");
+const bazaarText = (d) => d.query_status === "hash_not_found" ? _("bei MalwareBazaar unbekannt")
+  : d.query_status !== "ok" ? _("MalwareBazaar: ") + d.query_status
+  : _`MalwareBazaar: ${d.signature || _("ohne Familie")} (${d.file_type || "?"})` + (d.tags && d.tags.length ? " · " + d.tags.join(", ") : "") + (d.first_seen ? _(" · zuerst ") + d.first_seen : "");
 
 // ---------- Angriffskette (hive/chain.go) ----------
 //
@@ -81,8 +83,8 @@ const bazaarText = (d) => d.query_status === "hash_not_found" ? "bei MalwareBaza
 // in das Band ihrer Phase (Erkundung → … → Ziel), damit die Richtung lesbar bleibt.
 // Verschieben, Zoomen und Umsetzen mit Maus, Touch oder Knöpfen. Klick zeigt Einzelheiten.
 // Angreiferdaten nur als Textknoten (s()/h()).
-const KIND_NAME = { service: "Dienst", login: "Anmeldeversuche", login_ok: "Login angenommen", exploit: "Exploit", pattern: "Muster",
-  commands: "Befehle", host: "Nachlade-Host", file: "Datei", forward: "Weiterleitung", prompt: "Login-Abfrage", web: "Web-Anfragen", ai: "Antwort der KI", more: "Sammelknoten" };
+const KIND_NAME = { service: _("Dienst"), login: _("Anmeldeversuche"), login_ok: _("Login angenommen"), exploit: _("Exploit"), pattern: "Muster",
+  commands: _("Befehle"), host: _("Nachlade-Host"), file: _("Datei"), forward: _("Weiterleitung"), prompt: _("Login-Abfrage"), web: _("Web-Anfragen"), ai: _("Antwort der KI"), more: _("Sammelknoten") };
 const short = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
 // Hauptpfad: von jedem Anfang (Knoten ohne Vorgänger) der stärksten Verbindung folgen;
@@ -110,13 +112,13 @@ function mainPath(c) {
 // chainCard liefert die Karte; card.refresh() lädt die Kette neu und tauscht sie unauffällig aus:
 // bekannte Bubbles behalten Platz, Zoom und Auswahl, nur neue kommen hinzu (Seite eines Angreifers live).
 export function chainCard({ ip, session }) {
-  const box = h("div", null, h("p", { class: "muted" }, "Lade Angriffskette …"));
+  const box = h("div", null, h("p", { class: "muted" }, _("Lade Angriffskette …")));
   const query = ip ? "ip=" + encodeURIComponent(ip) : "session=" + encodeURIComponent(session);
   let cur = null, sig = "", busy = false;
   const signature = (c) => JSON.stringify([c.events, c.nodes.map((n) => [n.id, n.n]), c.edges.map((e) => [e.from, e.to, e.n])]);
   api("chain?" + query).then((c) => { sig = signature(c); cur = chainView(c); mount(box, cur); })
-    .catch((e) => mount(box, h("div", { class: "msg err" }, "Angriffskette nicht verfügbar: " + e.message)));
-  const el = card("Angriffskette", box);
+    .catch((e) => mount(box, h("div", { class: "msg err" }, _("Angriffskette nicht verfügbar: ") + e.message)));
+  const el = card(_("Angriffskette"), box);
   el.refresh = async () => {
     if (busy || !cur || !box.isConnected) return;
     busy = true;
@@ -136,7 +138,7 @@ export function chainCard({ ip, session }) {
 }
 
 function chainView(c, prev = null) {
-  if (!c.nodes.length) return h("div", { class: "empty" }, "Keine Ereignisse.");
+  if (!c.nodes.length) return h("div", { class: "empty" }, _("Keine Ereignisse."));
   // ---- Modell: Knoten mit Position und Geschwindigkeit ----
   const PH = 260; // Abstand der Phasen-Bänder (Weltkoordinaten)
   const maxN = Math.max(1, ...c.nodes.map((n) => n.n));
@@ -232,7 +234,7 @@ function chainView(c, prev = null) {
     n.el = g;
     return g;
   });
-  const svg = s("svg", { class: "cg-svg", role: "img", "aria-label": "Angriffskette als frei beweglicher Graph" },
+  const svg = s("svg", { class: "cg-svg", role: "img", "aria-label": _("Angriffskette als frei beweglicher Graph") },
     s("defs", null, s("marker", { id: "cg-arrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" },
       s("path", { d: "M0,0 L10,5 L0,10 z", class: "cg-arrowhead" }))),
     world);
@@ -304,7 +306,7 @@ function chainView(c, prev = null) {
   nodeEls.forEach((g, i) => g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(nodes[i].id); } }));
 
   // ---- Auswahl und Einzelheiten ----
-  const detail = h("div", { class: "ch-detail" }, h("p", { class: "muted" }, "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen."));
+  const detail = h("div", { class: "ch-detail" }, h("p", { class: "muted" }, _("Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.")));
   let selected = null;
   function select(id) {
     selected = selected === id ? null : id;
@@ -316,30 +318,30 @@ function chainView(c, prev = null) {
       if (on) { linked.add(e.from); linked.add(e.to); }
     });
     nodes.forEach((n) => { n.el.classList.toggle("on", n.id === selected); n.el.classList.toggle("near", !!selected && linked.has(n.id)); });
-    if (!selected) { mount(detail, h("p", { class: "muted" }, "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.")); return; }
+    if (!selected) { mount(detail, h("p", { class: "muted" }, _("Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen."))); return; }
     const n = byId.get(selected);
     const ins = edges.filter((e) => e.to === n.id), outs = edges.filter((e) => e.from === n.id);
     const link = (id, extra) => h("button", { class: "linklike", onclick: () => select(id) }, byId.get(id).label, extra ? h("span", { class: "muted" }, " " + extra) : null);
     mount(detail,
       h("div", { class: "ch-dhead" }, h("span", { class: "badge stufe", style: { "--c": `var(--sev${Math.min(4, n.sev)})` } }, c.phases[n.phase]),
         h("strong", null, n.label), n.sub ? h("span", { class: "mono muted" }, n.sub) : null, h("span", { class: "badge" }, fmtNum(n.n) + "×")),
-      h("p", { class: "muted" }, `${KIND_NAME[n.kind] || n.kind} · ${fmtDateTime(n.first)}` + (n.last > n.first ? ` bis ${fmtDateTime(n.last)}` : "")),
-      n.mitre && n.mitre.length ? h("p", null, "MITRE ATT&CK: ", n.mitre.map((m) => [h("a", { class: "badge", href: mitreURL(m), target: "_blank", rel: "noopener noreferrer" }, m), " "])) : null,
-      n.kind === "exploit" && /^CVE-/.test(n.label) ? h("p", null, h("a", { href: "https://nvd.nist.gov/vuln/detail/" + n.label, target: "_blank", rel: "noopener noreferrer" }, n.label + " in der NVD")) : null,
+      h("p", { class: "muted" }, `${KIND_NAME[n.kind] || n.kind} · ${fmtDateTime(n.first)}` + (n.last > n.first ? _` bis ${fmtDateTime(n.last)}` : "")),
+      n.mitre && n.mitre.length ? h("p", null, _("MITRE ATT&CK: "), n.mitre.map((m) => [h("a", { class: "badge", href: mitreURL(m), target: "_blank", rel: "noopener noreferrer" }, m), " "])) : null,
+      n.kind === "exploit" && /^CVE-/.test(n.label) ? h("p", null, h("a", { href: "https://nvd.nist.gov/vuln/detail/" + n.label, target: "_blank", rel: "noopener noreferrer" }, n.label + _(" in der NVD"))) : null,
       h("div", { class: "grid two" },
-        h("div", null, h("h3", null, "Folgte auf"), ins.length ? h("ul", { class: "plain" }, ins.map((e) => h("li", null, link(e.from, `${e.label ? e.label + ", " : ""}${e.n}×`)))) : h("p", { class: "muted" }, "Beginn")),
-        h("div", null, h("h3", null, "Führte zu"), outs.length ? h("ul", { class: "plain" }, outs.map((e) => h("li", null, link(e.to, `${e.label ? e.label + ", " : ""}${e.n}×`)))) : h("p", { class: "muted" }, "Ende"))),
-      n.examples && n.examples.length ? [h("h3", null, n.kind === "host" ? "Adressen (nicht aufrufen)" : "Beispiele"), h("div", { class: "term" }, n.examples.map((x) => h("div", null, x)))] : null);
+        h("div", null, h("h3", null, _("Folgte auf")), ins.length ? h("ul", { class: "plain" }, ins.map((e) => h("li", null, link(e.from, `${e.label ? e.label + ", " : ""}${e.n}×`)))) : h("p", { class: "muted" }, _("Beginn"))),
+        h("div", null, h("h3", null, _("Führte zu")), outs.length ? h("ul", { class: "plain" }, outs.map((e) => h("li", null, link(e.to, `${e.label ? e.label + ", " : ""}${e.n}×`)))) : h("p", { class: "muted" }, _("Ende")))),
+      n.examples && n.examples.length ? [h("h3", null, n.kind === "host" ? _("Adressen (nicht aufrufen)") : _("Beispiele")), h("div", { class: "term" }, n.examples.map((x) => h("div", null, x)))] : null);
   }
 
   const path = mainPath(c);
   const reached = Math.max(...c.nodes.map((n) => n.phase));
   const btn = (label, title, fn) => h("button", { class: "btn small", title, onclick: fn }, label);
   const tools = h("div", { class: "cg-tools" },
-    btn("+", "Vergrößern", () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); }),
-    btn("−", "Verkleinern", () => { const r = svg.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); }),
-    btn("Einpassen", "Alles zeigen", fit),
-    btn("Neu anordnen", "Festgehaltene Bubbles freigeben und neu anordnen", () => {
+    btn("+", _("Vergrößern"), () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); }),
+    btn("−", _("Verkleinern"), () => { const r = svg.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); }),
+    btn(_("Einpassen"), _("Alles zeigen"), fit),
+    btn(_("Neu anordnen"), _("Festgehaltene Bubbles freigeben und neu anordnen"), () => {
       nodes.forEach((n) => { n.fixed = false; n.el.classList.remove("pinned"); });
       alpha = 1; run(2); setTimeout(fit, 900);
     }));
@@ -352,14 +354,14 @@ function chainView(c, prev = null) {
   draw();
   if (prev && prev.selected && byId.has(prev.selected)) select(prev.selected);
   const root = h("div", null,
-    h("p", { class: "sub" }, `${plural(c.events, "Ereignis", "Ereignisse")} in ${plural(c.sessions, "Sitzung", "Sitzungen")}; erreicht bis Phase ${reached + 1} (${c.phases[reached]}).`,
-      c.truncated ? " Nur die neuesten 5.000 Ereignisse." : ""),
-    path.length > 1 ? h("div", { class: "ch-path" }, h("span", { class: "muted" }, "Hauptpfad: "),
+    h("p", { class: "sub" }, _`${plural(c.events, "Ereignis", "Ereignisse")} in ${plural(c.sessions, "Sitzung", "Sitzungen")}; erreicht bis Phase ${reached + 1} (${c.phases[reached]}).`,
+      c.truncated ? _(" Nur die neuesten 5.000 Ereignisse.") : ""),
+    path.length > 1 ? h("div", { class: "ch-path" }, h("span", { class: "muted" }, _("Hauptpfad: ")),
       path.map((n, i) => [i ? h("span", { class: "ch-sep" }, " → ") : null, h("button", { class: "linklike", onclick: () => select(n.id) }, n.label)])) : null,
     stage,
-    h("div", { class: "ch-legend muted" }, "Ziehen verschiebt die Ansicht, Mausrad zoomt; Bubbles lassen sich umsetzen (Doppelklick gibt sie frei). ",
-      "Größe = Häufigkeit, Farbe = Schwere ", [0, 1, 2, 3, 4].map((i) => h("i", { class: "ch-dot", style: { background: `var(--sev${i})` } })),
-      ", orange gestrichelt = Herkunft einer Datei bzw. Adresse, violett gepunktet = Antwort der KI."),
+    h("div", { class: "ch-legend muted" }, _("Ziehen verschiebt die Ansicht, Mausrad zoomt; Bubbles lassen sich umsetzen (Doppelklick gibt sie frei). "),
+      _("Größe = Häufigkeit, Farbe = Schwere "), [0, 1, 2, 3, 4].map((i) => h("i", { class: "ch-dot", style: { background: `var(--sev${i})` } })),
+      _(", orange gestrichelt = Herkunft einer Datei bzw. Adresse, violett gepunktet = Antwort der KI.")),
     detail);
   root.chainState = () => ({ pos: new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, fixed: n.fixed }])), view: { ...view }, selected });
   return root;
@@ -367,7 +369,7 @@ function chainView(c, prev = null) {
 
 // ---------- Angriffsbericht ----------
 
-const SEV = { hoch: "Einstufung: hoch", mittel: "Einstufung: mittel", niedrig: "Einstufung: niedrig" };
+const SEV = { hoch: _("Einstufung: hoch"), mittel: _("Einstufung: mittel"), niedrig: _("Einstufung: niedrig") };
 const monoList = (items) => h("ul", { class: "mono-list" }, items.map((x) => h("li", null, x)));
 const sha256 = /^[0-9a-f]{64}$/;
 
@@ -375,69 +377,69 @@ const sha256 = /^[0-9a-f]{64}$/;
 
 // reportCard lädt den Bericht nach, damit die Seite sofort erscheint.
 export function reportCard({ ip, session }) {
-  const body = h("div", null, h("p", { class: "muted" }, "Bericht wird erstellt …"));
-  const box = card("Angriffsbericht", body);
+  const body = h("div", null, h("p", { class: "muted" }, _("Bericht wird erstellt …")));
+  const box = card(_("Angriffsbericht"), body);
   const query = ip ? "ip=" + encodeURIComponent(ip) : "session=" + encodeURIComponent(session);
 
   const aiBox = h("div");
-  const showAI = (ai) => mount(aiBox, h("h3", null, "KI-Auswertung", ai.at ? h("span", { class: "muted" }, " · ", relTime(ai.at)) : null),
+  const showAI = (ai) => mount(aiBox, h("h3", null, _("KI-Auswertung"), ai.at ? h("span", { class: "muted" }, " · ", relTime(ai.at)) : null),
     renderMd(ai.text),
-    h("p", { class: "muted" }, "Von einem Sprachmodell erzeugt; kann Fehler enthalten. Grundlage ist der Bericht oben."));
+    h("p", { class: "muted" }, _("Von einem Sprachmodell erzeugt; kann Fehler enthalten. Grundlage ist der Bericht oben.")));
 
   api("report?" + query).then((d) => {
     const r = d.report;
-    if (!r.events) { mount(body, h("div", { class: "empty" }, "Keine Ereignisse für einen Bericht.")); return; }
-    const aiBtn = h("button", { class: "btn" }, d.ai ? "KI-Auswertung erneuern" : "KI-Auswertung anfordern");
+    if (!r.events) { mount(body, h("div", { class: "empty" }, _("Keine Ereignisse für einen Bericht."))); return; }
+    const aiBtn = h("button", { class: "btn" }, d.ai ? _("KI-Auswertung erneuern") : _("KI-Auswertung anfordern"));
     const aiMsg = h("span", { class: "muted" });
     aiBtn.addEventListener("click", async () => {
       aiBtn.disabled = true;
-      aiMsg.textContent = "Das Modell arbeitet, das kann bei lokalen Modellen einige Minuten dauern …";
+      aiMsg.textContent = _("Das Modell arbeitet, das kann bei lokalen Modellen einige Minuten dauern …");
       try {
         showAI(await api("report/ai", { method: "POST", body: ip ? { ip } : { session } }));
         aiMsg.textContent = "";
-        aiBtn.textContent = "KI-Auswertung erneuern";
-      } catch (e) { aiMsg.textContent = "Fehler: " + e.message; }
+        aiBtn.textContent = _("KI-Auswertung erneuern");
+      } catch (e) { aiMsg.textContent = _("Fehler: ") + e.message; }
       aiBtn.disabled = false;
     });
     mount(body,
       h("p", null, h("span", { class: "badge sev-" + r.severity }, SEV[r.severity] || r.severity)),
       h("ul", { class: "plain" }, r.summary.map((l) => h("li", null, l))),
       ip ? briefsForIP(ip) : null,
-      r.tags.length ? [h("h3", null, "Erkannte Muster"), h("ul", { class: "taglist" }, r.tags.map((t) => h("li", null,
+      r.tags.length ? [h("h3", null, _("Erkannte Muster")), h("ul", { class: "taglist" }, r.tags.map((t) => h("li", null,
         h("strong", null, t.name), " ", h("span", { class: "badge" }, fmtNum(t.n) + "×"),
-        (t.mitre || []).map((m) => [" ", h("a", { class: "badge", href: mitreURL(m), target: "_blank", rel: "noopener noreferrer", title: "MITRE ATT&CK" }, m)]),
+        (t.mitre || []).map((m) => [" ", h("a", { class: "badge", href: mitreURL(m), target: "_blank", rel: "noopener noreferrer", title: _("MITRE ATT&CK") }, m)]),
         h("div", { class: "desc" }, t.desc), h("code", null, t.example))))] : null,
-      r.rules && r.rules.length ? [h("h3", null, "Produkte und Lücken"),
-        h("p", { class: "muted", style: { margin: "0 0 6px" } }, "Welche Software die Anfragen suchen (Probe) oder angreifen (Ausnutzung), mit CVE, CVSS, EPSS und Eintrag im CISA-Katalog der ausgenutzten Lücken (KEV). Ein Treffer heißt: versucht, nicht: verwundbar."),
+      r.rules && r.rules.length ? [h("h3", null, _("Produkte und Lücken")),
+        h("p", { class: "muted", style: { margin: "0 0 6px" } }, _("Welche Software die Anfragen suchen (Probe) oder angreifen (Ausnutzung), mit CVE, CVSS, EPSS und Eintrag im CISA-Katalog der ausgenutzten Lücken (KEV). Ein Treffer heißt: versucht, nicht: verwundbar.")),
         exploitHits(r.rules)] :
-      r.cves && r.cves.length ? [h("h3", null, "Bekannte Lücken (CVE)"), h("ul", { class: "plain" }, r.cves.map((c) => h("li", null,
+      r.cves && r.cves.length ? [h("h3", null, _("Bekannte Lücken (CVE)")), h("ul", { class: "plain" }, r.cves.map((c) => h("li", null,
         h("a", { class: "mono", href: "https://nvd.nist.gov/vuln/detail/" + c.key, target: "_blank", rel: "noopener noreferrer" }, c.key), " ", c.label, " ", h("span", { class: "badge" }, fmtNum(c.n) + "×"))))] : null,
       h("div", { class: "grid three" },
-        r.tools.length ? h("div", null, h("h3", null, "Werkzeuge"), toplist(r.tools)) : null,
-        r.creds.length ? h("div", null, h("h3", null, "Zugangsdaten"), toplist(r.creds.slice(0, 15))) : null,
-        r.requests.length ? h("div", null, h("h3", null, "Anfragen"), toplist(r.requests.slice(0, 15))) : null),
-      r.decoded && r.decoded.length ? [h("h3", null, "Entschlüsselte Inhalte (Base64, Hex, URL-Kodierung)"),
-        h("p", { class: "muted", style: { margin: "0 0 6px" } }, "Der Angreifer hat diese Stellen verschleiert; so sehen sie im Klartext aus."),
+        r.tools.length ? h("div", null, h("h3", null, _("Werkzeuge")), toplist(r.tools)) : null,
+        r.creds.length ? h("div", null, h("h3", null, _("Zugangsdaten")), toplist(r.creds.slice(0, 15))) : null,
+        r.requests.length ? h("div", null, h("h3", null, _("Anfragen")), toplist(r.requests.slice(0, 15))) : null),
+      r.decoded && r.decoded.length ? [h("h3", null, _("Entschlüsselte Inhalte (Base64, Hex, URL-Kodierung)")),
+        h("p", { class: "muted", style: { margin: "0 0 6px" } }, _("Der Angreifer hat diese Stellen verschleiert; so sehen sie im Klartext aus.")),
         h("div", { class: "term" }, r.decoded.map((c) => h("div", null, c)))] : null,
-      r.urls.length ? [h("h3", null, "Nachlade-Adressen (nicht aufrufen)"), monoList(r.urls.map((u) => [u, " ", lookupBtn("URLhaus", "lookup/urlhaus?url=" + encodeURIComponent(u), urlhausText)]))] : null,
-      r.files.length ? [h("h3", null, "Dateien"), monoList(r.files)] : null,
-      r.hashes.length ? [h("h3", null, "SHA-256 der Downloads"), monoList(r.hashes.map((x) => (sha256.test(x)
-        ? [x, " ", h("a", { href: "https://www.virustotal.com/gui/file/" + x, target: "_blank", rel: "noopener noreferrer" }, "bei VirusTotal nachschlagen"), " ",
-          lookupBtn("MalwareBazaar", "lookup/malwarebazaar?hash=" + x, bazaarText), " ", sampleBtn(x)] : x)))] : null,
-      r.clients.length ? [h("h3", null, "Clients"), monoList(r.clients)] : null,
-      r.commands.length ? [h("h3", null, "Befehle in Reihenfolge"), h("div", { class: "term" }, r.commands.map((c) => h("div", null, h("span", { class: "cmd" }, c)))),
+      r.urls.length ? [h("h3", null, _("Nachlade-Adressen (nicht aufrufen)")), monoList(r.urls.map((u) => [u, " ", lookupBtn("URLhaus", "lookup/urlhaus?url=" + encodeURIComponent(u), urlhausText)]))] : null,
+      r.files.length ? [h("h3", null, _("Dateien")), monoList(r.files)] : null,
+      r.hashes.length ? [h("h3", null, _("SHA-256 der Downloads")), monoList(r.hashes.map((x) => (sha256.test(x)
+        ? [x, " ", h("a", { href: "https://www.virustotal.com/gui/file/" + x, target: "_blank", rel: "noopener noreferrer" }, _("bei VirusTotal nachschlagen")), " ",
+          lookupBtn(_("MalwareBazaar"), "lookup/malwarebazaar?hash=" + x, bazaarText), " ", sampleBtn(x)] : x)))] : null,
+      r.clients.length ? [h("h3", null, _("Clients")), monoList(r.clients)] : null,
+      r.commands.length ? [h("h3", null, _("Befehle in Reihenfolge")), h("div", { class: "term" }, r.commands.map((c) => h("div", null, h("span", { class: "cmd" }, c)))),
         explainSlot(ip ? { ip } : { session })] : null,
-      r.ai_replies && r.ai_replies.length ? [h("h3", null, "Antworten der KI (" + fmtNum(r.ai_replies.length) + ")"),
-        h("p", { class: "muted", style: { margin: "0 0 6px" } }, "Für diese Eingaben kannte der Honeypot keine feste Antwort; das Sprachmodell hat einen passenden Text erzeugt, der Honeypot hat ihn ausgeliefert. Ausgeführt wurde nichts."),
+      r.ai_replies && r.ai_replies.length ? [h("h3", null, _("Antworten der KI (") + fmtNum(r.ai_replies.length) + ")"),
+        h("p", { class: "muted", style: { margin: "0 0 6px" } }, _("Für diese Eingaben kannte der Honeypot keine feste Antwort; das Sprachmodell hat einen passenden Text erzeugt, der Honeypot hat ihn ausgeliefert. Ausgeführt wurde nichts.")),
         aiReplies(r.ai_replies, { max: 5 })] : null,
       h("div", { class: "btnrow" },
-        h("a", { class: "btn", href: "api/report?" + query + "&format=text", download: "" }, "Als Text speichern"),
+        h("a", { class: "btn", href: "api/report?" + query + "&format=text", download: "" }, _("Als Text speichern")),
         state.user.role === "viewer" ? null
-          : d.ai_enabled ? aiBtn : h("span", { class: "muted" }, "KI-Auswertung: unter Einstellungen einrichten (lokales Modell oder OpenRouter)."),
+          : d.ai_enabled ? aiBtn : h("span", { class: "muted" }, _("KI-Auswertung: unter Einstellungen einrichten (lokales Modell oder OpenRouter).")),
         aiMsg),
       aiBox);
     if (d.ai) showAI(d.ai);
-  }).catch((e) => mount(body, h("div", { class: "msg err" }, "Bericht nicht verfügbar: " + e.message)));
+  }).catch((e) => mount(body, h("div", { class: "msg err" }, _("Bericht nicht verfügbar: ") + e.message)));
   return box;
 }
 
@@ -448,7 +450,7 @@ export function ttyCard(session) {
   const info = h("span", { class: "muted" });
   let log = null, timer = null;
   const frame = (f) => h("span", { class: f.d === "in" ? "in" : "" }, f.s);
-  const stop = () => { clearTimeout(timer); timer = null; playBtn.textContent = "Abspielen"; };
+  const stop = () => { clearTimeout(timer); timer = null; playBtn.textContent = _("Abspielen"); };
   const showAll = () => { stop(); mount(out, log.frames.map(frame)); };
   async function load() {
     if (log) return true;
@@ -457,16 +459,16 @@ export function ttyCard(session) {
     } catch (e) { info.textContent = e.message; return false; }
     out.hidden = false;
     playBtn.hidden = false;
-    info.textContent = `${fmtNum(log.frames.length)} Abschnitte, ${fmtDur(log.duration_ms)}${log.truncated ? ", gekürzt" : ""}. Eingaben des Angreifers sind grün.`;
+    info.textContent = _`${fmtNum(log.frames.length)} Abschnitte, ${fmtDur(log.duration_ms)}${log.truncated ? _(", gekürzt") : ""}. Eingaben des Angreifers sind grün.`;
     return true;
   }
-  const loadBtn = h("button", { class: "btn", onclick: async () => { if (await load()) showAll(); } }, "Mitschnitt anzeigen");
+  const loadBtn = h("button", { class: "btn", onclick: async () => { if (await load()) showAll(); } }, _("Mitschnitt anzeigen"));
   const playBtn = h("button", {
     class: "btn", hidden: true,
     onclick: () => {
       if (timer) { showAll(); return; }
       mount(out);
-      playBtn.textContent = "Alles zeigen";
+      playBtn.textContent = _("Alles zeigen");
       let i = 0;
       const step = () => {
         if (i >= log.frames.length || !out.isConnected) { stop(); return; }
@@ -478,9 +480,9 @@ export function ttyCard(session) {
       };
       step();
     },
-  }, "Abspielen");
-  return card("Terminal-Mitschnitt",
-    h("p", { class: "sub" }, "Was der Angreifer in der gefälschten Shell gesehen und getippt hat (aufgezeichnet von Cowrie)."),
+  }, _("Abspielen"));
+  return card(_("Terminal-Mitschnitt"),
+    h("p", { class: "sub" }, _("Was der Angreifer in der gefälschten Shell gesehen und getippt hat (aufgezeichnet von Cowrie).")),
     h("div", { class: "btnrow" }, loadBtn, playBtn, info), out);
 }
 
@@ -499,17 +501,17 @@ export function intelCard(ip) {
         const d = r.data;
         const score = Number(d.abuseConfidenceScore) || 0;
         mount(res, h("table", null, h("tbody", null, [
-          ["Missbrauchs-Wert", h("span", { class: "badge " + (score >= 50 ? "err" : score > 0 ? "" : "ok") }, score + " von 100")],
-          ["Meldungen (90 Tage)", `${fmtNum(d.totalReports)} von ${fmtNum(d.numDistinctUsers)} Meldern`],
-          ["Zuletzt gemeldet", d.lastReportedAt ? fmtDateTime(d.lastReportedAt) : "nie"],
-          ["Art des Anschlusses", d.usageType || "–"], ["Anbieter", d.isp || "–"],
-          ["Tor-Ausgang", d.isTor ? "ja" : "nein"],
-          ["Stand", relTime(r.at) + (r.cached ? " (zwischengespeichert)" : "")],
+          [_("Missbrauchs-Wert"), h("span", { class: "badge " + (score >= 50 ? "err" : score > 0 ? "" : "ok") }, score + _(" von 100"))],
+          [_("Meldungen (90 Tage)"), _`${fmtNum(d.totalReports)} von ${fmtNum(d.numDistinctUsers)} Meldern`],
+          [_("Zuletzt gemeldet"), d.lastReportedAt ? fmtDateTime(d.lastReportedAt) : "nie"],
+          [_("Art des Anschlusses"), d.usageType || "–"], [_("Anbieter"), d.isp || "–"],
+          [_("Tor-Ausgang"), d.isTor ? _("ja") : _("nein")],
+          [_("Stand"), relTime(r.at) + (r.cached ? " (zwischengespeichert)" : "")],
         ].map(([k, v]) => h("tr", null, h("th", null, k), h("td", null, v))))));
       } catch (e) { mount(res, h("div", { class: "msg err" }, e.message)); }
       check.disabled = false;
     },
-  }, "Bei AbuseIPDB abfragen");
+  }, _("Bei AbuseIPDB abfragen"));
   const gnRes = h("div");
   const gn = h("button", {
     class: "btn",
@@ -518,23 +520,23 @@ export function intelCard(ip) {
       try {
         const r = await api("attackers/" + enc + "/greynoise");
         const d = r.data;
-        const cls = { malicious: "bösartig", benign: "harmlos", unknown: "unbekannt" }[d.classification] || d.classification || "–";
+        const cls = { malicious: _("bösartig"), benign: _("harmlos"), unknown: _("unbekannt") }[d.classification] || d.classification || "–";
         mount(gnRes, h("table", null, h("tbody", null, [
-          ["Bekannter Massen-Scanner", d.noise ? h("span", { class: "badge err" }, "ja") : "nein"],
-          ["Bekannter harmloser Dienst", d.riot ? h("span", { class: "badge ok" }, "ja") : "nein"],
-          ["Einstufung", d.found ? cls : "GreyNoise kennt diese IP nicht"],
-          d.name && d.name !== "unknown" ? ["Name", d.name] : null,
-          d.last_seen ? ["Zuletzt gesehen", d.last_seen] : null,
-          ["Stand", relTime(r.at) + (r.cached ? " (zwischengespeichert)" : "")],
+          [_("Bekannter Massen-Scanner"), d.noise ? h("span", { class: "badge err" }, _("ja")) : _("nein")],
+          [_("Bekannter harmloser Dienst"), d.riot ? h("span", { class: "badge ok" }, _("ja")) : _("nein")],
+          [_("Einstufung"), d.found ? cls : _("GreyNoise kennt diese IP nicht")],
+          d.name && d.name !== "unknown" ? [_("Name"), d.name] : null,
+          d.last_seen ? [_("Zuletzt gesehen"), d.last_seen] : null,
+          [_("Stand"), relTime(r.at) + (r.cached ? " (zwischengespeichert)" : "")],
         ].filter(Boolean).map(([k, v]) => h("tr", null, h("th", null, k), h("td", null, v))))));
       } catch (e) { mount(gnRes, h("div", { class: "msg err" }, e.message)); }
       gn.disabled = false;
     },
-  }, "Bei GreyNoise abfragen");
-  return card("Reputation",
-    h("p", { class: "sub" }, "Die Abfragen schicken diese IP-Adresse an AbuseIPDB bzw. GreyNoise (nur auf Knopfdruck, Ergebnis 24 Stunden gespeichert). Die Links öffnen die Seite des jeweiligen Dienstes."),
+  }, _("Bei GreyNoise abfragen"));
+  return card(_("Reputation"),
+    h("p", { class: "sub" }, _("Die Abfragen schicken diese IP-Adresse an AbuseIPDB bzw. GreyNoise (nur auf Knopfdruck, Ergebnis 24 Stunden gespeichert). Die Links öffnen die Seite des jeweiligen Dienstes.")),
     h("div", { class: "btnrow" }, check, gn,
-      ext("AbuseIPDB", "https://www.abuseipdb.com/check/" + enc), ext("GreyNoise", "https://viz.greynoise.io/ip/" + enc),
-      ext("Shodan", "https://www.shodan.io/host/" + enc), ext("VirusTotal", "https://www.virustotal.com/gui/ip-address/" + enc)),
+      ext(_("AbuseIPDB"), "https://www.abuseipdb.com/check/" + enc), ext(_("GreyNoise"), "https://viz.greynoise.io/ip/" + enc),
+      ext(_("Shodan"), "https://www.shodan.io/host/" + enc), ext(_("VirusTotal"), "https://www.virustotal.com/gui/ip-address/" + enc)),
     res, gnRes);
 }

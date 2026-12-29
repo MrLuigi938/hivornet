@@ -169,7 +169,7 @@ func dwellCompute(rows []dwellRow, now time.Time) []DwellStat {
 
 func (h *Hive) dwellRows(ctx context.Context, since time.Time) ([]dwellRow, bool, error) {
 	rs, err := h.st.db.QueryContext(ctx, `SELECT service, src_ip, session, type, ts,
-		COALESCE(json_extract(data,'$.success'),0), COALESCE(json_extract(data,'$.input'),'')
+		COALESCE(json_extract(data,'$.success') = 1,0), COALESCE(CAST(json_extract(data,'$.input') AS TEXT),'')
 		FROM events WHERE ts >= ? AND session != '' AND country != 'LAN'
 		AND type IN ('login','command','disconnect','download')
 		AND (type != 'login' OR json_extract(data,'$.success') = 1) ORDER BY ts LIMIT ?`, since.UnixMilli(), dwellMaxRows+1)

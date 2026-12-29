@@ -2,19 +2,29 @@
 # shellcheck disable=SC2034  # DC wird von den aufrufenden Skripten genutzt
 # Gemeinsame Hilfen für die Hivornet-Skripte (wird per "." eingebunden).
 
-die() { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
+die() { printf '%s: %s\n' "$(L FEHLER ERROR)" "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 
+# L DEUTSCH ENGLISCH: Text in der Sprache der Installation. Die Skripte sprechen Deutsch oder Englisch;
+# wer im Hive eine andere Sprache wählt (HIVE_LANG in .env), bekommt sie auf der Konsole englisch.
+script_lang() {
+  l=""
+  [ -f .env ] && l=$(grep -E '^HIVE_LANG=' .env | tail -n 1 | cut -d= -f2-)
+  [ -n "$l" ] || l=${LC_ALL:-${LANG:-de}}
+  case "$l" in de*|C|C.*|POSIX) printf 'de' ;; *) printf 'en' ;; esac
+}
+L() { [ "${SCRIPT_LANG:=$(script_lang)}" = "de" ] && printf '%s' "$1" || printf '%s' "$2"; }
+
 find_compose() {
-  command -v docker >/dev/null 2>&1 || die "Docker ist nicht installiert (Synology: Paket 'Container Manager')."
+  command -v docker >/dev/null 2>&1 || die "$(L "Docker ist nicht installiert (Synology: Paket 'Container Manager')." "Docker is not installed (Synology: package 'Container Manager').")"
   if docker compose version >/dev/null 2>&1; then
     DC="docker compose"
   elif command -v docker-compose >/dev/null 2>&1; then
     DC="docker-compose"
   else
-    die "Docker Compose fehlt."
+    die "$(L "Docker Compose fehlt." "Docker Compose is missing.")"
   fi
-  docker info >/dev/null 2>&1 || die "Kein Zugriff auf Docker. Mit sudo ausführen."
+  docker info >/dev/null 2>&1 || die "$(L "Kein Zugriff auf Docker. Mit sudo ausführen." "No access to Docker. Run with sudo.")"
 }
 
 # env_get NAME: liest einen Wert aus .env, ohne die Datei als Shell-Skript auszuführen.

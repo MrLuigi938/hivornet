@@ -15,7 +15,7 @@ import (
 
 func sshBrute(ip string) []*Event {
 	var evs []*Event
-	for _, pw := range []string{"geheim123", "admin"} {
+	for _, pw := range []string{"geheim123", "admin", "letmein"} {
 		e := loginEv("ssh", "root", pw, nil)
 		e.SrcIP = ip
 		evs = append(evs, e)

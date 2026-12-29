@@ -98,7 +98,7 @@ var patterns = []Pattern{
 	pat("cms_login", "CMS-Anmeldung", "Anmeldeseiten von WordPress, Joomla, phpMyAdmin und ähnlichen.", "web", 2,
 		`wp-login|xmlrpc\.php|/wp-admin|/administrator/|phpmyadmin|/pma/|/manager/html|/user/login`),
 	pat("api_probe", "Dienst-Erkundung", "Fragt Versions- und Statusseiten ab.", "web", 1,
-		`/version$|/_ping|/actuator/health|/api/v1/|/v2/_catalog|/containers/json|/\.well-known/|/robots\.txt|/favicon\.ico|/sitemap\.xml`),
+		`/version$|/_ping|/actuator/health|/api/v1/|/v2/_catalog|/containers/json`),
 
 	// Regeltreffer (cve.go, cverules.go): keine eigenen Textmuster, sondern abgeleitet aus den Regeln
 	// für Produkte und Lücken. Die Regel passt nur auf ihren Platzhalter.
@@ -227,12 +227,12 @@ func commandTools(line string) []string {
 	for _, m := range installRe.FindAllStringSubmatch(line, 4) {
 		for _, p := range strings.Fields(m[1]) {
 			if !strings.HasPrefix(p, "-") {
-				add("installiert: " + clip(p, 48))
+				add(N("installiert: " + clip(p, 48)))
 			}
 		}
 	}
 	for _, m := range pullRe.FindAllStringSubmatch(line, 4) {
-		add("installiert: Image " + clip(m[1]+m[2], 64))
+		add(N("installiert: Image " + clip(m[1]+m[2], 64)))
 	}
 	return out
 }
@@ -244,11 +244,11 @@ func eventTools(e *Event) []string {
 		return commandTools(dataString(e.Data, "input"))
 	case "request":
 		if m := uaToolRe.FindString(dataString(e.Data, "user_agent")); m != "" {
-			return []string{"Scanner: " + strings.ToLower(m)}
+			return []string{N("Scanner: " + strings.ToLower(m))}
 		}
 	case "client_version":
 		if m := sshClientRe.FindStringSubmatch(dataString(e.Data, "version")); m != nil {
-			return []string{"SSH-Client: " + m[1]}
+			return []string{N("SSH-Client: " + m[1])}
 		}
 	}
 	return nil
@@ -305,7 +305,11 @@ type Report struct {
 	Summary   []string     `json:"summary"`
 	Truncated bool         `json:"truncated"`           // es gab mehr Ereignisse als ausgewertet
 	Condensed int          `json:"condensed,omitempty"` // davon in Sammelzeilen verdichtet (bruteforce.go)
+
+	lang string // Sprache der zusammengesetzten Texte (i18n.go)
 }
+
+func (r *Report) tr(format string, args ...any) string { return trans(r.lang, format, args...) }
 
 const (
 	reportMaxList     = 40
@@ -314,30 +318,33 @@ const (
 )
 
 // credShow: "Benutzer / Passwort" für die Anzeige; leere Teile heißen "(leer)", nicht nur " / ".
-func credShow(user, pass string) string {
+func credShow(user, pass string) string { return credShowIn(quellsprache, user, pass) }
+
+func credShowIn(lang, user, pass string) string {
 	if user == "" {
-		user = "(leer)"
+		user = trans(lang, "(leer)")
 	}
 	if pass == "" {
-		pass = "(leer)"
+		pass = trans(lang, "(leer)")
 	}
 	return user + " / " + pass
 }
 
 // timelineLine beschreibt ein Ereignis in einer Zeile für den Ablauf. Verbindungsende
 // und reine Fingerabdrücke fehlen; entschlüsselte Inhalte stehen dahinter.
-func timelineLine(e *Event, kind evKind, text string, revealed []string, loc *time.Location) string {
+func timelineLine(lang string, e *Event, kind evKind, text string, revealed []string, loc *time.Location) string {
 	var d string
+	tr := func(format string, args ...any) string { return trans(lang, format, args...) }
 	switch {
 	case kind == kindTLSPlain:
-		d = "TLS-Handshake auf Klartext-Port (kein Befehl)"
+		d = tr("TLS-Handshake auf Klartext-Port (kein Befehl)")
 	case kind == kindForeign:
-		d = "Fremdes Protokoll (HTTP-Zeile oder Binärdaten, kein Befehl): " + text
+		d = tr("Fremdes Protokoll (HTTP-Zeile oder Binärdaten, kein Befehl): %s", text)
 	case kind == kindPrompt:
 		lines, _ := promptLines(e)
-		d = "Eingabe an der Login-Abfrage (keine Zugangsdaten): " + strings.Join(lines, " ⏎ ")
+		d = tr("Eingabe an der Login-Abfrage (keine Zugangsdaten): %s", strings.Join(lines, " ⏎ "))
 	case e.Type == "command" && kind != kindExec:
-		d = "Protokoll-Befehl vor der Anmeldung: " + text
+		d = tr("Protokoll-Befehl vor der Anmeldung: %s", text)
 	}
 	switch e.Type {
 	case "disconnect", "fingerprint", "tls":
@@ -345,26 +352,26 @@ func timelineLine(e *Event, kind evKind, text string, revealed []string, loc *ti
 			return ""
 		}
 	case "connect":
-		d = "Verbindung"
+		d = tr("Verbindung")
 	case "login":
 		switch {
 		case d != "":
 		case dataString(e.Data, "cookie") != "":
-			d = "Login-Versuch (RDP, nur Benutzername) " + e.Username
+			d = tr("Login-Versuch (RDP, nur Benutzername) %s", e.Username)
 		case dataBool(e.Data, "password_hashed"):
-			d = "Login-Versuch " + e.Username + " / (Passwort nur als Hash übertragen)"
+			d = tr("Login-Versuch %s / (Passwort nur als Hash übertragen)", e.Username)
 		default:
-			d = "Login-Versuch " + credShow(e.Username, e.Password)
+			d = tr("Login-Versuch %s", credShowIn(lang, e.Username, e.Password))
 		}
 		if dataBool(e.Data, "success") || dataBool(e.Data, "accepted") {
-			d += " → vom Honeypot angenommen"
+			d = tr("%s → vom Honeypot angenommen", d)
 		}
 	case "command":
 		if d == "" {
-			d = "Befehl: " + text
+			d = tr("Befehl: %s", text)
 		}
 	case "request":
-		d = "Anfrage: " + strings.TrimSpace(dataString(e.Data, "method")+" "+dataString(e.Data, "path"))
+		d = tr("Anfrage: %s", strings.TrimSpace(dataString(e.Data, "method")+" "+dataString(e.Data, "path")))
 		if ua := dataString(e.Data, "user_agent"); ua != "" {
 			d += " (User-Agent: " + clip(ua, 120) + ")"
 		}
@@ -372,31 +379,31 @@ func timelineLine(e *Event, kind evKind, text string, revealed []string, loc *ti
 			d += " Body: " + clip(b, 300)
 		}
 	case "download":
-		d = "Download: " + nonEmptyFirst(dataString(e.Data, "url"), dataString(e.Data, "filename"))
+		d = tr("Download: %s", nonEmptyFirst(dataString(e.Data, "url"), dataString(e.Data, "filename")))
 		if h := dataString(e.Data, "sha256"); h != "" {
 			d += " (SHA-256 " + h + ")"
 		}
 		if strings.Contains(string(e.Data), `"failed":true`) {
-			d += " (fehlgeschlagen)"
+			d = tr("%s (fehlgeschlagen)", d)
 		}
 	case "client_version":
-		d = "Client: " + dataString(e.Data, "version")
+		d = tr("Client: %s", dataString(e.Data, "version"))
 	case "payload":
 		if d == "" {
-			d = "Daten: " + text
+			d = tr("Daten: %s", text)
 		}
 	case "tty":
-		d = "Terminal-Mitschnitt vorhanden"
+		d = tr("Terminal-Mitschnitt vorhanden")
 	case "click":
-		d = "Klick auf dem VNC-Desktop: " + clip(dataString(e.Data, "target"), 120)
+		d = tr("Klick auf dem VNC-Desktop: %s", clip(dataString(e.Data, "target"), 120))
 	case "ai_reply":
-		d = "Antwort der KI (vom Honeypot ausgeliefert) auf „" + clip(dataString(e.Data, "input"), 200) + "“: " + clip(strings.Join(strings.Fields(dataString(e.Data, "output")), " "), 300)
+		d = tr("Antwort der KI (vom Honeypot ausgeliefert) auf „%s“: %s", clip(dataString(e.Data, "input"), 200), clip(strings.Join(strings.Fields(dataString(e.Data, "output")), " "), 300))
 	default:
 		d = e.Type + ": " + text
 	}
 	d = clip(strings.ReplaceAll(strings.TrimSpace(d), "\n", " "), reportMaxText)
 	for _, r := range revealed {
-		d += "\n      entschlüsselt: " + clip(strings.ReplaceAll(r, "\n", " ⏎ "), reportMaxText)
+		d += "\n      " + tr("entschlüsselt: %s", clip(strings.ReplaceAll(r, "\n", " ⏎ "), reportMaxText))
 	}
 	return fmt.Sprintf("%s [%s:%d] %s", e.TS.In(loc).Format("15:04:05"), e.Service, e.DstPort, d)
 }
@@ -473,7 +480,13 @@ func (c *counter) keys(max int) []string {
 
 // BuildReport wertet Ereignisse aus (aufsteigend nach Zeit). subject ist die Überschrift.
 func BuildReport(subject string, evs []*Event, truncated bool) *Report {
-	r := &Report{Subject: subject, Events: len(evs), Truncated: truncated, Severity: "niedrig", Tags: []TagHit{}, AIReplies: []AIReply{}}
+	return BuildReportIn(quellsprache, subject, evs, truncated)
+}
+
+// BuildReportIn baut den Bericht in der Sprache lang. Severity bleibt ein fester Wert
+// (niedrig, mittel, hoch), Angreiferdaten bleiben unverändert.
+func BuildReportIn(lang, subject string, evs []*Event, truncated bool) *Report {
+	r := &Report{lang: lang, Subject: subject, Events: len(evs), Truncated: truncated, Severity: N("niedrig"), Tags: []TagHit{}, AIReplies: []AIReply{}}
 	var services, creds, tools, urls, hashes, files, cmds, reqs, clients, sessions, decoded, cves counter
 	rules := ruleHits{}
 	loc := hiveLoc()
@@ -492,7 +505,7 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 			r.Last = e.TS
 		}
 		if r.Origin == "" && e.Country != "" {
-			r.Origin = strings.Join(nonEmpty(e.City, e.CountryName), ", ")
+			r.Origin = originIn(lang, e)
 			if e.ASN != 0 {
 				r.Origin += fmt.Sprintf(" · AS%d %s", e.ASN, e.ASOrg)
 			}
@@ -521,8 +534,8 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 				clients.add("HASSH " + v)
 			}
 			if len(r.Timeline) < reportMaxTimeline {
-				line := fmt.Sprintf("%s [%s:%d] %s (seit %s)", e.TS.In(loc).Format("15:04:05"), e.Service, e.DstPort, condensedLine(d),
-					time.UnixMilli(d.From).In(loc).Format("15:04:05"))
+				line := fmt.Sprintf("%s [%s:%d] %s", e.TS.In(loc).Format("15:04:05"), e.Service, e.DstPort,
+					r.tr("%s (seit %s)", condensedLine(d).in(lang), time.UnixMilli(d.From).In(loc).Format("15:04:05")))
 				r.Timeline = append(r.Timeline, line)
 				lastBody, lastLine, repeat = "", line, 0
 			}
@@ -533,12 +546,12 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 			decoded.add(clip(d, reportMaxText*2))
 		}
 		kind := eventKind(e, okSess[e.Session])
-		if line := timelineLine(e, kind, text, revealed, loc); line != "" {
+		if line := timelineLine(lang, e, kind, text, revealed, loc); line != "" {
 			// gleiche Zeile direkt hintereinander (ohne Uhrzeit) nur einmal, mit Zähler
 			body := line[8:]
 			if n := len(r.Timeline); n > 0 && lastBody == body {
 				repeat++
-				r.Timeline[n-1] = lastLine + fmt.Sprintf("  (×%d bis %s)", repeat, e.TS.In(loc).Format("15:04:05"))
+				r.Timeline[n-1] = lastLine + "  " + r.tr("(×%d bis %s)", repeat, e.TS.In(loc).Format("15:04:05"))
 			} else if len(r.Timeline) < reportMaxTimeline {
 				r.Timeline = append(r.Timeline, line)
 				lastBody, lastLine, repeat = body, line, 1
@@ -577,7 +590,7 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 			if kind == kindPrompt {
 				lines, _ := promptLines(e)
 				for _, l := range lines {
-					cmds.add("an der Login-Abfrage: " + clip(l, reportMaxText))
+					cmds.add(r.tr("an der Login-Abfrage: %s", clip(l, reportMaxText)))
 				}
 				break
 			}
@@ -589,16 +602,16 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 			}
 			switch {
 			case strings.Contains(string(e.Data), `"password_hashed":true`):
-				creds.add(e.Username + " / (gehasht)")
+				creds.add(r.tr("%s / (gehasht)", e.Username))
 			default:
-				creds.add(credShow(e.Username, e.Password))
+				creds.add(credShowIn(lang, e.Username, e.Password))
 			}
 		case "command":
 			if kind == kindTLSPlain || kind == kindForeign || strings.TrimSpace(text) == "" {
 				break // leere Eingabe (einstufung.go, Regel 1c)
 			}
 			if kind != kindExec {
-				cmds.add("vor der Anmeldung: " + clip(strings.TrimSpace(text), reportMaxText))
+				cmds.add(r.tr("vor der Anmeldung: %s", clip(strings.TrimSpace(text), reportMaxText)))
 				maxSev = max(maxSev, 1)
 				break
 			}
@@ -616,7 +629,7 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 			maxSev = max(maxSev, 2)
 		case "request":
 			if fw := dataString(e.Data, "forward_to"); fw != "" {
-				reqs.add("Weiterleitung nach " + clip(fw, 200))
+				reqs.add(r.tr("Weiterleitung nach %s", clip(fw, 200)))
 			} else {
 				if e.Service == "sip" || e.Service == "dns" {
 					reqs.add(clip(e.Service+": "+requestKey(e), 200))
@@ -664,7 +677,21 @@ func BuildReport(subject string, evs []*Event, truncated bool) *Report {
 		}
 		return r.Tags[i].ID < r.Tags[j].ID
 	})
-	r.Severity = map[int]string{0: "niedrig", 1: "niedrig", 2: "mittel", 3: "hoch"}[maxSev]
+	r.Severity = map[int]string{0: "niedrig", 1: "niedrig", 2: N("mittel"), 3: N("hoch")}[maxSev]
+	if lang != quellsprache {
+		for i := range r.Tools {
+			r.Tools[i].Key = transFertig(lang, r.Tools[i].Key)
+		}
+		for i := range r.Tags {
+			r.Tags[i].Name, r.Tags[i].Desc = transFertig(lang, r.Tags[i].Name), transFertig(lang, r.Tags[i].Desc)
+		}
+		for i := range r.CVEs {
+			r.CVEs[i].Label = transLabel(lang, r.CVEs[i].Label)
+		}
+		for i := range r.Rules {
+			r.Rules[i].Product, r.Rules[i].Name = transFertig(lang, r.Rules[i].Product), transFertig(lang, r.Rules[i].Name)
+		}
+	}
 	r.Summary = r.summarize()
 	return r
 }
@@ -679,11 +706,11 @@ func nonEmpty(s ...string) []string {
 	return out
 }
 
-func countList(c []Count, max int) string {
+func (r *Report) countList(c []Count, max int) string {
 	var p []string
 	for i, x := range c {
 		if i == max {
-			p = append(p, fmt.Sprintf("und %d weitere", len(c)-max))
+			p = append(p, r.tr("und %d weitere", len(c)-max))
 			break
 		}
 		p = append(p, fmt.Sprintf("%s (%d×)", x.Key, x.N))
@@ -695,49 +722,50 @@ func countList(c []Count, max int) string {
 func (r *Report) summarize() []string {
 	var s []string
 	if r.Events == 0 {
-		return []string{"Keine Ereignisse gefunden."}
+		return []string{r.tr("Keine Ereignisse gefunden.")}
 	}
 	loc := hiveLoc()
-	span := r.First.In(loc).Format("02.01.2006 15:04") + " bis " + r.Last.In(loc).Format("02.01.2006 15:04")
-	from := ""
-	if r.Origin != "" {
-		from = " aus " + r.Origin
-	}
-	evWord, sessWord := "Ereignisse", "Verbindungen"
+	day := datumsformat(r.lang, "02.01.2006 15:04", "2006-01-02 15:04")
+	from, to := r.First.In(loc).Format(day), r.Last.In(loc).Format(day)
+	evs, sess := r.tr("%d Ereignisse", r.Events), r.tr("%d Verbindungen", r.Sessions)
 	if r.Events == 1 {
-		evWord = "Ereignis"
+		evs = r.tr("%d Ereignis", r.Events)
 	}
 	if r.Sessions == 1 {
-		sessWord = "Verbindung"
+		sess = r.tr("%d Verbindung", r.Sessions)
 	}
-	s = append(s, fmt.Sprintf("%d %s in %d %s%s, %s.", r.Events, evWord, r.Sessions, sessWord, from, span))
+	if r.Origin != "" {
+		s = append(s, r.tr("%s in %s aus %s, %s bis %s.", evs, sess, r.Origin, from, to))
+	} else {
+		s = append(s, r.tr("%s in %s, %s bis %s.", evs, sess, from, to))
+	}
 	if len(r.Services) > 0 {
-		s = append(s, "Angesprochene Dienste: "+countList(r.Services, 8)+".")
+		s = append(s, r.tr("Angesprochene Dienste: %s.", r.countList(r.Services, 8)))
 	}
 	if r.Logins > 0 {
-		t := fmt.Sprintf("%d Login-Versuche mit %d verschiedenen Kombinationen", r.Logins, r.CredsN)
+		t := r.tr("%d Login-Versuche mit %d verschiedenen Kombinationen", r.Logins, r.CredsN)
 		if r.CredsMore {
-			t = fmt.Sprintf("%d Login-Versuche mit über %d verschiedenen Kombinationen", r.Logins, r.CredsN)
+			t = r.tr("%d Login-Versuche mit über %d verschiedenen Kombinationen", r.Logins, r.CredsN)
 		} else if r.CredsN == r.Logins && r.Logins > 1 {
-			t = fmt.Sprintf("%d Login-Versuche, jeder mit einer anderen Kombination", r.Logins)
+			t = r.tr("%d Login-Versuche, jeder mit einer anderen Kombination", r.Logins)
 		}
 		if r.Logins == 1 {
-			t = "1 Login-Versuch"
+			t = r.tr("1 Login-Versuch")
 		}
 		if r.LoginsOK > 0 {
-			t += fmt.Sprintf("; %d davon hat der Honeypot als erfolgreich gewertet", r.LoginsOK)
+			t = r.tr("%s; %d davon hat der Honeypot als erfolgreich gewertet", t, r.LoginsOK)
 		}
 		s = append(s, t+".")
 	}
 	if r.Condensed > 0 {
-		s = append(s, fmt.Sprintf("Dauer-Brute-Force: %d Ereignisse (fehlgeschlagene Logins und Verbindungen) sind zu Sammelzeilen verdichtet; "+
+		s = append(s, r.tr("Dauer-Brute-Force: %d Ereignisse (fehlgeschlagene Logins und Verbindungen) sind zu Sammelzeilen verdichtet; "+
 			"angenommene Logins und alles danach sind einzeln erhalten.", r.Condensed))
 	}
 	for _, t := range r.Tags {
 		s = append(s, fmt.Sprintf("%s (%d×): %s", t.Name, t.N, t.Desc))
 	}
 	for _, c := range r.CVEs {
-		s = append(s, fmt.Sprintf("Versuch, eine bekannte Lücke auszunutzen: %s, %s (%d×).", c.Key, c.Label, c.N))
+		s = append(s, r.tr("Versuch, eine bekannte Lücke auszunutzen: %s, %s (%d×).", c.Key, c.Label, c.N))
 	}
 	var probed []string
 	for _, x := range r.Rules {
@@ -745,39 +773,39 @@ func (r *Report) summarize() []string {
 			probed = append(probed, x.Product)
 		}
 		if x.Kind == kindExploit && x.CVE == "" {
-			s = append(s, fmt.Sprintf("Versuch, eine Fehlkonfiguration oder Lücke ohne CVE auszunutzen: %s, %s (%d×).", x.Product, x.Name, x.N))
+			s = append(s, r.tr("Versuch, eine Fehlkonfiguration oder Lücke ohne CVE auszunutzen: %s, %s (%d×).", x.Product, x.Name, x.N))
 		}
 	}
 	if len(probed) > 0 {
-		s = append(s, "Hat nach dieser Software gesucht (Probe, noch kein Exploit): "+strings.Join(probed, ", ")+".")
+		s = append(s, r.tr("Hat nach dieser Software gesucht (Probe, noch kein Exploit): %s.", strings.Join(probed, ", ")))
 	}
 	if len(r.Tools) > 0 {
-		s = append(s, "Benutzte Werkzeuge: "+countList(r.Tools, 12)+".")
+		s = append(s, r.tr("Benutzte Werkzeuge: %s.", r.countList(r.Tools, 12)))
 	}
 	if len(r.Decoded) > 0 {
-		s = append(s, fmt.Sprintf("Verschleierte Inhalte entschlüsselt: %d (siehe Liste).", len(r.Decoded)))
+		s = append(s, r.tr("Verschleierte Inhalte entschlüsselt: %d (siehe Liste).", len(r.Decoded)))
 	}
 	if len(r.URLs) > 0 {
-		s = append(s, fmt.Sprintf("Nachlade-Adressen: %d (siehe Liste).", len(r.URLs)))
+		s = append(s, r.tr("Nachlade-Adressen: %d (siehe Liste).", len(r.URLs)))
 	}
 	if r.TarpitMs > 0 {
 		d := (time.Duration(r.TarpitMs) * time.Millisecond).Round(time.Second)
 		if r.TarpitN > 1 {
-			s = append(s, fmt.Sprintf("Im Tarpit festgehalten: %d Verbindungen, zusammen %s (teils gleichzeitig).", r.TarpitN, d))
+			s = append(s, r.tr("Im Tarpit festgehalten: %d Verbindungen, zusammen %s (teils gleichzeitig).", r.TarpitN, d))
 		} else {
-			s = append(s, fmt.Sprintf("Im Tarpit festgehalten: %s.", d))
+			s = append(s, r.tr("Im Tarpit festgehalten: %s.", d))
 		}
 	}
 	switch r.Severity {
 	case "hoch":
-		s = append(s, "Einstufung hoch: Es wurde versucht, Schadcode nachzuladen, sich dauerhaft einzunisten oder das System zu übernehmen.")
+		s = append(s, r.tr("Einstufung hoch: Es wurde versucht, Schadcode nachzuladen, sich dauerhaft einzunisten oder das System zu übernehmen."))
 	case "mittel":
-		s = append(s, "Einstufung mittel: Zugriffsversuche oder Befehle, aber kein erkennbarer Schadcode.")
+		s = append(s, r.tr("Einstufung mittel: Zugriffsversuche oder Befehle, aber kein erkennbarer Schadcode."))
 	default:
-		s = append(s, "Einstufung niedrig: Scan oder Erkundung ohne weitergehende Aktionen.")
+		s = append(s, r.tr("Einstufung niedrig: Scan oder Erkundung ohne weitergehende Aktionen."))
 	}
 	if r.Truncated {
-		s = append(s, "Hinweis: Es gab mehr Ereignisse, als ausgewertet wurden; der Bericht zeigt die neuesten.")
+		s = append(s, r.tr("Hinweis: Es gab mehr Ereignisse, als ausgewertet wurden; der Bericht zeigt die neuesten."))
 	}
 	return s
 }
@@ -785,7 +813,7 @@ func (r *Report) summarize() []string {
 // Text liefert den Bericht als reinen Text (Kopieren, Export, KI-Auswertung).
 func (r *Report) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Angriffsbericht: %s\nEinstufung: %s\n\n", r.Subject, r.Severity)
+	b.WriteString(r.tr("Angriffsbericht: %s", r.Subject) + "\n" + r.tr("Einstufung: %s", transFertig(r.lang, r.Severity)) + "\n\n")
 	for _, l := range r.Summary {
 		b.WriteString("- " + l + "\n")
 	}
@@ -813,39 +841,39 @@ func (r *Report) Text() string {
 		}
 		ex = append(ex, l)
 	}
-	sec("Beispiele je Muster", ex)
+	sec(r.tr("Beispiele je Muster"), ex)
 	var cl2 []string
 	for _, c := range r.CVEs {
 		cl2 = append(cl2, fmt.Sprintf("%s %s (%d×)", c.Key, c.Label, c.N))
 	}
-	sec("Bekannte Lücken (CVE)", cl2)
+	sec(r.tr("Bekannte Lücken (CVE)"), cl2)
 	var pl []string
 	for _, x := range r.Rules {
-		kind := "Ausnutzung"
+		kind := r.tr("Ausnutzung")
 		if x.Kind == kindProbeR {
-			kind = "Probe"
+			kind = r.tr("Probe")
 		}
-		pl = append(pl, strings.TrimSpace(fmt.Sprintf("%s: %s – %s, %s (%d×) %s", kind, x.Product, x.Name, nonEmptyFirst(x.CVE, "ohne CVE"), x.N, x.Path)))
+		pl = append(pl, strings.TrimSpace(fmt.Sprintf("%s: %s – %s, %s (%d×) %s", kind, x.Product, x.Name, nonEmptyFirst(x.CVE, r.tr("ohne CVE")), x.N, x.Path)))
 	}
-	sec("Produkte und Lücken (Pfad → Produkt → CVE)", pl)
-	sec("Zugangsdaten", cl(r.Creds))
-	sec("Befehle (in Reihenfolge)", r.Commands)
-	sec("Entschlüsselte Inhalte (Base64, Hex, URL-Kodierung)", r.Decoded)
-	sec("Anfragen", cl(r.Requests))
-	sec("Werkzeuge", cl(r.Tools))
-	sec("Adressen", r.URLs)
-	sec("Dateien", r.Files)
-	sec("SHA-256 der Downloads", r.Hashes)
-	sec("Clients", r.Clients)
+	sec(r.tr("Produkte und Lücken (Pfad → Produkt → CVE)"), pl)
+	sec(r.tr("Zugangsdaten"), cl(r.Creds))
+	sec(r.tr("Befehle (in Reihenfolge)"), r.Commands)
+	sec(r.tr("Entschlüsselte Inhalte (Base64, Hex, URL-Kodierung)"), r.Decoded)
+	sec(r.tr("Anfragen"), cl(r.Requests))
+	sec(r.tr("Werkzeuge"), cl(r.Tools))
+	sec(r.tr("Adressen"), r.URLs)
+	sec(r.tr("Dateien"), r.Files)
+	sec(r.tr("SHA-256 der Downloads"), r.Hashes)
+	sec(r.tr("Clients"), r.Clients)
 	var ai []string
 	for _, x := range r.AIReplies {
 		ai = append(ai, fmt.Sprintf("%s %s → %s", x.Kind, x.Input, clip(strings.Join(strings.Fields(x.Output), " "), 300)))
 	}
-	sec("Antworten der KI (vom Honeypot ausgeliefert, nichts ausgeführt)", ai)
+	sec(r.tr("Antworten der KI (vom Honeypot ausgeliefert, nichts ausgeführt)"), ai)
 	if len(r.Timeline) > 0 {
-		title := "Ablauf (Uhrzeit [Dienst:Port] Ereignis; gleiche Zeilen hintereinander zusammengefasst)"
+		title := r.tr("Ablauf (Uhrzeit [Dienst:Port] Ereignis; gleiche Zeilen hintereinander zusammengefasst)")
 		if len(r.Timeline) >= reportMaxTimeline {
-			title += fmt.Sprintf("; nur die ersten %d Zeilen", reportMaxTimeline)
+			title = r.tr("%s; nur die ersten %d Zeilen", title, reportMaxTimeline)
 		}
 		sec(title, r.Timeline)
 	}

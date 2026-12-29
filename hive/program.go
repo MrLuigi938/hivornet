@@ -128,8 +128,8 @@ type XORTable struct {
 
 // ---- ELF-Übersicht ----
 
-var elfKinds = map[elf.Type]string{elf.ET_EXEC: "ausführbares Programm", elf.ET_DYN: "positionsunabhängig (PIE) oder Bibliothek",
-	elf.ET_REL: "Objektdatei (nicht gelinkt)", elf.ET_CORE: "Speicherabbild (core)"}
+var elfKinds = map[elf.Type]string{elf.ET_EXEC: N("ausführbares Programm"), elf.ET_DYN: N("positionsunabhängig (PIE) oder Bibliothek"),
+	elf.ET_REL: N("Objektdatei (nicht gelinkt)"), elf.ET_CORE: N("Speicherabbild (core)")}
 
 func elfOverview(b []byte) (ov *ELFOverview) {
 	if len(b) < 20 || !bytes.HasPrefix(b, []byte("\x7fELF")) {
@@ -143,12 +143,12 @@ func elfOverview(b []byte) (ov *ELFOverview) {
 	// gezielt. Ein Fehler oder eine Panik ergibt nur einen Hinweis, nie einen Absturz.
 	defer func() {
 		if r := recover(); r != nil {
-			ov.Notes = append(ov.Notes, "Header nur teilweise lesbar (beschädigt oder manipuliert)")
+			ov.Notes = append(ov.Notes, N("Header nur teilweise lesbar (beschädigt oder manipuliert)"))
 		}
 	}()
 	f, err := elf.NewFile(bytes.NewReader(b))
 	if err != nil {
-		ov.Notes = append(ov.Notes, "Header beschädigt oder manipuliert: "+clip(err.Error(), 120)+" (Angaben aus dem Kopf gelesen)")
+		ov.Notes = append(ov.Notes, N("Header beschädigt oder manipuliert: "+clip(err.Error(), 120)+" (Angaben aus dem Kopf gelesen)"))
 		return ov
 	}
 	defer f.Close()
@@ -178,11 +178,11 @@ func elfOverview(b []byte) (ov *ELFOverview) {
 			hasDyn = true
 		}
 		if p.Flags&elf.PF_W != 0 && p.Flags&elf.PF_X != 0 && p.Type == elf.PT_LOAD {
-			ov.Notes = appendOnce(ov.Notes, "Segment zugleich beschreib- und ausführbar (typisch für Packer)")
+			ov.Notes = appendOnce(ov.Notes, N("Segment zugleich beschreib- und ausführbar (typisch für Packer)"))
 		}
 	}
 	if len(f.Progs) == 0 {
-		ov.Notes = append(ov.Notes, "keine Programm-Header")
+		ov.Notes = append(ov.Notes, N("keine Programm-Header"))
 	}
 	hasSymtab := false
 	for _, s := range f.Sections {
@@ -196,7 +196,7 @@ func elfOverview(b []byte) (ov *ELFOverview) {
 			Flags: sectFlags(s.Flags), Addr: fmt.Sprintf("0x%x", s.Addr), Size: s.Size})
 	}
 	if len(f.Sections) <= 1 {
-		ov.Notes = append(ov.Notes, "keine Section-Tabelle (entfernt oder abgeschnitten – häufig bei gepackten Programmen)")
+		ov.Notes = append(ov.Notes, N("keine Section-Tabelle (entfernt oder abgeschnitten – häufig bei gepackten Programmen)"))
 	}
 	ov.Stripped = !hasSymtab
 	if libs, err := f.ImportedLibraries(); err == nil {
@@ -235,7 +235,7 @@ func elfOverview(b []byte) (ov *ELFOverview) {
 
 // elfHeaderFallback liest das Nötigste selbst aus dem Kopf (falls debug/elf aufgibt).
 func elfHeaderFallback(b []byte) *ELFOverview {
-	ov := &ELFOverview{Class: 32, Endian: "Little-Endian", Kind: "unbekannt"}
+	ov := &ELFOverview{Class: 32, Endian: "Little-Endian", Kind: N("unbekannt")}
 	var bo binary.ByteOrder = binary.LittleEndian
 	if b[5] == 2 {
 		bo, ov.Endian = binary.BigEndian, "Big-Endian"
@@ -247,7 +247,7 @@ func elfHeaderFallback(b []byte) *ELFOverview {
 	ov.Machine = int(m)
 	ov.Arch = elfMachines[m]
 	if ov.Arch == "" {
-		ov.Arch = fmt.Sprintf("unbekannt (0x%x)", m)
+		ov.Arch = fmt.Sprintf(N("unbekannt (0x%x)"), m)
 	}
 	if k, ok := elfKinds[elf.Type(bo.Uint16(b[16:18]))]; ok {
 		ov.Kind = k
@@ -259,7 +259,7 @@ func elfHeaderFallback(b []byte) *ELFOverview {
 		ov.Entry = fmt.Sprintf("0x%x", bo.Uint64(b[24:32]))
 	default:
 		ov.Entry = "?"
-		ov.Notes = append(ov.Notes, "Kopf abgeschnitten")
+		ov.Notes = append(ov.Notes, N("Kopf abgeschnitten"))
 	}
 	ov.Static = !bytes.Contains(b[:min(len(b), 4096)], []byte("/lib"))
 	ov.Stripped = true
@@ -371,35 +371,35 @@ type botMark struct {
 
 var botMarks = []botMark{
 	// Mirai: Telnet-Anmeldung, Busybox-Prüfung, Watchdog, Killer, Angriffe
-	{"ogin", "Mirai: Telnet-Anmeldung", true}, {"enter", "Mirai: Telnet-Anmeldung", true}, {"assword", "Mirai: Telnet-Anmeldung", true},
-	{"ncorrect", "Mirai: Telnet-Anmeldung", true}, {"enable", "Mirai: Telnet-Befehl", true}, {"system", "Mirai: Telnet-Befehl", true},
-	{"shell", "Mirai: Telnet-Befehl", true}, {"sh", "Mirai: Telnet-Befehl", true},
-	{"/bin/busybox ", "Busybox-Prüfung (Mirai-Familie)", false}, {"ECCHI", "Mirai: Kennwort der Busybox-Prüfung", false},
-	{"MIRAI", "Mirai", false}, {"listening tun0", "Mirai: Tarntext", false}, {"/dev/watchdog", "Watchdog abschalten (Gerät startet nicht neu)", false},
-	{"/dev/misc/watchdog", "Watchdog abschalten (Gerät startet nicht neu)", false}, {"TSource Engine Query", "Angriff: Valve-Source-Flut (VSE)", false},
-	{"/proc/net/tcp", "Killer: sucht fremde Verbindungen", false}, {"/proc/self/exe", "liest das eigene Programm", false},
-	{".anime", "Mirai-Killer: beendet Konkurrenz", false}, {"REPORT %s:%s", "Mirai: meldet gefundene Zugangsdaten", false},
-	{"udpplain", "Angriffsmethode", true}, {"greip", "Angriffsmethode", true}, {"greeth", "Angriffsmethode", true}, {"vse", "Angriffsmethode", true},
-	{"stomp", "Angriffsmethode", true}, {"syn", "Angriffsmethode", true}, {"ack", "Angriffsmethode", true}, {"udpflood", "Angriffsmethode", false},
-	{"httpflood", "Angriffsmethode", false}, {"HTTPFLOOD", "Angriffsmethode", false}, {"tcpflood", "Angriffsmethode", false},
+	{"ogin", N("Mirai: Telnet-Anmeldung"), true}, {"enter", N("Mirai: Telnet-Anmeldung"), true}, {"assword", N("Mirai: Telnet-Anmeldung"), true},
+	{"ncorrect", N("Mirai: Telnet-Anmeldung"), true}, {"enable", N("Mirai: Telnet-Befehl"), true}, {"system", N("Mirai: Telnet-Befehl"), true},
+	{"shell", N("Mirai: Telnet-Befehl"), true}, {"sh", N("Mirai: Telnet-Befehl"), true},
+	{"/bin/busybox ", N("Busybox-Prüfung (Mirai-Familie)"), false}, {"ECCHI", N("Mirai: Kennwort der Busybox-Prüfung"), false},
+	{"MIRAI", "Mirai", false}, {"listening tun0", N("Mirai: Tarntext"), false}, {"/dev/watchdog", N("Watchdog abschalten (Gerät startet nicht neu)"), false},
+	{"/dev/misc/watchdog", N("Watchdog abschalten (Gerät startet nicht neu)"), false}, {"TSource Engine Query", N("Angriff: Valve-Source-Flut (VSE)"), false},
+	{"/proc/net/tcp", N("Killer: sucht fremde Verbindungen"), false}, {"/proc/self/exe", N("liest das eigene Programm"), false},
+	{".anime", N("Mirai-Killer: beendet Konkurrenz"), false}, {"REPORT %s:%s", N("Mirai: meldet gefundene Zugangsdaten"), false},
+	{"udpplain", N("Angriffsmethode"), true}, {"greip", N("Angriffsmethode"), true}, {"greeth", N("Angriffsmethode"), true}, {"vse", N("Angriffsmethode"), true},
+	{"stomp", N("Angriffsmethode"), true}, {"syn", N("Angriffsmethode"), true}, {"ack", N("Angriffsmethode"), true}, {"udpflood", N("Angriffsmethode"), false},
+	{"httpflood", N("Angriffsmethode"), false}, {"HTTPFLOOD", N("Angriffsmethode"), false}, {"tcpflood", N("Angriffsmethode"), false},
 	// Passwortliste des Mirai-Scanners
-	{"xc3511", "Scanner-Passwortliste", false}, {"vizxv", "Scanner-Passwortliste", false}, {"xmhdipc", "Scanner-Passwortliste", false},
-	{"juantech", "Scanner-Passwortliste", false}, {"7ujMko0", "Scanner-Passwortliste", false}, {"Zte521", "Scanner-Passwortliste", false},
-	{"hi3518", "Scanner-Passwortliste", false}, {"jvbzd", "Scanner-Passwortliste", false}, {"klv123", "Scanner-Passwortliste", false},
-	{"ikwb", "Scanner-Passwortliste", true}, {"dreambox", "Scanner-Passwortliste", true}, {"realtek", "Scanner-Passwortliste", true},
-	{"smcadmin", "Scanner-Passwortliste", false}, {"zlxx.", "Scanner-Passwortliste", false}, {"GM8182", "Scanner-Passwortliste", false},
-	{"anko", "Scanner-Passwortliste", true}, {"Win1doW$", "Scanner-Passwortliste", false},
+	{"xc3511", N("Scanner-Passwortliste"), false}, {"vizxv", N("Scanner-Passwortliste"), false}, {"xmhdipc", N("Scanner-Passwortliste"), false},
+	{"juantech", N("Scanner-Passwortliste"), false}, {"7ujMko0", N("Scanner-Passwortliste"), false}, {"Zte521", N("Scanner-Passwortliste"), false},
+	{"hi3518", N("Scanner-Passwortliste"), false}, {"jvbzd", N("Scanner-Passwortliste"), false}, {"klv123", N("Scanner-Passwortliste"), false},
+	{"ikwb", N("Scanner-Passwortliste"), true}, {"dreambox", N("Scanner-Passwortliste"), true}, {"realtek", N("Scanner-Passwortliste"), true},
+	{"smcadmin", N("Scanner-Passwortliste"), false}, {"zlxx.", N("Scanner-Passwortliste"), false}, {"GM8182", N("Scanner-Passwortliste"), false},
+	{"anko", N("Scanner-Passwortliste"), true}, {"Win1doW$", N("Scanner-Passwortliste"), false},
 	// Gafgyt/Bashlite
-	{"KILLATTK", "Gafgyt: Angriff beenden", false}, {"LOLNOGTFO", "Gafgyt: Befehl zum Beenden", false}, {"GETLOCALIP", "Gafgyt: Steuerbefehl", false},
-	{"!* ", "Gafgyt: Steuerbefehl", false}, {"BOTKILL", "Gafgyt: Steuerbefehl", false}, {"SCANNER ON", "Gafgyt: Scanner", false},
-	{"Flooding", "Gafgyt: Angriffsmeldung", false}, {"BASHLITE", "Gafgyt/Bashlite", false}, {"gafgyt", "Gafgyt", false},
+	{"KILLATTK", N("Gafgyt: Angriff beenden"), false}, {"LOLNOGTFO", N("Gafgyt: Befehl zum Beenden"), false}, {"GETLOCALIP", N("Gafgyt: Steuerbefehl"), false},
+	{"!* ", N("Gafgyt: Steuerbefehl"), false}, {"BOTKILL", N("Gafgyt: Steuerbefehl"), false}, {"SCANNER ON", N("Gafgyt: Scanner"), false},
+	{"Flooding", N("Gafgyt: Angriffsmeldung"), false}, {"BASHLITE", "Gafgyt/Bashlite", false}, {"gafgyt", "Gafgyt", false},
 	// Mozi (Peer-to-Peer über DHT)
-	{"dht.transmissionbt.com", "Mozi: DHT-Startknoten", false}, {"router.bittorrent.com", "Mozi: DHT-Startknoten", false},
-	{"router.utorrent.com", "Mozi: DHT-Startknoten", false}, {"bttracker.debian.org", "Mozi: DHT-Startknoten", false},
-	{"/usr/networks", "Mozi: Persistenz", false}, {"Mozi.", "Mozi", false}, {"[ss]", "Mozi: Konfiguration", false}, {"[cpu]", "Mozi: Konfiguration", false},
+	{"dht.transmissionbt.com", N("Mozi: DHT-Startknoten"), false}, {"router.bittorrent.com", N("Mozi: DHT-Startknoten"), false},
+	{"router.utorrent.com", N("Mozi: DHT-Startknoten"), false}, {"bttracker.debian.org", N("Mozi: DHT-Startknoten"), false},
+	{"/usr/networks", N("Mozi: Persistenz"), false}, {"Mozi.", "Mozi", false}, {"[ss]", N("Mozi: Konfiguration"), false}, {"[cpu]", N("Mozi: Konfiguration"), false},
 	// allgemein
-	{"/etc/rc.d/", "Persistenz (Startskripte)", false}, {"/etc/init.d/", "Persistenz (Startskripte)", false}, {"crontab", "Persistenz (cron)", false},
-	{"iptables", "Firewall ändern", false}, {"/etc/resolv.conf", "liest DNS-Einstellungen", false}, {"stratum+tcp", "Krypto-Miner", false},
+	{"/etc/rc.d/", N("Persistenz (Startskripte)"), false}, {"/etc/init.d/", N("Persistenz (Startskripte)"), false}, {"crontab", N("Persistenz (cron)"), false},
+	{"iptables", N("Firewall ändern"), false}, {"/etc/resolv.conf", N("liest DNS-Einstellungen"), false}, {"stratum+tcp", N("Krypto-Miner"), false},
 }
 
 var (
@@ -410,8 +410,8 @@ var (
 )
 
 var progGroupLabels = [][2]string{
-	{"merkmale", "Merkmale bekannter Botnetze"}, {"adressen", "Adressen, IPs und Domains"}, {"befehle", "Shell-Befehle"},
-	{"pfade", "Dateipfade"}, {"http", "HTTP und User-Agents"}, {"rest", "Übrige Zeichenketten"},
+	{"merkmale", N("Merkmale bekannter Botnetze")}, {"adressen", N("Adressen, IPs und Domains")}, {"befehle", N("Shell-Befehle")},
+	{"pfade", N("Dateipfade")}, {"http", N("HTTP und User-Agents")}, {"rest", N("Übrige Zeichenketten")},
 }
 
 // classifyString ordnet eine Zeichenkette einer Gruppe zu (erste passende gewinnt).
@@ -610,7 +610,7 @@ func analyzeProgram(b []byte) ProgramInfo {
 	runs := stringRuns(b, 4, progMaxRuns)
 	pi.Strings = len(runs)
 	if pi.ELF == nil && bytes.Contains(b, []byte("UPX!")) {
-		pi.Groups = append(pi.Groups, StringGroup{Key: "merkmale", Label: "Merkmale bekannter Botnetze",
+		pi.Groups = append(pi.Groups, StringGroup{Key: "merkmale", Label: N("Merkmale bekannter Botnetze"),
 			Items: []StrItem{{Text: "UPX!", Off: int64(bytes.Index(b, []byte("UPX!"))), Tag: "Packer: UPX"}}})
 	}
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].off < runs[j].off })
@@ -634,7 +634,11 @@ func analyzeProgram(b []byte) ProgramInfo {
 			return
 		}
 		if enc == "xor" {
-			tag = strings.TrimSpace("entschlüsselt " + tag)
+			if tag == "" {
+				tag = N("entschlüsselt")
+			} else {
+				tag = N("entschlüsselt " + tag)
+			}
 		}
 		gr.Items = append(gr.Items, StrItem{Text: shortStr(r.s), Off: r.off, Enc: enc, Tag: tag})
 	}

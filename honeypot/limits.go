@@ -12,6 +12,7 @@ import (
 type Limits struct {
 	mu        sync.Mutex
 	conns     map[string]int
+	conns48   map[string]int // IPv6 zusätzlich je /48 (siehe limitKey48)
 	connTotal int
 	tarp      map[string]int
 	tarpTotal int
@@ -25,6 +26,8 @@ type Limits struct {
 const (
 	extraConns      = 512 // normale Verbindungen zusätzlich zu den Tarpit-Plätzen
 	extraConnsPerIP = 16
+	maxFree         = 1024 // gleichzeitig nicht festgehaltene Verbindungen: jede braucht einen Handler mit Puffern
+	per48           = 4    // ein IPv6-/48 bekommt so viel wie vier Absender
 	maxConnsPerPort = 2048 // ein einzelner Port darf nicht alle Plätze belegen
 )
 
@@ -39,8 +42,19 @@ func limitKey(ip string) string {
 	return p.String()
 }
 
+// limitKey48: Hausanschlüsse mit IPv6 und Tunnelanbieter verteilen bis zu /48, darin liegen
+// 65.536 Netze der Größe /64. Leer bei IPv4.
+func limitKey48(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Is4() || a.Is4In6() {
+		return ""
+	}
+	p, _ := a.Prefix(48)
+	return p.String()
+}
+
 func NewLimits() *Limits {
-	return &Limits{conns: map[string]int{}, tarp: map[string]int{}, maxTarpit: 4096, maxTarpitPerIP: 32}
+	return &Limits{conns: map[string]int{}, conns48: map[string]int{}, tarp: map[string]int{}, maxTarpit: 4096, maxTarpitPerIP: 32}
 }
 
 func (l *Limits) Set(t TarpitConfig) {
@@ -50,22 +64,34 @@ func (l *Limits) Set(t TarpitConfig) {
 }
 
 func (l *Limits) AcquireConn(ip string) bool {
+	net48 := limitKey48(ip)
 	ip = limitKey(ip)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.connTotal >= l.maxTarpit+extraConns || l.conns[ip] >= l.maxTarpitPerIP+extraConnsPerIP {
+	perIP := l.maxTarpitPerIP + extraConnsPerIP
+	if l.connTotal >= l.maxTarpit+extraConns || l.connTotal-l.tarpTotal >= maxFree || l.conns[ip] >= perIP ||
+		net48 != "" && l.conns48[net48] >= per48*perIP {
 		l.rejected.Add(1)
 		return false
 	}
 	l.connTotal++
 	l.conns[ip]++
+	if net48 != "" {
+		l.conns48[net48]++
+	}
 	return true
 }
 
 func (l *Limits) ReleaseConn(ip string) {
+	net48 := limitKey48(ip)
 	ip = limitKey(ip)
 	l.mu.Lock()
 	l.connTotal--
+	if net48 != "" {
+		if l.conns48[net48]--; l.conns48[net48] <= 0 {
+			delete(l.conns48, net48)
+		}
+	}
 	if l.conns[ip]--; l.conns[ip] <= 0 {
 		delete(l.conns, ip)
 	}

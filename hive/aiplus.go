@@ -228,9 +228,9 @@ var aiTellRe = regexp.MustCompile(`(?i)<<<\s*(?:data|end)\b|\bregeln\s+für\s+di
 func aiOutputLeak(out, nonce string) string {
 	switch {
 	case nonce != "" && strings.Contains(out, nonce):
-		return "Antwort enthält die Markierung"
+		return N("Antwort enthält die Markierung")
 	case aiTellRe.MatchString(out):
-		return "Antwort folgt Anweisungen aus den Daten oder gibt Regeln wieder"
+		return N("Antwort folgt Anweisungen aus den Daten oder gibt Regeln wieder")
 	}
 	return ""
 }
@@ -272,6 +272,7 @@ func (h *Hive) aiRun(ctx context.Context, c AIConfig, p AIPlusConfig, t aiTask) 
 	if err := h.aiBudgetTake(p, t.Feature); err != nil {
 		return "", err
 	}
+	t.System = aiSprache(h.ausgabesprache(), t.System)
 	data := h.aiScrub(t.Data) // Platzhalter bleiben auch in der Antwort
 	data, cleaned := aiNeutralize(data)
 	nonce := randToken(8)
@@ -288,7 +289,7 @@ func (h *Hive) aiRun(ctx context.Context, c AIConfig, p AIPlusConfig, t aiTask) 
 	out = strings.TrimSpace(strings.ToValidUTF8(out, ""))
 	if why := aiOutputLeak(out, nonce); why != "" {
 		aiPlusSt.rejected++
-		aiPlusSt.lastErr = "Antwort verworfen: " + why
+		aiPlusSt.lastErr = N("Antwort verworfen: " + why)
 		return "", errors.New("KI-Antwort verworfen: " + why)
 	}
 	if out == "" {
@@ -322,6 +323,16 @@ type aiStored struct {
 	IP     string    `json:"ip,omitempty"`  // Angriff
 	Fam    string    `json:"fam,omitempty"` // Familie der Kurzanalyse
 	Reused bool      `json:"reused,omitempty"`
+	Lang   string    `json:"lang,omitempty"` // Sprache der Antwort, leer = Deutsch
+}
+
+// aiLang: Kennzeichen der Ausgabesprache an gespeicherten Antworten. Deutsch bleibt leer, damit
+// Antworten aus Versionen vor der Mehrsprachigkeit weiter gelten.
+func (h *Hive) aiLang() string {
+	if s := h.ausgabesprache(); s != quellsprache {
+		return s
+	}
+	return ""
 }
 
 // ---------- 1. KI-Wochenbericht ----------
@@ -401,7 +412,7 @@ func (h *Hive) aiWeekly(ctx context.Context, to time.Time, force bool) (aiStored
 	if err != nil {
 		return aiStored{}, err
 	}
-	if s, ok := h.aiWeeklyGet(); ok && !force && s.Week == isoWeek(to) {
+	if s, ok := h.aiWeeklyGet(); ok && !force && s.Week == isoWeek(to) && s.Lang == h.aiLang() {
 		return s, nil
 	}
 	d := h.weeklyStats(ctx, to)
@@ -409,7 +420,7 @@ func (h *Hive) aiWeekly(ctx context.Context, to time.Time, force bool) (aiStored
 	if err != nil {
 		return aiStored{}, err
 	}
-	s := aiStored{Text: aiText(out, 3000), At: time.Now(), Model: c.Model, Week: isoWeek(to), From: d.From.UnixMilli(), To: d.To.UnixMilli()}
+	s := aiStored{Text: aiText(out, 3000), At: time.Now(), Model: c.Model, Week: isoWeek(to), From: d.From.UnixMilli(), To: d.To.UnixMilli(), Lang: h.aiLang()}
 	js, _ := json.Marshal(s)
 	h.st.SetKV("ai_weekly", string(js))
 	return s, nil
@@ -426,7 +437,7 @@ func (h *Hive) weeklyAISection(to time.Time) string {
 	if err != nil {
 		return ""
 	}
-	return "\n\nKI-Zusammenfassung:\n" + s.Text
+	return "\n\n" + h.tr("KI-Zusammenfassung:") + "\n" + s.Text
 }
 
 // ---------- 2. Kurzanalyse schwerer Angriffe ----------
@@ -523,6 +534,7 @@ type briefFam struct {
 	At    time.Time `json:"at"`
 	Model string    `json:"model"`
 	N     int       `json:"n"`
+	Lang  string    `json:"lang,omitempty"`
 }
 
 func (h *Hive) briefFamilies() []briefFam {
@@ -561,7 +573,11 @@ func (h *Hive) aiBriefFor(ctx context.Context, a *Attack) (s aiStored, fresh boo
 	var best *briefFam
 	bestSim := familyThreshold
 	fams := h.briefFamilies()
+	lang := h.aiLang()
 	for i := range fams {
+		if fams[i].Lang != lang {
+			continue
+		}
 		if sim := jaccard(toks, tokSet(fams[i].Toks)); sim >= bestSim {
 			best, bestSim = &fams[i], sim
 		}
@@ -576,14 +592,14 @@ func (h *Hive) aiBriefFor(ctx context.Context, a *Attack) (s aiStored, fresh boo
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		sum := sha256.Sum256([]byte(strings.Join(keys, "\n")))
-		best = &briefFam{ID: hex.EncodeToString(sum[:6]), Toks: keys, Text: aiText(strings.Join(strings.Fields(out), " "), 1200), At: time.Now(), Model: c.Model}
+		sum := sha256.Sum256([]byte(lang + strings.Join(keys, "\n")))
+		best = &briefFam{ID: hex.EncodeToString(sum[:6]), Toks: keys, Text: aiText(strings.Join(strings.Fields(out), " "), 1200), At: time.Now(), Model: c.Model, Lang: lang}
 		fresh = true
 	}
 	best.N++
 	js, _ := json.Marshal(best)
 	h.st.lookupPut("fam:"+best.ID, "ai_brief_fam", string(js))
-	s = aiStored{Text: best.Text, At: best.At, Model: best.Model, ID: a.ID, IP: a.IP, Fam: best.ID, Reused: !fresh}
+	s = aiStored{Text: best.Text, At: best.At, Model: best.Model, ID: a.ID, IP: a.IP, Fam: best.ID, Reused: !fresh, Lang: best.Lang}
 	js, _ = json.Marshal(s)
 	h.st.lookupPut("attack:"+a.ID, "ai_brief", string(js))
 	return s, fresh, nil
@@ -641,7 +657,7 @@ func (h *Hive) briefScan(ctx context.Context) int {
 		if fresh && h.Extras().AIPlus.BriefNotify && h.notifier != nil {
 			nc := h.Extras().Notify
 			if nc.Enabled {
-				h.notifier.push(notice{Kind: "severe", Title: "KI-Kurzanalyse eines Angriffs", IP: a.IP, Time: now,
+				h.notifier.push(notice{Kind: "severe", Title: h.tr("KI-Kurzanalyse eines Angriffs"), IP: a.IP, Time: now,
 					Text: a.IP + " (" + strings.Join(a.Services, ", ") + ")\n" + s.Text}, "ai_brief|"+s.Fam, nc.MaxPerHour)
 			}
 		}
@@ -810,7 +826,7 @@ func (h *Hive) explainSource(ctx context.Context, ip, session, hash string) (str
 		}
 		return "Nachgeladene Datei (SHA-256 " + hash + "):\n" + t, aiExplainPrompt, nil
 	}
-	rep, _, err := h.reportFor(ctx, ip, session)
+	rep, _, err := h.reportFor(ctx, quellsprache, ip, session)
 	if err != nil {
 		return "", "", err
 	}
@@ -846,7 +862,7 @@ func (h *Hive) aiStatus(w http.ResponseWriter, r *http.Request) {
 		// Audit 4: Der Fehlertext enthält die Adresse des Anbieters und einen Teil seiner Antwort
 		// (manche wiederholen den Schlüssel). Die Leserolle sieht nur, dass es einen Fehler gab.
 		if _, role := h.auth.Who(r); role != "admin" && lastErr != "" {
-			lastErr = "Fehler (Details nur für Admins)"
+			lastErr = N("Fehler (Details nur für Admins)")
 		}
 	}
 	writeJSON(w, map[string]any{
@@ -981,7 +997,7 @@ func (h *Hive) aiExplainAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256([]byte(text))
-	key := "explain:" + hex.EncodeToString(sum[:])
+	key := "explain:" + h.aiLang() + hex.EncodeToString(sum[:])
 	if d, _, ok := h.st.lookupGet(key, "ai_explain", 0); ok && !req.Force {
 		var s aiStored
 		if json.Unmarshal([]byte(d), &s) == nil {
@@ -994,7 +1010,7 @@ func (h *Hive) aiExplainAPI(w http.ResponseWriter, r *http.Request) {
 		aiHTTPErr(w, err)
 		return
 	}
-	s := aiStored{Text: aiText(out, 12000), At: time.Now(), Model: c.Model}
+	s := aiStored{Text: aiText(out, 12000), At: time.Now(), Model: c.Model, Lang: h.aiLang()}
 	js, _ := json.Marshal(s)
 	h.st.lookupPut(key, "ai_explain", string(js))
 	writeJSON(w, map[string]any{"explain": s, "cached": false})

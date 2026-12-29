@@ -52,7 +52,13 @@ type NotifyConfig struct {
 	TelegramToken string `json:"telegram_token"`
 	TelegramChat  string `json:"telegram_chat"`
 	WebhookURL    string `json:"webhook_url"` // bekommt JSON {title, text, kind, ip, time}
-	OnLogin       bool   `json:"on_login"`    // erfolgreicher Login (Cowrie)
+	EmailTo       string `json:"email_to"`    // Empfänger, mit Komma getrennt; leer = keine E-Mail (mail.go)
+	EmailFrom     string `json:"email_from"`  // leer = erster Empfänger
+	EmailHost     string `json:"email_host"`  // SMTP-Server, auf Wunsch mit Port
+	EmailTLS      string `json:"email_tls"`   // starttls (Vorgabe) | tls | none
+	EmailUser     string `json:"email_user"`
+	EmailPassword string `json:"email_password"`
+	OnLogin       bool   `json:"on_login"` // erfolgreicher Login (Cowrie)
 	OnDownload    bool   `json:"on_download"`
 	OnCommand     bool   `json:"on_command"`    // erster Befehl einer Sitzung
 	OnSevere      bool   `json:"on_severe"`     // Muster mit Schweregrad 3 (Nachladen, Miner, ...)
@@ -90,7 +96,7 @@ func defaultExtras() Extras {
 // secretFields: Name in der API -> Zeiger auf das Feld.
 func (x *Extras) secretFields() map[string]*string {
 	return map[string]*string{
-		"ntfy_token": &x.Notify.NtfyToken, "telegram_token": &x.Notify.TelegramToken,
+		"ntfy_token": &x.Notify.NtfyToken, "telegram_token": &x.Notify.TelegramToken, "email_password": &x.Notify.EmailPassword,
 		"ai_api_key": &x.AI.APIKey, "mimic_api_key": &x.Mimic.APIKey, "abuseipdb_key": &x.AbuseIPDBKey, "greynoise_key": &x.GreyNoiseKey, "abusech_key": &x.AbuseChKey,
 		"nvd_key":     &x.CVEDB.NVDKey,
 		"dshield_key": &x.DShield.APIKey,
@@ -113,13 +119,16 @@ func (x *Extras) Validate() error {
 		return fmt.Errorf("Standort: Breite -90 bis 90, Länge -180 bis 180")
 	}
 	x.Home.Label = clip(strings.TrimSpace(x.Home.Label), 40)
-	for name, v := range map[string]string{"ntfy-Adresse": x.Notify.NtfyURL, "Webhook-Adresse": x.Notify.WebhookURL, "KI-Adresse": x.AI.BaseURL, "Adresse für Sprachmodell-Antworten": x.Mimic.BaseURL} {
+	for name, v := range map[string]string{N("ntfy-Adresse"): x.Notify.NtfyURL, N("Webhook-Adresse"): x.Notify.WebhookURL, N("KI-Adresse"): x.AI.BaseURL, N("Adresse für Sprachmodell-Antworten"): x.Mimic.BaseURL} {
 		if err := checkURL(name, v); err != nil {
 			return err
 		}
 	}
 	if x.Notify.MaxPerHour < 1 || x.Notify.MaxPerHour > 500 {
 		return fmt.Errorf("Benachrichtigungen pro Stunde: 1 bis 500")
+	}
+	if err := x.Notify.validateMail(); err != nil {
+		return err
 	}
 	if len(x.Notify.TelegramChat) > 64 || len(x.AI.Model) > 200 {
 		return fmt.Errorf("Eingabe zu lang")
@@ -200,8 +209,15 @@ func (h *Hive) getExtras(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hive) putExtras(w http.ResponseWriter, r *http.Request) {
-	x := h.Extras()
-	old := x
+	old := h.Extras()
+	// Echte Kopie: Listen in einer flachen Kopie gehören weiter der aktiven Konfiguration; auch eine
+	// abgelehnte Eingabe änderte sie dann.
+	var x Extras
+	cp, _ := json.Marshal(old)
+	if err := json.Unmarshal(cp, &x); err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
 	if err := readJSON(w, r, &x); err != nil {
 		httpErr(w, 400, "ungültige Anfrage")
 		return

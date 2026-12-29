@@ -118,6 +118,7 @@ func TestBackupExportImport(t *testing.T) {
 	imp := func(pass string, data []byte) *httptest.ResponseRecorder {
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
+		mw.WriteField("login", "adminpasswort1")
 		mw.WriteField("password", pass)
 		fw, _ := mw.CreateFormFile("file", "s.hvbak")
 		fw.Write(data)

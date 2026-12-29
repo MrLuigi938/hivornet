@@ -116,14 +116,14 @@ func TestMimicShellMinimumDuration(t *testing.T) {
 	m.em.hive = &HiveClient{URL: srv.URL, Token: "tok", Sensor: "test", HTTP: srv.Client()}
 	s := &Session{m: m, SrcIP: "203.0.113.7", Service: "telnet"}
 	start := time.Now()
-	if out := s.mimicShell("cam", "foo"); out != "ok\r\n" {
+	if out := s.mimicShell("cam", "foo", telnetFiles{}); out != "ok\r\n" {
 		t.Fatalf("Antwort: %q", out)
 	}
 	if el := time.Since(start); el < 140*time.Millisecond {
 		t.Errorf("Modell-Antwort zu schnell: %v", el)
 	}
 	start = time.Now()
-	s.mimicShell("cam", "id")
+	s.mimicShell("cam", "id", telnetFiles{})
 	if el := time.Since(start); el > 100*time.Millisecond {
 		t.Errorf("statische Antwort verzögert: %v", el)
 	}

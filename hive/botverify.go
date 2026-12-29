@@ -194,9 +194,9 @@ func botLabel(ip string, uas []string) (label string, real bool) {
 	}
 	switch v, ptr := botVerifier.status(ip, b); v {
 	case "ok":
-		return b.Name + " (echt, " + ptr + ")", true
+		return N(b.Name + " (echt, " + ptr + ")"), true
 	case "fake":
-		return "gibt sich als " + b.Name + " aus (gefälscht)", false
+		return N("gibt sich als " + b.Name + " aus (gefälscht)"), false
 	}
-	return b.Name + "? (wird geprüft)", false
+	return N(b.Name + "? (wird geprüft)"), false
 }

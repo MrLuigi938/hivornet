@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,9 +87,9 @@ func abuseVerdict(a *Attack, cfg AbuseReportConfig) (cats []int, why string) {
 	ip := net.ParseIP(a.IP)
 	switch {
 	case ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || isOwnIP(a.IP) || cgnat.Contains(ip):
-		return nil, "eigene oder private Adresse"
+		return nil, N("eigene oder private Adresse")
 	case cfg.SkipScanners && a.Scanner != "" && a.scannerExempt(): // scanner.go
-		return nil, "Forschungsscanner (" + a.Scanner + ")"
+		return nil, N("Forschungsscanner (" + a.Scanner + ")")
 	}
 	tcp := false
 	for _, s := range a.Services {
@@ -97,25 +98,35 @@ func abuseVerdict(a *Attack, cfg AbuseReportConfig) (cats []int, why string) {
 		}
 	}
 	if !tcp {
-		return nil, "nur UDP (Absender fälschbar)"
+		return nil, N("nur UDP (Absender fälschbar)")
 	}
 	set := map[int]bool{}
 	c := a.Counts
-	logins := c["login"] - a.loginSvc["snmp"]
+	logins := a.realLogins()
 	if logins > 0 || c["prompt"] > 0 {
-		set[catBrute] = true
-		for s := range a.loginSvc {
+		if logins >= bruteMin {
+			set[catBrute] = true
+		}
+		for s, n := range a.loginSvc {
+			if n <= a.softSvc[s] {
+				continue
+			}
 			switch s {
 			case "ssh":
 				set[catSSH] = true
 			case "ftp":
-				set[catFTPBrute] = true
+				if n-a.softSvc[s] >= bruteMin {
+					set[catFTPBrute] = true
+				}
 			case "telnet":
 				set[catIoT] = true
 			}
 		}
 		if c["prompt"] > 0 {
 			set[catIoT] = true
+		}
+		if len(set) == 0 { // einzelner Versuch an einem anderen Dienst
+			set[catHacking] = true
 		}
 	}
 	if len(a.CVEs) > 0 {
@@ -139,7 +150,7 @@ func abuseVerdict(a *Attack, cfg AbuseReportConfig) (cats []int, why string) {
 		}
 	}
 	if len(set) == 0 {
-		return nil, "kein Angriffsversuch (nur Abtasten oder Abfragen)"
+		return nil, N("kein Angriffsversuch (nur Abtasten oder Abfragen)")
 	}
 	for k := range set {
 		cats = append(cats, k)
@@ -148,10 +159,26 @@ func abuseVerdict(a *Attack, cfg AbuseReportConfig) (cats []int, why string) {
 	return cats, ""
 }
 
+// bruteMin: Ab so vielen Anmeldeversuchen spricht die Meldung von Brute-Force.
+const bruteMin = 3
+
+// realLogins: Anmeldeversuche mit Zugangsdaten. SNMP-Abfragen, RDP-Verbindungen, die nur einen Namen
+// ankündigen, und anonyme FTP-Anmeldungen sind Abtasten.
+func (a *Attack) realLogins() int {
+	n := a.Counts["login"] - a.loginSvc["snmp"]
+	for _, k := range a.softSvc {
+		n -= k
+	}
+	return max(n, 0)
+}
+
 var abuseSvcName = map[string]string{"ssh": "SSH", "telnet": "Telnet", "ftp": "FTP", "mysql": "MySQL", "redis": "Redis",
 	"smtp": "SMTP", "vnc": "VNC", "rdp": "RDP", "http": "HTTP", "https": "HTTPS", "dockerapi": "Docker API"}
 
 var safeUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,24}$`)
+
+// ipEcho: Dienste, die nur die eigene Adresse zurückgeben.
+var ipEcho = regexp.MustCompile(`(?i)^(https?://)?([\w-]+\.)*(ifconfig\.(me|co|io)|ipinfo\.io|ipify\.org|icanhazip\.com|ident\.me|ip-api\.com|ipecho\.net|checkip\.amazonaws\.com|checkip\.dyndns\.(org|com)|myip\.opendns\.com|api\.ip\.sb|ip\.sb|myexternalip\.com|wtfismyip\.com)([/:?]|$)`)
 
 // abuseComment: Bericht für AbuseIPDB (höchstens 1.000 Zeichen, englisch), ohne Passwörter, eigene
 // Adressen und Hostnamen. Die Abschnitte stehen nach Wichtigkeit; was nicht mehr passt, fällt weg statt
@@ -231,7 +258,7 @@ func abuseComment(a *Attack, scrub []string) string {
 	}
 
 	// 3. Anmeldeversuche
-	if n := a.Counts["login"]; n > 0 {
+	if n := a.realLogins(); n > 0 {
 		users := map[string]bool{}
 		var list []string
 		for _, cr := range a.Creds {
@@ -243,6 +270,11 @@ func abuseComment(a *Attack, scrub []string) string {
 			}
 		}
 		t := fmt.Sprintf("Brute force: %d login attempts", n)
+		if n == 1 {
+			t = "1 login attempt"
+		} else if n < bruteMin {
+			t = fmt.Sprintf("%d login attempts", n)
+		}
 		if a.CredsDistinct > 1 {
 			t += fmt.Sprintf(" with %d credential pairs", a.CredsDistinct)
 		}
@@ -250,7 +282,11 @@ func abuseComment(a *Attack, scrub []string) string {
 			t += ", users " + strings.Join(list, ", ")
 		}
 		if a.Success {
-			t += "; got a (fake) shell"
+			if a.okSvc == "" || a.okSvc == "ssh" || a.okSvc == "telnet" {
+				t += "; got a (fake) shell"
+			} else {
+				t += "; login accepted by the honeypot"
+			}
 		}
 		parts = append(parts, t)
 	}
@@ -286,15 +322,22 @@ func abuseComment(a *Attack, scrub []string) string {
 	if len(a.URLs) > 0 || a.Counts["download"] > 0 {
 		var us []string
 		for _, u := range a.URLs {
-			if len(us) < 3 {
+			if len(us) < 3 && !ipEcho.MatchString(u) {
 				us = append(us, clip(san(u), 100))
 			}
 		}
-		t := "Malware download"
-		if len(us) > 0 {
-			t += " from " + strings.Join(us, ", ")
+		// Schadsoftware nur, wenn wirklich etwas geladen oder gestartet werden sollte; eine Adresse in einem
+		// Befehl allein belegt das nicht.
+		t := "Tried to fetch"
+		if a.Counts["download"] > 0 || slices.ContainsFunc(a.Tags, func(t Count) bool { return t.Key == "download_exec" }) {
+			t = "Malware download"
+			if len(us) > 0 {
+				t += " from"
+			}
 		}
-		parts = append(parts, t)
+		if len(us) > 0 || t == "Malware download" {
+			parts = append(parts, strings.TrimSpace(t+" "+strings.Join(us, ", ")))
+		}
 	}
 	if len(a.Pools) > 0 {
 		parts = append(parts, "Crypto mining to "+clip(san(strings.Join(a.Pools[:min(2, len(a.Pools))], ", ")), 120))
@@ -467,6 +510,7 @@ type abuseLogEntry struct {
 }
 
 type abuseReporter struct {
+	sent       []int64 // Zeitpunkte der Meldungen (s), Probemodus negativ
 	mu         sync.Mutex
 	st         *Store
 	log        []abuseLogEntry
@@ -482,6 +526,17 @@ const abuseLogMax = 200
 func (r *abuseReporter) add(e abuseLogEntry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if s := e.Time.Unix(); e.Status == "ok" || e.Status == "dry" {
+		if e.Status == "dry" {
+			s = -s
+		}
+		cut := e.Time.Add(-15 * 24 * time.Hour).Unix() // Wochenbericht
+		r.sent = append(slices.DeleteFunc(r.sent, func(x int64) bool { return max(x, -x) < cut }), s)
+		if r.st != nil {
+			b, _ := json.Marshal(r.sent)
+			r.st.SetKV("abuse_report_sent", string(b))
+		}
+	}
 	r.log = append([]abuseLogEntry{e}, r.log...)
 	if len(r.log) > abuseLogMax {
 		r.log = r.log[:abuseLogMax]
@@ -499,15 +554,28 @@ func (r *abuseReporter) load(st *Store) {
 	if v, ok := st.GetKV("abuse_report_log"); ok {
 		json.Unmarshal([]byte(v), &r.log)
 	}
+	if v, ok := st.GetKV("abuse_report_sent"); ok {
+		json.Unmarshal([]byte(v), &r.sent)
+	} else { // Stand vor 1.0
+		for _, e := range r.log {
+			switch e.Status {
+			case "ok":
+				r.sent = append(r.sent, e.Time.Unix())
+			case "dry":
+				r.sent = append(r.sent, -e.Time.Unix())
+			}
+		}
+	}
 }
 
-// sentSince: echte (bzw. im Probemodus angenommene) Meldungen seit t.
+// sentSince: echte (bzw. im Probemodus angenommene) Meldungen seit t. Gezählt wird nicht im Protokoll, das
+// nur die letzten 200 Einträge behält; ein höheres Tageslimit griffe sonst nie.
 func (r *abuseReporter) sentSince(t time.Time, dry bool) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := 0
-	for _, e := range r.log {
-		if e.Time.After(t) && (e.Status == "ok" || dry && e.Status == "dry") {
+	for _, x := range r.sent {
+		if max(x, -x) > t.Unix() && (x > 0 || dry) {
 			n++
 		}
 	}
@@ -557,7 +625,8 @@ func (h *Hive) abuseRound(ctx context.Context) {
 	}
 	untrusted := h.untrustedSensors() // protect.go: gefälschte Ereignisse sollen niemanden melden
 	delay := x.reportDelay()          // delay.go: erst melden, wenn die IP so lange still ist
-	list, _, err := h.loadAttacksSkip(ctx, time.Now().Add(-30*time.Minute-delay), nil, untrusted)
+	winStart := time.Now().Add(-30*time.Minute - delay)
+	list, _, err := h.loadAttacksSkip(ctx, winStart, nil, untrusted)
 	if err != nil {
 		return
 	}
@@ -573,11 +642,22 @@ func (h *Hive) abuseRound(ctx context.Context) {
 		if r.sentSince(time.Now().Add(-24*time.Hour), cfg.DryRun) >= cfg.DailyLimit {
 			return
 		}
-		cats, why := abuseVerdict(a, cfg)
-		if why != "" || !trustedAttack(a, untrusted) || h.neverBlock(a.IP) {
+		if _, _, seen := h.st.lookupGet("ip:"+a.IP, source, interval); seen {
 			continue
 		}
-		if _, _, seen := h.st.lookupGet("ip:"+a.IP, source, interval); seen {
+		// Der Angriff kann vor dem Zeitfenster begonnen haben: dann ganz laden, sonst stimmen Dauer, Zahlen
+		// und Stufe in der Meldung nicht.
+		if a.First < winStart.Add(attackGap).UnixMilli() && !time.Now().Before(time.UnixMilli(a.Last).Add(delay)) {
+			if full, _, err := h.loadAttacksSkip(ctx, winStart.Add(-48*time.Hour), []string{a.IP}, untrusted); err == nil {
+				for _, f := range full {
+					if f.Last == a.Last {
+						a = f
+					}
+				}
+			}
+		}
+		cats, why := abuseVerdict(a, cfg)
+		if why != "" || !trustedAttack(a, untrusted) || h.neverBlock(a.IP) {
 			continue
 		}
 		if until := time.UnixMilli(a.Last).Add(delay); time.Now().Before(until) {
@@ -662,7 +742,7 @@ func (h *Hive) sendAbuseReport(ctx context.Context, key string, a *Attack, e abu
 	}
 	json.Unmarshal(raw, &out)
 	if resp.StatusCode != 200 {
-		msg := "AbuseIPDB antwortet " + resp.Status
+		msg := N("AbuseIPDB antwortet " + resp.Status)
 		if len(out.Errors) > 0 {
 			msg += ": " + clip(out.Errors[0].Detail, 200)
 		}

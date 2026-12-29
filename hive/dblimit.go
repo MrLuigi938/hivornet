@@ -224,19 +224,19 @@ func (h *Hive) setDBLimit(mbp *int64, autoGrow *bool) (dbLimitInfo, error) {
 // ceilingReason erklärt, woher die Obergrenze kommt.
 func (h *Hive) ceilingReason(in dbLimitInfo) string {
 	if in.EnvCap > 0 && in.Ceiling == in.EnvCap {
-		return "festgelegt mit HIVE_MAX_DB_CAP_MB"
+		return N("festgelegt mit HIVE_MAX_DB_CAP_MB")
 	}
 	if in.DiskTotal <= 0 {
-		return "Datenträger unbekannt"
+		return N("Datenträger unbekannt")
 	}
 	disk, _ := dbDiskCap(in.DiskTotal, max(in.DiskFree, 0), in.File, in.MinFree)
 	switch {
 	case disk < in.Ceiling:
-		return "Vorgabe HIVE_MAX_DB_MB; mehr gibt der Datenträger gerade nicht her"
+		return N("Vorgabe HIVE_MAX_DB_MB; mehr gibt der Datenträger gerade nicht her")
 	case in.File+max(in.DiskFree, 0)-in.Reserve > in.DiskTotal/2:
-		return "höchstens die Hälfte des Datenträgers"
+		return N("höchstens die Hälfte des Datenträgers")
 	default:
-		return fmt.Sprintf("auf dem Datenträger bleiben mindestens %s frei", fmtGB(in.Reserve))
+		return fmt.Sprintf(N("auf dem Datenträger bleiben mindestens %s frei"), fmtGB(in.Reserve))
 	}
 }
 
@@ -258,9 +258,9 @@ func (h *Hive) dbWarnings() []warning {
 	pct := in.Used * 100 / in.Limit
 	switch {
 	case in.AutoGrow && in.AtCeiling:
-		return []warning{{"warn", fmt.Sprintf("Datenbank zu %d %% voll und die Obergrenze von %s ist erreicht (%s). Ab jetzt löscht der Hive die ältesten Ereignisse.", pct, fmtGB(in.Ceiling), in.Reason)}}
+		return []warning{neueWarnung("warn", S("Datenbank zu %d %% voll und die Obergrenze von %s ist erreicht (%s). Ab jetzt löscht der Hive die ältesten Ereignisse.", pct, fmtGB(in.Ceiling), fertig(in.Reason)))}
 	case !in.AutoGrow && !in.AtCeiling:
-		return []warning{{"warn", fmt.Sprintf("Datenbank zu %d %% voll (Grenze %s). Danach löscht der Hive die ältesten Ereignisse. Grenze erhöhen oder automatisch erweitern lassen unter Einstellungen → Daten (bis %s möglich).", pct, fmtGB(in.Limit), fmtGB(in.Ceiling))}}
+		return []warning{neueWarnung("warn", S("Datenbank zu %d %% voll (Grenze %s). Danach löscht der Hive die ältesten Ereignisse. Grenze erhöhen oder automatisch erweitern lassen unter Einstellungen → Daten (bis %s möglich).", pct, fmtGB(in.Limit), fmtGB(in.Ceiling)))}
 	}
 	return nil
 }

@@ -10,7 +10,6 @@ package main
 // "Rund um die Uhr" wird in der eingestellten Zeitzone des Hives bestimmt (timezone.go).
 
 import (
-	"fmt"
 	"net/url"
 	"sort"
 	"strings"
@@ -44,6 +43,21 @@ type AttackerHistory struct {
 	CommandsMore  int            `json:"commands_more,omitempty"`
 	Story         []string       `json:"story"`
 	Truncated     bool           `json:"truncated,omitempty"`
+
+	saetze []satz // Story für andere Sprachen (i18n.go)
+}
+
+// sagen hängt einen Satz an die Kurzfassung.
+func (hs *AttackerHistory) sagen(s satz) {
+	hs.saetze = append(hs.saetze, s)
+	hs.Story = append(hs.Story, s.String())
+}
+
+// uebersetzen setzt die Kurzfassung in die Sprache lang.
+func (hs *AttackerHistory) uebersetzen(lang string) {
+	for i, s := range hs.saetze {
+		hs.Story[i] = s.in(lang)
+	}
 }
 
 const (
@@ -51,18 +65,18 @@ const (
 	historyMaxCommands = 200
 )
 
-func fmtSpan(d time.Duration) string {
+func fmtSpan(d time.Duration) satz {
 	switch {
 	case d < time.Hour:
-		return fmt.Sprintf("%d Min", max(1, int(d.Minutes()+0.5)))
+		return S("%d Min", max(1, int(d.Minutes()+0.5)))
 	case d < 48*time.Hour:
 		h := int(d.Hours())
 		if m := int(d.Minutes()) % 60; m >= 5 && h < 10 {
-			return fmt.Sprintf("%d Std %d Min", h, m)
+			return S("%d Std %d Min", h, m)
 		}
-		return fmt.Sprintf("%d Std", int(d.Hours()+0.5))
+		return S("%d Std", int(d.Hours()+0.5))
 	}
-	return fmt.Sprintf("%d Tagen", int(d.Hours()/24+0.5))
+	return S("%d Tagen", int(d.Hours()/24+0.5))
 }
 
 // buildHistory: list ist beliebig sortiert; eigene Liste wird erzeugt.
@@ -158,60 +172,61 @@ func buildHistory(list []*Attack, truncated bool) *AttackerHistory {
 
 	// ---- in Sätzen ----
 	n := len(as)
-	s := fmt.Sprintf("%d Angriffe in %s", n, fmtSpan(time.Duration(hs.Last-hs.First)*time.Millisecond))
+	s := S("%d Angriffe in %s", n, fmtSpan(time.Duration(hs.Last-hs.First)*time.Millisecond))
 	if n >= 2 {
-		s += ", etwa alle " + fmtSpan(time.Duration(hs.MedianGapMs)*time.Millisecond)
+		s = S("%s, etwa alle %s", s, fmtSpan(time.Duration(hs.MedianGapMs)*time.Millisecond))
 	}
 	if len(quarters) >= 3 && n >= 6 {
-		s += ", rund um die Uhr"
+		s = S("%s, rund um die Uhr", s)
 	}
 	if n >= 6 && hs.MedianGapMs > 0 && hs.MedianGapMs < int64(6*time.Hour/time.Millisecond) {
-		s += ": wirkt wie ein automatischer Bot"
+		s = S("%s: wirkt wie ein automatischer Bot", s)
 	}
-	hs.Story = append(hs.Story, s+".")
+	hs.sagen(S("%s.", s))
 	if hs.Logins > 0 {
-		s = fmt.Sprintf("%d Login-Versuche mit %d verschiedenen Kombinationen", hs.Logins, hs.CredsDistinct)
+		s = S("%d Login-Versuche mit %d verschiedenen Kombinationen", hs.Logins, hs.CredsDistinct)
 		if len(hs.OKCreds) > 0 {
 			var k []string
 			for _, c := range hs.OKCreds {
 				k = append(k, c.Key)
 			}
-			s += "; angenommen wurden " + strings.Join(k, ", ")
+			s = S("%s; angenommen wurden %s", s, strings.Join(k, ", "))
 		} else {
-			s += "; keiner angenommen"
+			s = S("%s; keiner angenommen", s)
 		}
-		hs.Story = append(hs.Story, s+".")
+		hs.sagen(S("%s.", s))
 	}
 	if cmdAttacks > 0 {
-		s = fmt.Sprintf("%d-mal Befehle ausgeführt (%d insgesamt)", cmdAttacks, len(hs.Commands)+hs.CommandsMore)
+		s = S("%d-mal Befehle ausgeführt (%d insgesamt)", cmdAttacks, len(hs.Commands)+hs.CommandsMore)
 		if len(tagOrder) > 0 {
-			s += ", in dieser Abfolge: " + strings.Join(tagOrder, " → ")
+			s = S("%s, in dieser Abfolge: %s", s, aufzaehlung{tagOrder, " → "})
 		}
-		hs.Story = append(hs.Story, s+".")
+		hs.sagen(S("%s.", s))
 	} else if len(tagOrder) > 0 {
-		hs.Story = append(hs.Story, "Erkannte Muster: "+strings.Join(tagOrder, ", ")+".")
+		hs.sagen(S("Erkannte Muster: %s.", aufzaehlung{tagOrder, ", "}))
 	}
 	if len(hosts) > 0 {
-		hs.Story = append(hs.Story, "Nachladeversuch von "+strings.Join(hosts, ", ")+".")
+		hs.sagen(S("Nachladeversuch von %s.", strings.Join(hosts, ", ")))
 	}
 	if withClient >= 2 && len(clients) == 1 {
 		var c string
 		for k := range clients {
 			c = k
 		}
-		s = "Gleicher Client " + clip(c, 60)
-		if len(hassh) == 1 {
-			s += " und gleicher HASSH"
+		c = clip(c, 60)
+		switch same := len(hassh) == 1; {
+		case same && withClient == n:
+			hs.sagen(S("Gleicher Client %s und gleicher HASSH bei allen Angriffen.", c))
+		case same:
+			hs.sagen(S("Gleicher Client %s und gleicher HASSH bei %d von %d Angriffen.", c, withClient, n))
+		case withClient == n:
+			hs.sagen(S("Gleicher Client %s bei allen Angriffen.", c))
+		default:
+			hs.sagen(S("Gleicher Client %s bei %d von %d Angriffen.", c, withClient, n))
 		}
-		if withClient == n {
-			s += " bei allen Angriffen."
-		} else {
-			s += fmt.Sprintf(" bei %d von %d Angriffen.", withClient, n)
-		}
-		hs.Story = append(hs.Story, s)
 	}
 	if brute > 0 {
-		hs.Story = append(hs.Story, fmt.Sprintf("%d davon als Dauer-Brute-Force erkannt.", brute))
+		hs.sagen(S("%d davon als Dauer-Brute-Force erkannt.", brute))
 	}
 	return hs
 }

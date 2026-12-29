@@ -102,16 +102,16 @@ func shortFP(f string) string {
 func relatedKeys(a *Attack, fpIPs map[string]int) []relKey {
 	var out []relKey
 	if k, n := credSetKey(a); k != "" {
-		out = append(out, relKey{"creds:" + k, fmt.Sprintf("dieselbe Zugangsdatenliste (%d Kombinationen)", n)})
+		out = append(out, relKey{"creds:" + k, fmt.Sprintf(N("dieselbe Zugangsdatenliste (%d Kombinationen)"), n)})
 	}
 	for _, raw := range a.URLs {
 		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
 			host := strings.ToLower(u.Hostname())
-			out = append(out, relKey{"url:" + host, "dieselbe Nachlade-Adresse " + host})
+			out = append(out, relKey{"url:" + host, N("dieselbe Nachlade-Adresse " + host)})
 		}
 	}
 	for _, w := range a.Wallets {
-		out = append(out, relKey{"wallet:" + w, "dieselbe Wallet " + shortWallet(w)})
+		out = append(out, relKey{"wallet:" + w, N("dieselbe Wallet " + shortWallet(w))})
 	}
 	if a.Scanner != "" {
 		return out // Forschungsscanner teilen Netz und Werkzeug, sind aber kein Betreiber
@@ -123,22 +123,22 @@ func relatedKeys(a *Attack, fpIPs map[string]int) []relKey {
 		}
 		n := fpIPs[f]
 		if n >= 2 && n <= 10 && nw != "" {
-			out = append(out, relKey{"fpnet:" + f + "|" + nw, "derselbe seltene Fingerabdruck " + shortFP(f) + " aus demselben Netz " + nw})
+			out = append(out, relKey{"fpnet:" + f + "|" + nw, N("derselbe seltene Fingerabdruck " + shortFP(f) + " aus demselben Netz " + nw)})
 		}
 		if n >= 2 && n <= 5 && a.ASN != 0 {
-			out = append(out, relKey{"fpas:" + f + "|" + strconv.Itoa(a.ASN), fmt.Sprintf("derselbe sehr seltene Fingerabdruck %s aus demselben Netzbetreiber AS%d", shortFP(f), a.ASN)})
+			out = append(out, relKey{"fpas:" + f + "|" + strconv.Itoa(a.ASN), fmt.Sprintf(N("derselbe sehr seltene Fingerabdruck %s aus demselben Netzbetreiber AS%d"), shortFP(f), a.ASN)})
 		}
 	}
 	if k := credSeqKey(a); k != "" {
 		if nw != "" {
-			out = append(out, relKey{"credseqnet:" + k + "|" + nw, "dieselben ersten 20 Zugangsdaten in derselben Reihenfolge aus demselben Netz " + nw})
+			out = append(out, relKey{"credseqnet:" + k + "|" + nw, N("dieselben ersten 20 Zugangsdaten in derselben Reihenfolge aus demselben Netz " + nw)})
 		}
 		if a.ASN != 0 {
-			out = append(out, relKey{"credseqas:" + k + "|" + strconv.Itoa(a.ASN), fmt.Sprintf("dieselben ersten 20 Zugangsdaten in derselben Reihenfolge aus demselben Netzbetreiber AS%d", a.ASN)})
+			out = append(out, relKey{"credseqas:" + k + "|" + strconv.Itoa(a.ASN), fmt.Sprintf(N("dieselben ersten 20 Zugangsdaten in derselben Reihenfolge aus demselben Netzbetreiber AS%d"), a.ASN)})
 		}
 	}
 	if k := cmdSetKey(a); k != "" && nw != "" {
-		out = append(out, relKey{"cmdnet:" + k + "|" + nw, "dieselbe Befehlsfolge aus demselben Netz " + nw})
+		out = append(out, relKey{"cmdnet:" + k + "|" + nw, N("dieselbe Befehlsfolge aus demselben Netz " + nw)})
 	}
 	return out
 }

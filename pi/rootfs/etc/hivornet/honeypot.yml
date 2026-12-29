@@ -8,7 +8,8 @@
 # Port 22 (SSH) und 23 (Telnet) gehören Cowrie (gefälschte Shell, eigener Dienst
 # hivornet-cowrie). Der Go-Honeypot übernimmt 2222 (SSH-Tarpit) und 2323 (Telnet).
 
-hostname: nas-backup01
+# auto = eigener Name je Installation (z. B. ds-media07), damit sich Hivornet nicht am Namen erkennen lässt
+hostname: auto
 
 listeners:
   - { service: ftp,        port: 21,   mode: emulate }
@@ -36,6 +37,12 @@ listeners:
   - { service: ollama,        port: 11434, mode: emulate, enabled: false }
   - { service: kubernetes,    port: 6443,  mode: emulate, enabled: false }
   - { service: kubernetes,    port: 10250, mode: emulate, enabled: false }
+  # seit 1.0.0, zunächst aus; http auf diesen Ports spielt fest die genannte Anwendung
+  - { service: mongodb,       port: 27017, mode: emulate, enabled: false }
+  - { service: http,          port: 7860,  mode: emulate, enabled: false }   # Langflow
+  - { service: http,          port: 8188,  mode: emulate, enabled: false }   # ComfyUI
+  - { service: http,          port: 4000,  mode: emulate, enabled: false }   # LiteLLM
+  - { service: http,          port: 5678,  mode: emulate, enabled: false }   # n8n
 
 tarpit:
   interval_ms: 10000

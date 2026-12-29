@@ -21,28 +21,28 @@ func hostnameProblem(h string) string {
 		return ""
 	}
 	if len(h) > hostnameMax {
-		return fmt.Sprintf("höchstens %d Zeichen", hostnameMax)
+		return fmt.Sprintf(N("höchstens %d Zeichen"), hostnameMax)
 	}
 	for _, r := range h {
 		switch {
 		case r == '_':
-			return "Unterstriche sind in Hostnamen nicht erlaubt"
+			return N("Unterstriche sind in Hostnamen nicht erlaubt")
 		case r == ' ':
-			return "Leerzeichen sind in Hostnamen nicht erlaubt"
+			return N("Leerzeichen sind in Hostnamen nicht erlaubt")
 		case r > 0x7f:
-			return "Umlaute und andere Sonderzeichen sind nicht erlaubt"
+			return N("Umlaute und andere Sonderzeichen sind nicht erlaubt")
 		case !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '.'):
-			return fmt.Sprintf("Zeichen „%c“ ist nicht erlaubt (nur Buchstaben, Ziffern und Bindestrich)", r)
+			return fmt.Sprintf(N("Zeichen „%c“ ist nicht erlaubt (nur Buchstaben, Ziffern und Bindestrich)"), r)
 		}
 	}
 	for _, l := range strings.Split(h, ".") {
 		switch {
 		case l == "":
-			return "leerer Namensteil (zwei Punkte hintereinander oder Punkt am Anfang/Ende)"
+			return N("leerer Namensteil (zwei Punkte hintereinander oder Punkt am Anfang/Ende)")
 		case len(l) > 63:
-			return "ein Namensteil darf höchstens 63 Zeichen haben"
+			return N("ein Namensteil darf höchstens 63 Zeichen haben")
 		case l[0] == '-' || l[len(l)-1] == '-':
-			return "kein Bindestrich am Anfang oder Ende"
+			return N("kein Bindestrich am Anfang oder Ende")
 		}
 	}
 	return ""
@@ -90,9 +90,8 @@ func hostnameError(h string) error {
 	if p == "" {
 		return nil
 	}
-	msg := fmt.Sprintf("Hostname „%s“ ist ungültig: %s.", clip(h, 80), p)
 	if s := suggestHostname(h); s != "" && hostnameProblem(s) == "" {
-		msg += fmt.Sprintf(" Vorschlag: %s", s)
+		return fmt.Errorf("Hostname „%s“ ist ungültig: %s. Vorschlag: %s", clip(h, 80), p, s)
 	}
-	return fmt.Errorf("%s", msg)
+	return fmt.Errorf("Hostname „%s“ ist ungültig: %s.", clip(h, 80), p)
 }

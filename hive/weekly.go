@@ -75,7 +75,7 @@ type weeklyData struct {
 }
 
 func (h *Hive) weeklyStats(ctx context.Context, to time.Time) weeklyData {
-	d := weeklyData{From: to.Add(-7 * 24 * time.Hour), To: to}
+	d := weeklyData{From: to.AddDate(0, 0, -7), To: to}
 	from, toH := d.From.UnixMilli()/3600000, to.UnixMilli()/3600000
 	rows, _ := h.rows(ctx, `SELECT type, SUM(cnt) AS n FROM hourly WHERE hour >= ? AND hour < ? GROUP BY type`, from, toH)
 	for _, r := range rows {
@@ -120,8 +120,8 @@ func (h *Hive) weeklyStats(ctx context.Context, to time.Time) weeklyData {
 		}
 	}
 	h.abuse.mu.Lock()
-	for _, e := range h.abuse.log {
-		if e.Status == "ok" && e.Time.After(d.From) && e.Time.Before(to) {
+	for _, t := range h.abuse.sent {
+		if t > d.From.Unix() && t < to.Unix() {
 			d.AbuseSent++
 		}
 	}
@@ -129,12 +129,16 @@ func (h *Hive) weeklyStats(ctx context.Context, to time.Time) weeklyData {
 	return d
 }
 
-func (d weeklyData) Text() string {
+// Text: deutscher Bericht, auch Vorlage für das Sprachmodell.
+func (d weeklyData) Text() string { return d.TextIn(quellsprache) }
+
+func (d weeklyData) TextIn(lang string) string {
 	var b strings.Builder
-	f := func(n int64) string { return fmtThousands(n) }
-	fmt.Fprintf(&b, "%s bis %s\n", d.From.In(hiveLoc()).Format("02.01."), d.To.Add(-time.Minute).In(hiveLoc()).Format("02.01.2006"))
-	fmt.Fprintf(&b, "%s Verbindungen von %s IPs; %s Login-Versuche, davon %s angenommen; %s Web-Anfragen; %s Befehle; %s Downloads.\n",
-		f(d.Connects), f(d.IPs), f(d.Logins), f(d.Success), f(d.Requests), f(d.Commands), f(d.Downl))
+	f := func(n int64) string { return fmtThousands(lang, n) }
+	b.WriteString(trans(lang, "%s bis %s", d.From.In(hiveLoc()).Format(datumsformat(lang, "02.01.", "2006-01-02")),
+		d.To.Add(-time.Minute).In(hiveLoc()).Format(datumsformat(lang, "02.01.2006", "2006-01-02"))) + "\n")
+	b.WriteString(trans(lang, "%s Verbindungen von %s IPs; %s Login-Versuche, davon %s angenommen; %s Web-Anfragen; %s Befehle; %s Downloads.",
+		f(d.Connects), f(d.IPs), f(d.Logins), f(d.Success), f(d.Requests), f(d.Commands), f(d.Downl)) + "\n")
 	list := func(title string, c []Count, label bool) {
 		if len(c) == 0 {
 			return
@@ -143,27 +147,31 @@ func (d weeklyData) Text() string {
 		for _, x := range c {
 			k := x.Key
 			if label && x.Label != "" {
-				k = x.Label
+				k = transFertig(lang, x.Label)
 			}
 			p = append(p, fmt.Sprintf("%s (%d)", clip(k, 60), x.N))
 		}
 		fmt.Fprintf(&b, "%s: %s\n", title, strings.Join(p, ", "))
 	}
-	list("Länder", d.Countries, false)
-	list("Passwörter", d.Passwords, false)
-	list("Ungewöhnliche Zugangsdaten", d.RareCreds, false)
-	list("Muster", d.Tags, true)
-	list("Bekannte Lücken", d.CVEs, false)
+	list(trans(lang, "Länder"), d.Countries, false)
+	list(trans(lang, "Passwörter"), d.Passwords, false)
+	list(trans(lang, "Ungewöhnliche Zugangsdaten"), d.RareCreds, false)
+	list(trans(lang, "Muster"), d.Tags, true)
+	list(trans(lang, "Bekannte Lücken"), d.CVEs, false)
 	if d.AbuseSent > 0 {
-		fmt.Fprintf(&b, "An AbuseIPDB gemeldet: %s\n", f(d.AbuseSent))
+		b.WriteString(trans(lang, "An AbuseIPDB gemeldet: %s", f(d.AbuseSent)) + "\n")
 	}
 	return strings.TrimSpace(b.String())
 }
 
-func fmtThousands(n int64) string {
+func fmtThousands(lang string, n int64) string {
+	trenn := map[string]string{"de": ".", "es": ".", "fr": "\u202f"}[lang]
+	if trenn == "" {
+		trenn = ","
+	}
 	s := fmt.Sprint(n)
 	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "." + s[i:]
+		s = s[:i] + trenn + s[i:]
 	}
 	return s
 }
@@ -202,7 +210,7 @@ func (h *Hive) runWeekly(stop <-chan struct{}) {
 		to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		d := h.weeklyStats(ctx, to)
 		cancel()
-		h.notifier.Report("Hivornet: Wochenbericht", d.Text()+h.weeklyAISection(to))
+		h.notifier.Report(h.tr("Hivornet: Wochenbericht"), d.TextIn(h.ausgabesprache())+h.weeklyAISection(to))
 	}
 }
 
@@ -211,5 +219,5 @@ func (h *Hive) weeklyPreview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	d := h.weeklyStats(ctx, time.Now())
-	writeJSON(w, map[string]any{"text": d.Text()})
+	writeJSON(w, map[string]any{"text": d.TextIn(h.ausgabesprache())})
 }

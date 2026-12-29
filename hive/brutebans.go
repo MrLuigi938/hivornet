@@ -116,13 +116,13 @@ func (h *Hive) bruteLimit() bruteLimitInfo {
 	f := cachedBruteBans()
 	switch {
 	case out.Platform != "pi":
-		out.Note = "Die Drossel läuft in der Firewall des Hosts; ob eine IP gerade gesperrt ist, sieht der Hive nicht."
+		out.Note = N("Die Drossel läuft in der Firewall des Hosts; ob eine IP gerade gesperrt ist, sieht der Hive nicht.")
 	case f == nil:
-		out.Note = "Sperrliste noch nicht vorhanden (hivornet-brute-bans.timer schreibt sie jede Minute)."
+		out.Note = N("Sperrliste noch nicht vorhanden (hivornet-brute-bans.timer schreibt sie jede Minute).")
 	case f.State != "ok":
-		out.Note = "Firewall meldet: " + f.Text
+		out.Note = N("Firewall meldet: " + f.Text)
 	case time.Since(f.At) > 3*time.Minute:
-		out.Note = "Sperrliste veraltet (Stand " + f.At.In(hiveLoc()).Format("15:04") + ")."
+		out.Note = N("Sperrliste veraltet (Stand " + f.At.In(hiveLoc()).Format("15:04") + ").")
 	default:
 		out.Known = true
 	}

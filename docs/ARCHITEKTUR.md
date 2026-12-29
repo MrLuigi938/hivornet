@@ -2,7 +2,7 @@
 
 Stand: Version 0.7.0-beta.2, Branch `main`. Dieses Dokument beschreibt, wie das System aufgebaut ist und wo man es erweitert. Änderungen je Version stehen im [CHANGELOG](../CHANGELOG.md), das Ereignisformat in [events.md](events.md), Bauen, CI und Veröffentlichen in [ENTWICKLUNG.md](ENTWICKLUNG.md).
 
-Zwei Betriebsarten mit denselben Programmen: **Docker** (NAS, Server; Abschnitte 1 bis 6) und **Raspberry Pi ohne Docker** (systemd-Dienste; Abschnitt 7a).
+Zwei Betriebsarten mit denselben Programmen: **Docker** (NAS, Server; Abschnitte 1 bis 6) und **Raspberry Pi ohne Docker** (systemd-Dienste; Abschnitt 7b).
 
 ## 1. Komponenten
 
@@ -131,7 +131,9 @@ Web-UI (Sitzungs-Cookie; schreibende Aufrufe brauchen den Header `X-Requested-Wi
 | Route | Zweck |
 |---|---|
 | `POST /api/login`, `POST /api/logout`, `GET /api/me`, `POST /api/password` | Anmeldung (`me` liefert auch Rolle und Update-Hinweis) |
-| `GET/POST /api/setup` | Ersteinrichtung, ohne Anmeldung, nur solange kein Konto existiert |
+| `GET/POST /api/setup` | Ersteinrichtung, ohne Anmeldung, nur solange kein Konto existiert; optional mit `sprache` (Systemsprache) |
+| `GET /api/sprache` | Systemsprache, ohne Anmeldung: `{"system":"en"}`, leer = nicht gesetzt (siehe „Mehrsprachigkeit“) |
+| `PUT /api/sprache` | Systemsprache setzen, `""` = zurücksetzen (nur Admin) |
 | `GET/POST /api/users`, `DELETE /api/users/{name}` | Benutzerverwaltung (nur Admin) |
 | `GET /api/oidc/info`, `GET /api/oidc/start?mode=login`, `GET /api/oidc/callback` | SSO-Anmeldung über OIDC, ohne Anmeldung; siehe [OIDC.md](OIDC.md) |
 | `POST /api/oidc/link` | eigenes Konto verknüpfen, mit Passwort; liefert die Adresse beim Anbieter (auch Leserolle) |
@@ -281,6 +283,7 @@ Vorhanden: `standard`, `leitstand` (Icon-Leiste, Übersicht als Raster ohne Scro
 | `HIVE_UPDATE_STATUS` | leer | Datei, aus der das Ergebnis des letzten Updates gelesen wird (vom Updater geschrieben) |
 | `HIVE_DIRECT_PORTS` | leer | `1`: Honeypot lauscht ohne Docker direkt auf den echten Ports; die Einstellungen zeigen „direkt am Gerät" statt der NAS-Portzuordnung |
 | `HIVE_COWRIE_PROBE` | auf dem Pi `ssh=127.0.0.1:22,telnet=127.0.0.1:23`, sonst aus | Cowrie-Ports, die der Hive jede Minute prüft; `off` schaltet ab |
+| `HIVE_LANG` | leer | Vorgabe der Systemsprache (`de`, `en`, `zh`, `hi`, `es`, `ar`, `fr`); die Einstellung in der UI geht vor |
 | `HIVE_WEB_DIR` | leer | UI vom Datenträger statt aus dem Binary (Entwicklung) |
 | `PORT_*` | | nur zur Anzeige „Öffentlich“ in den Einstellungen (`publishedPorts` in `api.go`) |
 
@@ -338,11 +341,38 @@ In der UI gespeichert (Tabelle `kv`): Sensor-Konfiguration, Aufbewahrung, Update
 
 In `Notifier.Send` (`hive/notify.go`) einen weiteren Block nach dem Muster von ntfy anlegen, Felder in `NotifyConfig` (`extras.go`) ergänzen, Geheimnisse in `secretFields` eintragen, Eingabefelder in `extrasCards` (`extra.js`) und das Geheimnis in deren `body()` mitschicken (`TestExtrasSecretsSentByUI` prüft das).
 
+### Neuer Text
+
+Texte für Menschen auf Deutsch schreiben und so markieren, dass der Auszug sie findet (nächster Abschnitt). `TestI18nKataloge` nennt danach die fehlenden Übersetzungen.
+
 ### Schemaänderung
 
 SQL an `migrations` anhängen, Tabelle in Abschnitt 4 ergänzen, Test nach dem Muster `TestMigrationFromV01` bzw. `TestMigrationCreatesLookups`.
 
-## 7a. Raspberry-Pi-Image (`pi/`)
+## 7a. Mehrsprachigkeit (Serverteil, `hive/i18n.go`)
+
+Deutsch ist die Quellsprache und steht im Code. Je Sprache gibt es `hive/web/lang/<code>.json` (eingebettet) mit `meta`, `ui`, `plural` und `server`; `server` enthält alle Texte aus Go. Platzhalter heißen `{0}`, `{1}` … in der Reihenfolge der Argumente. Fehlt eine Datei oder ein Eintrag, bleibt der Text deutsch.
+
+**Wer übersetzt?** API-Antworten sind deutsch, auch weil manche Texte in der Datenbank und in Schnappschüssen liegen; die Oberfläche übersetzt die bekannten Felder anhand von `server`. Der Server übersetzt selbst, was kein Browser übersetzen kann, in die **Systemsprache**: Benachrichtigungen, Wochenbericht, Angriffsbericht als Text, Beschreibungen in STIX und MISP, Kopfzeile der Blocklisten und die Ausgabesprache des Sprachmodells (`aiSprache`; die Anweisungen selbst bleiben deutsch). Meldungen an AbuseIPDB und MalwareBazaar sind immer englisch.
+
+**Systemsprache:** kv `sprache`, sonst `HIVE_LANG`, sonst nichts; ohne Angabe gehen Texte auf Deutsch hinaus, und die Oberfläche richtet sich nach dem Browser. `index.html` trägt eine gesetzte Systemsprache schon beim Ausliefern (`<html lang="en" data-sprache="en">`, bei Arabisch mit `dir="rtl"`).
+
+**Zusammengesetzte Texte:** Einige Antworten bestehen aus mehreren verschachtelten Sätzen. Mit `?sprache=<code>` oder der Kopfzeile `X-Sprache: <code>` liefert der Server sie fertig übersetzt: `GET /api/report`, `GET /api/system` (`warnings`), `GET /api/ports/activity` (`text`), `GET /api/attackers/{ip}` (`history.story`). Bei Downloads (`format=text`, STIX, MISP, Blockliste) geht die Angabe der Systemsprache vor. `report.severity` bleibt immer `niedrig`, `mittel` oder `hoch`.
+
+**Texte markieren:** Als Quelle gelten die Text-Argumente von `httpErr`, `errors.New`, `fmt.Errorf`, `errString`, `trans`, `h.tr`, `S` und `N`, dazu Name und Beschreibung in `pat(…)` und die Bezeichnung in `rule(…)`. Alles andere bekommt `N("…")`. Immer ganze Sätze als eine Formatzeichenkette, keine Bruchstücke verketten.
+
+| Funktion | Zweck |
+|---|---|
+| `N(text)` | nur markieren, der Text bleibt deutsch |
+| `trans(lang, format, args…)`, `h.tr(format, args…)` | übersetzen und füllen; `h.tr` nimmt die Systemsprache |
+| `transFertig(lang, text)` | fertigen deutschen Text übersetzen (gespeicherte Bezeichnung, Fehlermeldung), nie Angreiferdaten |
+| `S(format, args…)` | Satz, der erst beim Ausgeben eine Sprache bekommt; Argumente dürfen selbst `S(…)`, `fertig` (deutscher Programmtext) oder `aufzaehlung` sein |
+
+**Prüfen:** `TestI18nKataloge` vergleicht die Sprachdateien mit den Texten aus Go und JavaScript (fehlend, leer, veraltet, Platzhalter, Pluralformen). `I18N_QUELLE=quelle.json go test -run TestI18nQuelle .` schreibt alle Quelltexte mit Fundstelle als Vorlage für eine Übersetzung.
+
+**Auslieferung:** Eingebettete Dateien bekommen ein ETag aus dem Inhalt, der Browser lädt sie nach einem Neuladen nicht noch einmal (304). Mit `HIVE_WEB_DIR` gibt es kein ETag.
+
+## 7b. Raspberry-Pi-Image (`pi/`)
 
 Betrieb ohne Docker: zwei systemd-Dienste statt Container, sonst dieselben Programme.
 

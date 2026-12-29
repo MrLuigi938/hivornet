@@ -12,6 +12,8 @@ package main
 import (
 	"net"
 	"strings"
+	"sync"
+	"time"
 )
 
 // builtinProtected: öffentliche DNS-Resolver. Fällt einer davon aus, steht das ganze Netz.
@@ -55,7 +57,25 @@ func parseNets(list []string) ([]*net.IPNet, []string) {
 	return out, bad
 }
 
-// neverBlock: Adresse ist geschützt (eingebaut oder Liste "Nie sperren" der Blockliste).
+// isKnownOwn: eine der automatisch ermittelten eigenen Adressen (ownip.go), z. B. bei einem Test vom eigenen
+// Anschluss aus. Sie wird nie gemeldet und nie gesperrt. Eine Minute zwischengespeichert, da je Adresse gefragt.
+func (h *Hive) isKnownOwn(ip string) bool {
+	c := &h.ownKnown
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at.IsZero() || time.Since(c.at) > time.Minute {
+		c.ips, c.at = h.knownOwnIPs(), time.Now()
+	}
+	return contains(c.ips, ip)
+}
+
+type ownKnownCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	ips []string
+}
+
+// neverBlock: Adresse ist geschützt (eingebaut, eigene öffentliche Adresse oder Liste "Nie sperren").
 func (h *Hive) neverBlock(ip string) bool {
 	p := net.ParseIP(ip)
 	if p == nil {
@@ -72,7 +92,7 @@ func (h *Hive) neverBlock(ip string) bool {
 			return true
 		}
 	}
-	return false
+	return h.isKnownOwn(p.String())
 }
 
 // untrustedSensors: Namen der Sensoren mit eigenem Token, denen der Admin (noch) nicht vertraut.

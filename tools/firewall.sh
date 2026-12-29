@@ -207,6 +207,14 @@ apply() {
       echo "Hinweis: Bridge $b gibt es (noch) nicht; gesperrt wird dann nach Quell-Netz ($NET, $NET_INGEST). Nach 'docker compose up -d' prüfen: Die Hivornet-UI muss unter System 'Internet: gesperrt' zeigen." >&2
     fi
   done
+  # Läuft Docker schon, muss FORWARD in die Kette DOCKER-USER springen. Tut es das nicht (Docker
+  # ohne iptables oder mit nftables-Backend), stehen die Regeln da, wirken aber nicht.
+  if iptables -L DOCKER -n >/dev/null 2>&1 || docker info >/dev/null 2>&1; then
+    if ! iptables -S FORWARD 2>/dev/null | grep -q -- '-j DOCKER-USER'; then
+      DONE=1
+      die "Docker benutzt die Kette DOCKER-USER nicht (iptables in Docker abgeschaltet oder Backend nftables). Die Regeln sind gesetzt, sperren den Weg ins Heimnetz und Internet aber NICHT. Siehe README, Abschnitt Netzsperre."
+    fi
+  fi
   echo "Netzsperre aktiv für $BR ($NET) und $BR_INGEST ($NET_INGEST) (Downloads nur Cowrie: ${ALLOW_DOWNLOADS:-0})."
   echo "Prüfung: Unter System zeigt die Hivornet-UI nach spätestens 10 Minuten 'Internet: gesperrt'."
   # eigene Shell ohne "if": nur so bricht set -e dort beim ersten Fehler ab

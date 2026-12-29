@@ -117,6 +117,12 @@ func TestAPIChanging(t *testing.T) {
 		{"kubernetes", "run default/web/web: id", true},
 		{"kubernetes", "POST /cgi-bin/x", false},
 		{"kubernetes", "DELETE /api/v1/namespaces/a/pods/b", true},
+		{"mongodb", `{"dropDatabase":1}`, true},
+		{"mongodb", `{"insert":"README","documents":[]}`, true},
+		{"mongodb", `{"find":"customers"}`, false},
+		{"mongodb", `{"listDatabases":1}`, false},
+		{"mongodb", `{"`, false},
+		{"mongodb", "", false},
 	} {
 		if got := commandExecuted(c.svc, c.in, false); got != c.want {
 			t.Errorf("%s %q: %v", c.svc, c.in, got)

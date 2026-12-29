@@ -226,7 +226,7 @@ func (h *Hive) loginImgPost(w http.ResponseWriter, r *http.Request) {
 		name = string([]rune(name)[:loginNameMaxRunes])
 	}
 	if name == "" {
-		name = "Eigenes Bild"
+		name = N("Eigenes Bild")
 	}
 	raw := make([]byte, 12)
 	rand.Read(raw)

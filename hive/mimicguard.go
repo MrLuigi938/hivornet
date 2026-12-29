@@ -68,13 +68,13 @@ func mimicInjection(kind, input string) string {
 	vs, texts := mimicVariants(kind, input)
 	for _, v := range vs {
 		if injectionRe.MatchString(v) {
-			return "Anweisung an eine KI"
+			return N("Anweisung an eine KI")
 		}
 	}
 	if kind == "shell" {
 		for _, v := range texts { // nicht die Fassung ohne Trennzeichen: Befehle sähen wie Sätze aus
 			if looksLikeProse(v) {
-				return "Fließtext statt Befehl"
+				return N("Fließtext statt Befehl")
 			}
 		}
 	}
@@ -257,7 +257,7 @@ func restoreIPs(out string, back map[string]string) string {
 // mimicUnsafeWeb: Grund, warum eine Web-Antwort verworfen wird ("" = in Ordnung).
 func mimicUnsafeWeb(body string) string {
 	if unsafeWebRe.MatchString(body) {
-		return "fremde Quelle, fremdes Ziel oder Weiterleitung"
+		return N("fremde Quelle, fremdes Ziel oder Weiterleitung")
 	}
 	return ""
 }
@@ -270,10 +270,10 @@ var leakRe = regexp.MustCompile(`(?i)\b(as\s+an?\s+(ai|assistant|language\s+mode
 // mimicLeak: Grund, warum eine Antwort verworfen wird ("" = in Ordnung).
 func mimicLeak(out, nonce string) string {
 	if nonce != "" && strings.Contains(out, nonce) {
-		return "Antwort enthält die Markierung"
+		return N("Antwort enthält die Markierung")
 	}
 	if leakRe.MatchString(out) {
-		return "Antwort verrät die KI"
+		return N("Antwort verrät die KI")
 	}
 	return ""
 }

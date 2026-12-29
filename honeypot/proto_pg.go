@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"strings"
 	"time"
 )
@@ -180,7 +181,8 @@ func handlePostgres(s *Session) {
 		out = append(out, pgMsg('S', pgCStr(kv[0], kv[1]))...)
 	}
 	key := make([]byte, 8)
-	copy(key, randHex(4))
+	binary.BigEndian.PutUint32(key, 100+rand.Uint32N(32000)) // Prozessnummer wie unter Linux üblich
+	binary.BigEndian.PutUint32(key[4:], rand.Uint32())
 	out = append(append(out, pgMsg('K', key)...), pgReady()...)
 	if s.Write(out) != nil {
 		return

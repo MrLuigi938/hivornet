@@ -64,14 +64,6 @@ func dshieldAuth(userID int64, key string, nonce []byte) string {
 	return fmt.Sprintf("ISC-HMAC-SHA256 Credentials=%s Userid=%d Nonce=%s", base64.StdEncoding.EncodeToString(m.Sum(nil)), userID, n)
 }
 
-// publicPort: Der Honeypot lauscht für Ports unter 1024 auf Port+10000 (docker-compose.yml).
-func publicPort(p int) int {
-	if p >= 10000 && p < 11024 {
-		return p - 10000
-	}
-	return p
-}
-
 type dshieldBatch struct {
 	firewall, web, logins []map[string]any
 	lastID                int64
@@ -102,6 +94,10 @@ func (h *Hive) dshieldCollect(ctx context.Context, cfg DShieldConfig, lastID int
 		return nil, err
 	}
 	b.truncated = len(evs) >= dshieldMaxEvents
+	// Nur bis vor das erste zurückgehaltene Ereignis: Der Merker ist eine Nummer. Kommt ein älteres Ereignis nach
+	// einem neueren an (Sensor holt nach), ginge das neuere sonst nie hinaus.
+	var held int64
+	h.st.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(id), 0) FROM events WHERE id > ? AND ts >= ?`, lastID, cutoff.UnixMilli()).Scan(&held)
 	own := h.ownPublicIP()
 	untrusted := h.untrustedSensors()
 	scrub := h.honeypotNames()
@@ -121,9 +117,13 @@ func (h *Hive) dshieldCollect(ctx context.Context, cfg DShieldConfig, lastID int
 		return clip(strings.ToValidUTF8(s, "?"), n)
 	}
 	for _, e := range evs {
+		if held > 0 && e.ID >= held {
+			b.truncated = false
+			break
+		}
 		b.lastID = e.ID
 		ip, err := netip.ParseAddr(e.SrcIP)
-		if err != nil || specialIP(ip, own) != "" || untrusted[e.Sensor] || h.neverBlock(e.SrcIP) {
+		if err != nil || specialIP(ip, "") != "" || untrusted[e.Sensor] || h.neverBlock(e.SrcIP) {
 			continue
 		}
 		ver := 4
@@ -137,7 +137,7 @@ func (h *Hive) dshieldCollect(ctx context.Context, cfg DShieldConfig, lastID int
 				proto, flags = 17, ""
 			}
 			b.firewall = append(b.firewall, map[string]any{"time": e.TS.Unix(), "sip": e.SrcIP, "dip": "0.0.0.0",
-				"sport": strconv.Itoa(e.SrcPort), "dport": strconv.Itoa(publicPort(e.DstPort)), "proto": proto, "flags": flags, "version": ver})
+				"sport": strconv.Itoa(e.SrcPort), "dport": strconv.Itoa(e.DstPort), "proto": proto, "flags": flags, "version": ver})
 		case "request":
 			method := dataString(e.Data, "method")
 			if !webOK || method == "" || udpServices[e.Service] || e.Service == "rdp" || strings.Contains(method, " ") {
@@ -195,15 +195,15 @@ func (h *Hive) dshieldRound(ctx context.Context) {
 	}
 	if delay > time.Minute {
 		until := time.Now().Add(55 * time.Minute)
-		h.share.setWaits("dshield", []reportWait{{Subject: "Ereignisse nach " + cutoff.In(hiveLoc()).Format("15:04"),
-			Until: until, Detail: fmt.Sprintf("noch keine %d Minuten alt; gehen mit der nächsten Sendung (etwa %s)", int(delay.Minutes()), until.In(hiveLoc()).Format("15:04"))}})
+		h.share.setWaits("dshield", []reportWait{{Subject: N("Ereignisse nach " + cutoff.In(hiveLoc()).Format("15:04")),
+			Until: until, Detail: fmt.Sprintf(N("noch keine %d Minuten alt; gehen mit der nächsten Sendung (etwa %s)"), int(delay.Minutes()), until.In(hiveLoc()).Format("15:04"))}})
 	}
-	summary := fmt.Sprintf("%d Verbindungen, %d Web-Anfragen, %d Anmeldungen", len(b.firewall), len(b.web), len(b.logins))
+	summary := fmt.Sprintf(N("%d Verbindungen, %d Web-Anfragen, %d Anmeldungen"), len(b.firewall), len(b.web), len(b.logins))
 	e := shareLogEntry{Time: time.Now(), Subject: summary, Sent: dshieldSentText(cfg, b)}
 	if b.truncated {
-		e.Detail = "mehr folgt"
+		e.Detail = N("mehr folgt")
 	} else if b.webSkipped {
-		e.Detail = "Web-Anfragen ausgelassen: eigene öffentliche Adresse unbekannt (Einstellungen → Zugang und Sicherheit → Eigene öffentliche Adresse)"
+		e.Detail = N("Web-Anfragen ausgelassen: eigene öffentliche Adresse unbekannt (Einstellungen → Zugang und Sicherheit → Eigene öffentliche Adresse)")
 	}
 	if len(b.firewall)+len(b.web)+len(b.logins) == 0 {
 		h.st.SetKV("dshield_last_id", strconv.FormatInt(b.lastID, 10))
@@ -323,7 +323,7 @@ func dshieldCheck(ctx context.Context, email, key string) (int64, error) {
 	}
 	res := iscResultRe.FindSubmatch(raw)
 	if res == nil || !strings.EqualFold(string(res[1]), "ok") {
-		why := "keine Antwort"
+		why := N("keine Antwort")
 		if res != nil {
 			why = clip(string(res[1]), 80)
 		}

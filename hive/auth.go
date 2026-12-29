@@ -31,6 +31,7 @@ var (
 )
 
 type Auth struct {
+	totp         *totpState // zweiter Faktor (totp.go)
 	st           *Store
 	secureCookie bool
 	sensorToken  string
@@ -49,7 +50,7 @@ type failInfo struct {
 }
 
 func NewAuth(st *Store, sensorToken string, secure bool) *Auth {
-	a := &Auth{st: st, sensorToken: sensorToken, secureCookie: secure, fails: map[string]*failInfo{}, bcryptSem: make(chan struct{}, 2)}
+	a := &Auth{st: st, totp: newTOTPState(), sensorToken: sensorToken, secureCookie: secure, fails: map[string]*failInfo{}, bcryptSem: make(chan struct{}, 2)}
 	go func() {
 		for range time.Tick(5 * time.Minute) {
 			a.mu.Lock()
@@ -231,7 +232,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 403, "fehlender Header")
 		return
 	}
-	var req struct{ Username, Password string }
+	var req struct{ Username, Password, Code string }
 	if readJSON(w, r, &req) != nil {
 		httpErr(w, 400, "ungültige Anfrage")
 		return
@@ -244,6 +245,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	if len(req.Password) > maxPasswordLen || !a.Check(req.Username, req.Password) {
 		time.Sleep(300 * time.Millisecond)
 		httpErr(w, 401, "Benutzername oder Passwort falsch")
+		return
+	}
+	if !a.secondFactor(w, req.Username, req.Code) { // zweiter Faktor (totp.go); zählt bis dahin als Fehlversuch
 		return
 	}
 	a.success(ip)
@@ -344,7 +348,8 @@ func viewerAllowed(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
 	case r.Method == "POST" && (p == "/api/password" || p == "/api/logout"),
-		(r.Method == "POST" || r.Method == "DELETE") && p == "/api/oidc/link": // eigene OIDC-Verknüpfung (oidc.go)
+		(r.Method == "POST" || r.Method == "DELETE") && p == "/api/oidc/link",                                                // eigene OIDC-Verknüpfung (oidc.go)
+		r.Method == "POST" && (p == "/api/totp/start" || p == "/api/totp/confirm"), r.Method == "DELETE" && p == "/api/totp": // eigener zweiter Faktor (totp.go)
 		return true
 	case r.Method != "GET":
 		return false

@@ -16,6 +16,9 @@ type Broker struct {
 	mu     sync.Mutex
 	subs   map[chan []byte]struct{}
 	perKey map[string]int
+	// allowed: Ist die Anmeldung noch gültig? Wird bei jedem Lebenszeichen gefragt; nil = nicht prüfen (Tests).
+	allowed   func(*http.Request) bool
+	pingEvery time.Duration
 }
 
 const (
@@ -25,7 +28,9 @@ const (
 
 var sseWriteTimeout = 30 * time.Second
 
-func NewBroker() *Broker { return &Broker{subs: map[chan []byte]struct{}{}, perKey: map[string]int{}} }
+func NewBroker() *Broker {
+	return &Broker{subs: map[chan []byte]struct{}{}, perKey: map[string]int{}, pingEvery: 20 * time.Second}
+}
 
 // sseKey: Sitzung (Hash des Cookies), ohne Cookie die IP.
 func sseKey(r *http.Request) string {
@@ -92,7 +97,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	deadline()
 	w.Write([]byte(": ok\n\n"))
 	fl.Flush()
-	ping := time.NewTicker(20 * time.Second)
+	ping := time.NewTicker(b.pingEvery)
 	defer ping.Stop()
 	for {
 		select {
@@ -117,6 +122,9 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			fl.Flush()
 		case <-ping.C:
+			if b.allowed != nil && !b.allowed(r) { // abgemeldet, abgelaufen oder Konto gelöscht
+				return
+			}
 			deadline()
 			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
 				return

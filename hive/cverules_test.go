@@ -175,6 +175,21 @@ var ruleExamples = map[string]string{
 	"langflow-code":          req("/api/v1/validate/code", `{"code":"def x(): pass"}`, ""),
 	"nextjs-middleware":      req("/dashboard", "", "x-middleware-subrequest: middleware:middleware:middleware"),
 	"react2shell":            req("/", `0={"then":"$1:__proto__:then","status":"resolved_model"}`, "Next-Action: x"),
+	"react2shell-check":      req("/", "[\"$1:aa:aa\"]", "Next-Action: x"),
+	"langflow-public-flow":   req("/api/v1/build_public_tmp/5f3c/flow", `{"data":{"nodes":[{"data":{"node":{"template":{"code":{"value":"import os"}}}}}]}}`, ""),
+	"langflow-probe":         "/api/v1/build_public_tmp/5f3c/flow",
+	"comfyui-manager":        req("/userdata/ComfyUI-Manager%2Fconfig.ini?overwrite=true", "[default]", ""),
+	"comfyui-install":        req("/api/customnode/install/pip", "example-package", ""),
+	"comfyui-code":           req("/prompt", `{"prompt":{"1":{"class_type":"SrlEval","inputs":{"code":"1"}}}}`, ""),
+	"comfyui-probe":          "/object_info",
+	"litellm-mcp":            req("/mcp-rest/test/connection", `{"transport":"stdio","command":"id"}`, ""),
+	"litellm-probe":          "/mcp-rest/test/connection",
+	"n8n-files":              req("/form/contact", `{"files":{"f":[{"filepath":"/etc/hostname"}]}}`, "Content-Type: application/json"),
+	"n8n-probe":              "/rest/sentry.js",
+	"mcp-call":               req("/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}`, ""),
+	"mcp-probe":              "/.cursor/mcp.json",
+	"mongobleed":             `OP_COMPRESSED (compressor 2), claimed uncompressedSize 5000, actual 37: \x01`,
+	"mongodb-ransom":         `ransom note in shop.README: {"content":"pay"}`,
 	"xwiki-solr":             "/bin/get/Main/SolrSearch?media=rss&text=%7D%7D%7D%7B%7Basync%20async%3Dfalse%7D%7D",
 	"metabase-setup":         req("/api/setup/validate", `{"token":"x","details":{"engine":"h2"}}`, ""),
 	"metabase-probe":         "/api/session/properties",
@@ -284,6 +299,20 @@ func TestCVERules(t *testing.T) {
 
 // Gewöhnliche Anfragen lösen keine Regel aus.
 func TestCVERulesNegative(t *testing.T) {
+	// Gewöhnliche Nutzung der KI-Anwendungen, von Next.js und MCP-Clients
+	for _, s := range []string{
+		req("/", `["$K1"]`, "Next-Action: 7f3a"), req("/", `[{"a":"$1:props:children"}]`, "Next-Action: 7f3a"), req("/chat", `"$1:aa:aa"`, ""),
+		req("/api/v1/run/abc", `{"input_value":"hi","data":{}}`, ""), "/userdata/workflows%2Fa.json", "/customnode/getlist",
+		req("/prompt", `{"prompt":{"1":{"class_type":"KSampler","inputs":{}}}}`, ""), "/docs/object_info.html", "/help/system_stats",
+		req("/v1/chat/completions", `{"model":"x","messages":[]}`, "Authorization: Bearer sk-1"), "/mcp-rest/tools/list",
+		req("/form/contact", "field-0=a", "Content-Type: multipart/form-data"), req("/upload", `{"files":[],"filepath":"a"}`, ""), "/rest/login",
+		req("/", `{"jsonrpc":"2.0","method":"eth_blockNumber","id":1}`, ""), "/amcp.json", "/mcp",
+		req("/", "OP_COMPRESSED (compressor 2), claimed uncompressedSize 1, actual 1", ""), req("/", "ransom note in a.b: {", ""),
+	} {
+		if m := eventRules(s, "web"); len(m) != 0 {
+			t.Errorf("%q löst %v aus", s, hitIDs(m))
+		}
+	}
 	harmless := append([]string{"/index.html", "/wp-login.php", "/.env", "/robots.txt", "/version", "/api/v1/users", "/remote/",
 		"/manager", "/console", "/login", "/vpn/", "/cgi-bin/test.cgi?name=x", "/search?q=$5", "/index.php?lang=de", "/shell", "/actuator/health",
 		req("/login", "user=a&password=b", "Authorization: Basic YWRtaW46YWRtaW4="), req("/", "", "Cookie: SESSID=abc123; theme=dark"),

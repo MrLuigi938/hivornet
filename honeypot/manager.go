@@ -49,6 +49,7 @@ type Manager struct {
 	lures     atomic.Pointer[map[string]bool] // eingeschaltete Köder (lures.go)
 	limits    *Limits
 	rate      *RateLimiter
+	udpIPs    *RateLimiter // UDP je IP, vor udpRate: ein einzelner Absender soll das gemeinsame Kontingent nicht aufbrauchen; eigene Tabelle, weil gefälschte Absender sie füllen können
 	udpRate   *RateLimiter // alle UDP-Pakete zusammen: Absender sind fälschbar, die Drossel je IP greift dort nicht
 	tlsConf   atomic.Pointer[tls.Config]
 	certUntil time.Time
@@ -88,7 +89,7 @@ func (m *Manager) HeldTarpits(max int) []TarpitConn {
 
 func NewManager(em *Emitter, bind string, lowOffset int) *Manager {
 	m := &Manager{em: em, bind: bind, lowOffset: lowOffset, running: map[int]*runListener{}, failed: map[int]string{},
-		limits: NewLimits(), rate: NewRateLimiter(10, 300), udpRate: NewRateLimiter(udpEventsPerSec, udpEventsBurst)}
+		limits: NewLimits(), rate: NewRateLimiter(10, 300), udpIPs: NewRateLimiter(10, 300), udpRate: NewRateLimiter(udpEventsPerSec, udpEventsBurst)}
 	d := DefaultConfig()
 	m.tarpit.Store(&d.Tarpit)
 	m.hostname.Store(d.Hostname)
@@ -309,6 +310,8 @@ var handlers = map[string]func(*Session){
 	"mssql":  handleMSSQL,
 	"modbus": handleModbus,
 	"s7":     handleS7,
+	// MongoDB ohne Zugangsschutz (proto_mongo.go)
+	"mongodb": handleMongo,
 }
 
 // fromOwnNet meldet Verbindungen von der Gateway-Adresse des Docker-Netzes,

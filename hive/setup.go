@@ -67,6 +67,7 @@ func (h *Hive) setupRun(w http.ResponseWriter, r *http.Request) {
 			Lon   float64 `json:"lon"`
 			Label string  `json:"label"`
 		} `json:"home"`
+		Sprache string `json:"sprache"` // Systemsprache, leer = nicht gesetzt (i18n.go)
 	}
 	if readJSON(w, r, &req) != nil {
 		httpErr(w, 400, "ungültige Anfrage")
@@ -84,6 +85,10 @@ func (h *Hive) setupRun(w http.ResponseWriter, r *http.Request) {
 	defer setupMu.Unlock()
 	if !h.auth.NeedsSetup() {
 		httpErr(w, 409, "Hivornet ist bereits eingerichtet. Bitte anmelden.")
+		return
+	}
+	if req.Sprache != "" && !spracheOK(req.Sprache) {
+		httpErr(w, 400, "Diese Sprache gibt es nicht.")
 		return
 	}
 	x := h.Extras()
@@ -105,6 +110,9 @@ func (h *Hive) setupRun(w http.ResponseWriter, r *http.Request) {
 		h.extras.mu.Lock()
 		h.extras.x = x
 		h.extras.mu.Unlock()
+	}
+	if req.Sprache != "" {
+		h.setzeSystemsprache(req.Sprache)
 	}
 	log.Printf("Ersteinrichtung abgeschlossen, Admin-Konto %q angelegt", user)
 	h.auth.success(clientIP(r))
@@ -414,9 +422,9 @@ func (h *Hive) updateSetChannel(w http.ResponseWriter, r *http.Request) {
 
 func updateCheckOffReason() string {
 	if !parseSemver(version).ok {
-		return "Dies ist eine Entwicklungsversion; sie sucht nicht nach Updates."
+		return N("Dies ist eine Entwicklungsversion; sie sucht nicht nach Updates.")
 	}
-	return "Die Update-Prüfung ist abgeschaltet (HIVE_UPDATE_CHECK=off)."
+	return N("Die Update-Prüfung ist abgeschaltet (HIVE_UPDATE_CHECK=off).")
 }
 
 // ---- Update auslösen (nur wo ein Updater eingerichtet ist, z. B. Raspberry-Pi-Image) ----

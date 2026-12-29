@@ -33,16 +33,16 @@ type logSource struct {
 
 func logSources() []logSource {
 	src := []logSource{
-		{ID: "cowrie-install", Label: "Cowrie-Installation", unit: "hivornet-cowrie-install.service"},
+		{ID: "cowrie-install", Label: N("Cowrie-Installation"), unit: "hivornet-cowrie-install.service"},
 		{ID: "cowrie", Label: "Cowrie (SSH/Telnet)", unit: "hivornet-cowrie.service"},
 		{ID: "honeypot", Label: "Honeypot", unit: "hivornet-honeypot.service"},
 		{ID: "hive", Label: "Hive (Web-UI)", unit: "hivornet-hive.service"},
-		{ID: "firewall", Label: "Netzsperre", unit: "hivornet-firewall.service"},
+		{ID: "firewall", Label: N("Netzsperre"), unit: "hivornet-firewall.service"},
 		{ID: "update", Label: "Updates", unit: "hivornet-update.service"},
-		{ID: "firstboot", Label: "Erster Start", unit: "hivornet-firstboot.service"},
+		{ID: "firstboot", Label: N("Erster Start"), unit: "hivornet-firstboot.service"},
 	}
 	if p := os.Getenv("HIVE_INSTALL_LOG"); p != "" {
-		src = append(src, logSource{ID: "install", Label: "Installation (erster Start)", file: p})
+		src = append(src, logSource{ID: "install", Label: N("Installation (erster Start)"), file: p})
 	}
 	return src
 }
@@ -130,7 +130,7 @@ func journal(ctx context.Context, unit string, n int) (string, error) {
 		return "", errors.New("Systemprotokoll nicht lesbar: " + clip(msg, 300))
 	}
 	if strings.TrimSpace(out.String()) == "" {
-		return "(keine Einträge)", nil
+		return N("(keine Einträge)"), nil
 	}
 	return out.String(), nil
 }
@@ -140,7 +140,7 @@ func tailFile(p string, n int) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "(Datei noch nicht vorhanden)", nil
+			return N("(Datei noch nicht vorhanden)"), nil
 		}
 		return "", errors.New("Datei nicht lesbar")
 	}

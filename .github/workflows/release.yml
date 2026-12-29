@@ -67,6 +67,9 @@ jobs:
   binaries:
     name: Programmpakete
     runs-on: ubuntu-latest
+    # Umgebung "release": In den Einstellungen des Repositorys lässt sich dort festlegen, dass nur
+    # Tags v* den Signierschlüssel bekommen und jemand den Lauf freigeben muss.
+    environment: release
     permissions:
       contents: read
     steps:
@@ -150,8 +153,8 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           case "$tag" in v*) ;; *) tag="v0.0.0-test" ;; esac
-          # pyfatfs braucht pkg_resources; das fehlt in setuptools in neueren Versionen
-          pip install "setuptools<80" pyfatfs==1.1.0
+          # nur genau diese Dateien: Was hier läuft, baut das Image, das als root auf dem Pi startet
+          pip install --require-hashes --only-binary :all: -r pi/requirements-build.txt
           # baut ohne Root: nur die FAT-Bootpartition wird geändert (pi/build_image.py)
           python3 pi/build_image.py --arch "${{ matrix.arch }}" --version "$tag" --bin "dist/${{ matrix.arch }}" --out .
           python3 pi/verify_image.py "hivornet-pi-${{ matrix.arch }}-$tag.img.xz" "$tag" "${{ matrix.arch }}"
@@ -161,11 +164,45 @@ jobs:
           path: hivornet-pi-*
           retention-days: 7
 
+  sign-images:
+    name: Images signieren
+    # Die Pi-Images entstehen erst nach SHA256SUMS; sie bekommen eine eigene signierte Liste.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [binaries, pi-image]
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: programme
+          path: programme
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: pi-image-*
+          path: images
+          merge-multiple: true
+      - name: Prüfsummen signieren
+        env:
+          HIVORNET_SIGNING_KEY: ${{ secrets.HIVORNET_SIGNING_KEY }}
+        run: |
+          mkdir -p sums
+          (cd images && sha256sum hivornet-pi-*.img.xz) >sums/SHA256SUMS-images
+          chmod +x programme/dist/amd64/hive
+          programme/dist/amd64/hive sign-release sums/SHA256SUMS-images sums/SHA256SUMS-images.sig
+          programme/dist/amd64/hive verify-release sums/SHA256SUMS-images sums/SHA256SUMS-images.sig
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-sums
+          path: sums/
+          retention-days: 7
+
   publish:
     name: Veröffentlichung
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    needs: [binaries, pi-image]
+    needs: [binaries, pi-image, sign-images]
     permissions:
       contents: write # Veröffentlichung anlegen
     steps:
@@ -179,6 +216,10 @@ jobs:
         with:
           pattern: pi-image-*
           path: all
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: image-sums
+          path: all/image-sums
       - name: Veröffentlichung anlegen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -189,4 +230,4 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" $pre --repo "$GITHUB_REPOSITORY" --title "Hivornet ${GITHUB_REF_NAME#v}" \
             --notes "Änderungen: siehe CHANGELOG.md. Raspberry Pi: Datei hivornet-pi-arm64-*.img.xz auf eine SD-Karte schreiben (README, Abschnitt Raspberry Pi)." \
-            all/programme/out/hivornet-*.tar.gz all/programme/out/SHA256SUMS all/programme/out/SHA256SUMS.sig all/pi-image-*/hivornet-pi-*
+            all/programme/out/hivornet-*.tar.gz all/programme/out/SHA256SUMS all/programme/out/SHA256SUMS.sig all/image-sums/SHA256SUMS-images all/image-sums/SHA256SUMS-images.sig all/pi-image-*/hivornet-pi-*

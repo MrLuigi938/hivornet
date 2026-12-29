@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -44,7 +45,7 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Hostname: "nas-backup01",
+		Hostname: autoHostname(), // identity.go
 		Listeners: []ListenerConfig{
 			{"ftp", 21, "emulate", true},
 			{"http", 80, "emulate", true},
@@ -83,6 +84,13 @@ func DefaultConfig() Config {
 			{"ssdp", 1900, "emulate", false},
 			{"memcached", 11211, "emulate", false},
 			{"cldap", 389, "emulate", false},
+			// seit 1.0.0: MongoDB und KI-Anwendungen; "http" auf diesen Ports spielt fest Langflow, ComfyUI,
+			// LiteLLM und n8n (aiPorts in lures_ai.go). Zunächst aus
+			{"mongodb", 27017, "emulate", false},
+			{"http", 7860, "emulate", false},
+			{"http", 8188, "emulate", false},
+			{"http", 4000, "emulate", false},
+			{"http", 5678, "emulate", false},
 		},
 		Tarpit: TarpitConfig{IntervalMs: 10000, MaxConns: 4096, MaxPerIP: 32, MaxDurationMin: 1440},
 	}
@@ -139,7 +147,7 @@ func BindPort(port, lowOffset int) int {
 func (c *Config) Normalize(lowOffset int) []string {
 	var warn []string
 	d := DefaultConfig()
-	if c.Hostname == "" {
+	if c.Hostname == "" || strings.EqualFold(c.Hostname, "auto") {
 		c.Hostname = d.Hostname
 	}
 	if _, ok := profiles[c.Profile]; !ok {

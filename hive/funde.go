@@ -279,7 +279,7 @@ func (h *Hive) fillFile(st *fundeState, f *fundFile, analyze bool) *SampleInfo {
 			return nil
 		}
 	default:
-		f.Missing = "noch nicht untersucht"
+		f.Missing = N("noch nicht untersucht")
 		return nil
 	}
 	f.Type, f.Arch, f.Bits, f.Size, f.Packed, f.Static = si.Type, si.Arch, si.Bits, si.Size, si.Packed, si.Static
@@ -564,12 +564,12 @@ func (h *Hive) fundeProviders(since time.Time) []fundProvider {
 		case "urlhaus":
 			p.Enabled, p.DryRun = x.URLhausReport.Enabled && x.AbuseChKey != "", x.URLhausReport.DryRun
 			if x.AbuseChKey == "" {
-				p.Disabled = "kein abuse.ch-Schlüssel"
+				p.Disabled = N("kein abuse.ch-Schlüssel")
 			}
 		case "bazaar":
 			p.Enabled, p.DryRun = (x.Bazaar.Lookup || x.Bazaar.Upload) && x.AbuseChKey != "" && x.Samples.Enabled, x.Bazaar.DryRun
 			if !x.Samples.Enabled {
-				p.Disabled = "„Dateien sammeln“ ist aus"
+				p.Disabled = N("„Dateien sammeln“ ist aus")
 			}
 		case "dshield":
 			p.Enabled, p.DryRun = x.DShield.Enabled, x.DShield.DryRun
@@ -586,7 +586,7 @@ func (h *Hive) fundeProviders(since time.Time) []fundProvider {
 		}
 	}
 	if x.AbuseIPDBKey == "" {
-		p.Disabled = "kein AbuseIPDB-Schlüssel"
+		p.Disabled = N("kein AbuseIPDB-Schlüssel")
 	}
 	h.abuse.mu.Lock()
 	for _, e := range h.abuse.log {
@@ -707,7 +707,7 @@ func (h *Hive) fundeFile(w http.ResponseWriter, r *http.Request) {
 	// Nachlade-Stufen: Adressen in der Datei
 	stages := []stageInfo{}
 	if si != nil {
-		own := h.ownPublicIP()
+		own := h.ownAddrs()
 		for _, raw := range si.URLs {
 			st := stageInfo{URL: clip(raw, 300)}
 			u, why := shareURLProblem(raw, own)
