@@ -3,9 +3,9 @@
 //
 // Wie überall: Angreiferdaten nur als Text (h() aus dom.js), nie als Link-Ziel außer
 // den eigenen Routen (#/attacker/…, #/attacks?q=…).
-import { LOCALE, _ } from "./i18n.js";
+import { _ } from "./i18n.js";
 import { roh } from "./serverfelder.js";
-import { h, s, mount, api, frage, fmtNum, fmtDur, fmtTime, fmtDateTime, relTime, flag, hoverTip, panels, credText, plural, hinweis } from "./dom.js";
+import { h, s, mount, api, frage, fmtNum, fmtDur, fmtTime, fmtDateTime, relTime, flag, hoverTip, panels, credText, plural, hinweis, lokal } from "./dom.js";
 import { svcName, svcColor } from "./charts.js";
 import { state, header, card, tile, cc, ipLink, svcBadge, MODE_NAME, route } from "./app.js";
 import { cveInfo, cveBadges, cveDetails, kindChip, bruteStatsParam, bruteStatsNote } from "./attacks.js";
@@ -475,7 +475,7 @@ function timelineCard(tl, byIP) {
   for (const sg of segs) lanes.get(sg.src_ip)?.push(sg);
   // Achse: 6 Marken über den Zeitraum
   const ticks = Array.from({ length: 6 }, (leer, i) => from + (span * i) / 5);
-  const tickFmt = span > 2 * 86400000 ? (t) => new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "2-digit" }).format(new Date(t)) : (t) => fmtTime(t);
+  const tickFmt = span > 2 * 86400000 ? (t) => lokal(t, { weekday: "short", day: "2-digit" }) : (t) => fmtTime(t);
   return card(_("Zeitleiste: wer wann festhing"),
     h("p", { class: "sub" }, _("Die zehn Angreifer mit der längsten Gesamtzeit. Jeder Balken ist eine festgehaltene Verbindung, Farbe = Dienst.")),
     h("div", { class: "aw-gantt" },
@@ -570,7 +570,7 @@ const dayLabel = (t) => {
   const k = (x) => x.getFullYear() * 400 + x.getMonth() * 31 + x.getDate();
   if (k(d) === k(today)) return _("Heute");
   if (k(d) === k(new Date(Date.now() - 86400000))) return _("Gestern");
-  return new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "2-digit", month: "2-digit" }).format(d);
+  return lokal(d, { weekday: "long", day: "2-digit", month: "2-digit" });
 };
 
 // Meldungen aus allen Erkenntnissen, neueste zuerst

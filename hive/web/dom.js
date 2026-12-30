@@ -178,6 +178,10 @@ export function fmtDur(ms) {
   return `${sec} s`;
 }
 
+// Datum und Uhrzeit in der gewählten Sprache. Im Arabischen setzt der Browser Richtungszeichen zwischen
+// die Ziffern; sie kommen weg, weil safeText sie wie in Angreifertext sichtbar machte.
+const ohneRichtung = (s) => s.replace(/[\u061c\u200e\u200f]/g, "");
+export const lokal = (d, opt) => ohneRichtung(new Date(d).toLocaleString(LOCALE, opt));
 const dtf = new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const tf = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export function toMs(t) { return typeof t === "number" ? t : Date.parse(t); }
@@ -185,9 +189,9 @@ export function fmtTime(t) {
   const ms = toMs(t);
   if (!ms) return "–";
   const d = new Date(ms);
-  return Date.now() - ms < 86400000 && d.getDate() === new Date().getDate() ? tf.format(d) : dtf.format(d);
+  return Date.now() - ms < 86400000 && d.getDate() === new Date().getDate() ? tf.format(d) : ohneRichtung(dtf.format(d));
 }
-export function fmtDateTime(t) { const ms = toMs(t); return ms ? dtf.format(new Date(ms)) : "–"; }
+export function fmtDateTime(t) { const ms = toMs(t); return ms ? ohneRichtung(dtf.format(new Date(ms))) : "–"; }
 
 // Uhrzeit "HH:MM" (für Achsen und Zeitspannen); fmtClockDay setzt bei einem anderen Tag als heute "TT.MM." davor.
 const hm = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
@@ -197,7 +201,7 @@ export function fmtClock(t) { const ms = toMs(t); return ms ? hm.format(new Date
 export function fmtClockDay(t, ref = Date.now()) {
   const ms = toMs(t);
   if (!ms) return "–";
-  return (sameDay(ms, ref) ? "" : dm.format(new Date(ms)) + " ") + hm.format(new Date(ms));
+  return (sameDay(ms, ref) ? "" : ohneRichtung(dm.format(new Date(ms))) + " ") + hm.format(new Date(ms));
 }
 // Zeitspanne: "17:43–18:02"; ist der Beginn nicht von heute, steht das Datum davor, bei Tageswechsel auch beim Ende.
 export function fmtSpan(first, last) {
@@ -210,7 +214,7 @@ export function fmtSpan(first, last) {
 export function plural(n, ein, mehr) { return `${fmtNum(n)} ${mehrzahl(n, ein, mehr)}`; }
 // Tag und Monat kurz, für Achsen: deutsch "12.3.", englisch "12/3"
 const tagKurz = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "numeric" });
-export const fmtTagKurz = (d) => tagKurz.format(d instanceof Date ? d : new Date(d));
+export const fmtTagKurz = (d) => ohneRichtung(tagKurz.format(d instanceof Date ? d : new Date(d)));
 
 // Anzeige einer Zugangsdaten-Kombination "Benutzer / Passwort": leere Teile heißen "(leer)", nicht nur " / "
 export function credText(key) {

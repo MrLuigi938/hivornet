@@ -411,7 +411,7 @@ func (t *bruteTracker) process(batch []*Event) []*Event {
 func condensable(e *Event) bool {
 	switch e.Type {
 	case "login":
-		return failedLogin(e)
+		return failedLogin(e) && baitRef(e) == ""
 	case "connect", "client_version", "fingerprint":
 		return true
 	case "disconnect":

@@ -13,6 +13,8 @@
 Hivornet ist ein leichtgewichtiges Honeypot-System für zu Hause und kleine Netze. Es lockt Angreifer aus dem Internet auf gefälschte Dienste, zeichnet auf, was sie versuchen, und bremst sie auf Wunsch aus. Alles läuft mit **unter 512 MB RAM** auf einer NAS, einem Raspberry Pi oder einem kleinen Server.
 
 - **Viele Dienste:** SSH und Telnet mit gefälschter Shell (Cowrie), FTP, HTTP/HTTPS, Docker-API, MySQL, Redis, SMTP, RDP, VNC, dazu zuschaltbar ADB, MQTT, PostgreSQL, Elasticsearch, Ollama/KI-API, Kubernetes, offener Proxy (HTTP und SOCKS), POP3, IMAP, Microsoft SQL Server, MongoDB, KI-Anwendungen (Langflow, ComfyUI, LiteLLM, n8n) sowie Modbus/TCP und Siemens S7 (Industrieanlagen). SIP, SNMP, DNS, NTP, SSDP, memcached und CLDAP laufen über UDP und zeichnen nur auf; sie antworten nie, damit der Honeypot nicht selbst zum Verstärker für DDoS wird. Wer nur über UDP kam, wird nie gemeldet (Absender fälschbar).
+- **Gestohlene Köder:** Der Honeypot gibt Dateien wie `.env` mit erfundenen Zugangsdaten heraus, jeder Abruf mit eigenen Werten. Tauchen sie später am Honeypot auf, siehst du, wer sie wann gestohlen und wer sie wann benutzt hat.
+- **Sieben Sprachen:** Deutsch, Englisch, Chinesisch, Hindi, Spanisch, Arabisch und Französisch, wählbar bei der Einrichtung. Ein Rundgang erklärt die Oberfläche.
 - **Ausbremsen (Tarpit):** Pro Port wählbar: Angreifer bekommen endlos winzige Datenstücke, und ihr Scanner hängt fest.
 - **Auswertung im Browser:**
   - Dashboard mit Kennzahlen, zoombarer Weltkarte und den gerade aktiven Angreifern;
@@ -189,7 +191,7 @@ Du musst nicht alle weiterleiten. Für den Anfang genügen 22, 23, 80, 443 und 3
 | Einstellungen | Ports an/aus, Modus je Port, Tarpit-Tempo, Aufbewahrung, Admin-Passwort, Benutzer; dazu Standort für die Karte, **eigene Netze**, Benachrichtigungen, KI-Auswertung, AbuseIPDB |
 | System | Warnungen, Updates, Netzsperre, RAM, Datenbank, GeoIP, Cowrie, Status je Sensor und Port |
 
-Die Oberfläche nutzt standardmäßig das Theme **Standard** (Designsprache Rasterglas: matte Flächen auf einem geprägten Punktraster, das den Zustand des Hives zeigt, Weltkarte aus Punkten), nachts dunkel. Unter **Einstellungen → Darstellung** (im Benutzermenü oben rechts, auch für Konten mit Leserecht) lassen sich die Ansicht der Seite Angriffe und ein **Theme** wählen. Der Standard bringt dort seine eigene Personalisierung mit: Tag und Nacht, Akzent, Grundton, Hintergrundbilder (auch eigene), Bewegung, Ecken und Dichte. Die übrigen Themes mit Farbmodus (Dunkel, Hell, „Wie das System“): Leitstand (Lagezentrum für den Wandmonitor), Weltlage (große Karte mit schwebenden Bereichen), Terminal (Textkonsole mit Befehlszeile), Kacheln (selbst anordnen) oder Taschenformat (fürs Handy). Die Wahl gilt je Browser; in jedem Theme führen Kennzahlen und Zeilen zu denselben Seiten. Im Benutzermenü liegen auch Einstellungen, Protokolle und Abmelden. Auf der Weltkarte zeigt das Überfahren eines Landes Flagge, Namen und die Angriffe im Zeitraum, heute und insgesamt; Mausrad zoomt, Ziehen verschiebt, Doppelklick zeigt wieder die ganze Welt. Änderungen in den Einstellungen übernimmt der Honeypot **innerhalb von 15 Sekunden ohne Neustart**.
+Die Oberfläche nutzt standardmäßig das Theme **Standard** (Designsprache Rasterglas: matte Flächen auf einem geprägten Punktraster, das den Zustand des Hives zeigt, Weltkarte mit Punktraster), nachts dunkel. Unter **Einstellungen → Darstellung** (im Benutzermenü oben rechts, auch für Konten mit Leserecht) lassen sich die Ansicht der Seite Angriffe und ein **Theme** wählen. Der Standard bringt dort seine eigene Personalisierung mit: Tag und Nacht, Akzent, Grundton, Hintergrundbilder (auch eigene), Bewegung, Ecken und Dichte. Die übrigen Themes mit Farbmodus (Dunkel, Hell, „Wie das System“): Leitstand (Lagezentrum für den Wandmonitor), Weltlage (große Karte mit schwebenden Bereichen), Terminal (Textkonsole mit Befehlszeile), Kacheln (selbst anordnen) oder Taschenformat (fürs Handy). Die Wahl gilt je Browser; in jedem Theme führen Kennzahlen und Zeilen zu denselben Seiten. Im Benutzermenü liegen auch Einstellungen, Protokolle und Abmelden. Auf der Weltkarte zeigt das Überfahren eines Landes Flagge, Namen und die Angriffe im Zeitraum, heute und insgesamt; Mausrad zoomt, Ziehen verschiebt, Doppelklick zeigt wieder die ganze Welt. Änderungen in den Einstellungen übernimmt der Honeypot **innerhalb von 15 Sekunden ohne Neustart**.
 
 **Stufen der Angriffe:** „Befehle ausgeführt“ heißt, dass ein Befehl nach einem angenommenen Login kam (Cowrie, Telnet) oder etwas verändert hätte (Redis `CONFIG SET`, `SLAVEOF`, Docker `create`/`exec` …). Reine Abfragen wie Redis `PING`/`INFO`, FTP `AUTH TLS` oder SMTP `EHLO` gelten als Abtasten, ein TLS-Handshake an einem Klartext-Port ebenso (Muster „TLS auf Klartext-Port“). Tippt ein Bot Befehle wie `enable`, `sh` oder `/bin/busybox …` in die Telnet-Anmeldung, erscheinen sie als „Befehle an der Login-Abfrage“, nicht als Zugangsdaten. Die Regeln stehen in `hive/einstufung.go`.
 
@@ -200,6 +202,16 @@ Die Oberfläche nutzt standardmäßig das Theme **Standard** (Designsprache Rast
 **IIS-Köder (NemesIIS):** Der Köder `iis` spielt einen Microsoft IIS 10.0 mit ASP.NET 4.8 auf Windows Server 2022 vor den Updates vom 8. und 10. Dezember 2026. Er beantwortet die Prüfungen der Scanner für NemesIIS (CVE-2026-142748) und die IIS-Pfadäquivalenz (CVE-2026-105519) als „verwundbar“, wertet Ausgaben und Marker der eingeschleusten Seite aus und antwortet auf Befehle aus einer statischen Windows-Shell (`whoami` → `iis apppool\defaultapppool`). Ausgeführt oder nachgeladen wird nichts. Mit `lures: iis` spielt er den ganzen Webserver, neben anderen Ködern nur ASP.NET- und IIS-Pfade. Einzelheiten: [docs/IIS.md](docs/IIS.md).
 
 **Köder für Next.js und KI-Anwendungen:** Der Köder `nextjs` spielt eine Next.js-Seite, die für React2Shell (CVE-2025-55182) anfällig wirkt. Der Köder `ai-apps` spielt Langflow, ComfyUI, LiteLLM, n8n und einen offenen MCP-Server, dazu Köderdateien wie `/.cursor/mcp.json`. Der Dienst MongoDB (27017) zeigt eine offene Datenbank, erkennt MongoBleed (CVE-2025-14847) und zeichnet Erpressernotizen auf. Auch hier sind alle Antworten statisch, ausgeführt wird nichts. Einzelheiten: [docs/KOEDER-KI.md](docs/KOEDER-KI.md).
+
+**Gestohlene Zugangsdaten (Köder `loot`):** Bots suchen auf jedem Webserver nach vergessenen Dateien. Der Honeypot liefert sie:
+
+- `/.env` und Verwandte sofort, dazu `wp-config.php.bak`, `.git/config`, `.aws/credentials`, SSH-Schlüssel und `docker-compose.yml`.
+- `/backup/` als Ordnerliste. Jeder Ordner lädt 7 bis 12 Sekunden, bis zur `.env` sind es drei.
+- Datensicherungen (`backup.sql`, `backup.tar.gz` …), die mehrere GB ankündigen und dann mit etwa 25 Byte je Sekunde tröpfeln. Die Platte des Angreifers füllt das nicht, es kostet ihn nur Zeit.
+
+Jeder Abruf bekommt eigene Werte, die eine verschlüsselte Kennung enthalten. Tauchen Benutzername, Passwort, API-Schlüssel, JWT-Geheimnis, Wallet- oder SSH-Schlüssel später an einem Dienst des Honeypots auf, zeigt die Seite **Gestohlene Köder** den Weg vom Diebstahl zur Benutzung, und du bekommst eine Benachrichtigung (Anlass „Schwere Muster“). Unter `/admin` wartet eine Verwaltungsseite, die nur gestohlene Passwörter annimmt und jeden Schritt aufzeichnet. Zwei Grenzen: Werden die Daten nur anderswo ausprobiert, erfährt Hivornet nichts davon. Und wer sie benutzt, muss nicht der Dieb sein; solche Listen werden auch verkauft.
+
+Der Köder läuft in allen Profilen außer Router, Kamera und Smart Home. Den Schlüssel für die Kennungen erzeugt der Hive einmal; er liegt in der Datenbank und damit in jeder Sicherung.
 
 **Analyse:** Die Seite eines Angreifers zeigt die **Angriffskette**: einen Graphen, in dem man sich frei bewegt (ziehen, zoomen, Bubbles umsetzen), von der Erkundung über den Zugang bis zum Ziel, mit der Reihenfolge der Schritte und woher nachgeladene Dateien kamen. Die Ansicht **Analyse** zeigt zusätzlich Kampagnen (gleiche Zugangsdatenliste oder Nachlade-Adresse), Fingerabdrücke (JA4, HASSH, HTTP-Kopfzeilen) und Versuche, bekannte Lücken auszunutzen (mit CVE-Nummer). Angebliche Googlebots prüft der Hive per DNS. Nachlade-Adressen und Hashes lassen sich mit einem kostenlosen Schlüssel von abuse.ch bei URLhaus und MalwareBazaar nachschlagen. Ungewöhnliche Zugangsdaten sind markiert; auf Wunsch kommt montags ein Wochenbericht.
 
@@ -243,6 +255,7 @@ Unter **Einstellungen → Benachrichtigungen** trägst du ein Ziel ein und wähl
 - **ntfy:** App installieren, ein langes, zufälliges Thema abonnieren und dessen Adresse eintragen, z. B. `https://ntfy.sh/<dein-thema>`. Bei ntfy.sh kann jeder mitlesen, der den Themennamen kennt.
 - **Telegram:** Bot beim BotFather anlegen, Token und Chat-ID eintragen.
 - **Webhook:** bekommt JSON mit `title`, `text`, `kind`, `ip`, `time`.
+- **E-Mail:** Server, Port, Anmeldung und Empfänger eintragen. Verschlüsselt wird mit STARTTLS (Port 587) oder TLS (Port 465); ohne Verschlüsselung schickt Hivornet kein Passwort.
 
 „Speichern und Testnachricht senden“ prüft die Einrichtung. Je Angreifer und Anlass kommt höchstens eine Meldung in 10 Minuten, insgesamt höchstens so viele pro Stunde wie eingestellt (Standard 20). Token und Schlüssel speichert Hivornet in seiner Datenbank und zeigt sie nie wieder an; sie stehen damit auch in den Backups.
 
@@ -284,6 +297,14 @@ Im Angriffsbericht steht neben jedem Download-Hash **„Datei untersuchen“**. 
 
 Unter **Einstellungen → Benutzer** legt ein Admin weitere Konten an. Die Rolle **„Nur ansehen“** sieht alle Auswertungen, kann aber nichts ändern, keine KI-Auswertung starten und die Zusatz-Einstellungen (Benachrichtigungs-Ziele, Schlüssel) nicht sehen.
 
+### Zweiter Faktor
+
+Unter **Einstellungen → Zugang und Sicherheit** richtest du für dein Konto einen zweiten Faktor ein (TOTP, also eine App wie Aegis oder Google Authenticator oder ein Passwortmanager). Dazu gibt es Notfallcodes, die je einmal gelten. Sind Handy und Codes weg, hilft der Weg unter „Passwort vergessen“ (siehe Fehlerbehebung): Er löscht alle Konten samt zweitem Faktor und legt das Admin-Konto neu an. Wer sich über OIDC anmeldet, regelt weitere Faktoren beim Anmeldedienst.
+
+### Sprache
+
+Die Sprache wählst du bei der Einrichtung, später unter **Einstellungen → Darstellung**. Jeder Browser kann eine eigene haben; Benachrichtigungen und Berichte folgen der Sprache der Installation. Protokolle und diese Dokumentation gibt es nur auf Deutsch. Die Übersetzungen stammen von einem Sprachmodell, Korrekturen sind willkommen (`docs/uebersetzung/ANLEITUNG.md`).
+
 ### Einmalanmeldung (OIDC)
 
 Unter **Einstellungen → Zugang und Sicherheit → Einmalanmeldung einrichten** lässt sich ein eigener Anmeldedienst (Authentik, Keycloak, Pocket ID …) anbinden. Danach steht auf der Anmeldeseite ein Knopf „Mit SSO anmelden“. Vorhandene Konten verknüpft jeder selbst unter **Einmalanmeldung (SSO)**; zugeordnet wird nur über die feste Kennung des Anbieters, nie über den Namen. Auf Wunsch legt der Hive unbekannte Konten beim ersten Anmelden an, Mitglieder einer Admin-Gruppe werden Admin. Einrichtung und Verhalten: [docs/OIDC.md](docs/OIDC.md).
@@ -298,7 +319,7 @@ Unter **System → Updates** siehst du die installierte Version und ob es eine n
 
 - **Kanal:** **Stabil** bekommt nur fertige Versionen. **Vorabversionen** bekommt zusätzlich Pre-Releases mit neuen Funktionen, die noch Fehler enthalten können.
 - **Raspberry Pi:** Mit **„Jetzt aktualisieren“** lädt der Pi die neue Version selbst, prüft die Prüfsumme und startet neu. Schlägt etwas fehl, kehrt er zur alten Version zurück. Eine neue SD-Karte ist nur nötig, wenn das in den Release-Hinweisen steht.
-- **Docker:** `sh update.sh` holt den neuen Stand, sichert vorher die Datenbank und baut neu.
+- **Docker:** `sh update.sh` holt den neuen Stand, sichert vorher die Datenbank und baut neu. Zurück auf eine alte Version: `git checkout <Version> && sh update.sh`.
 
 ## Betrieb
 

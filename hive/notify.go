@@ -28,10 +28,13 @@ type Notifier struct {
 	cfg  func() NotifyConfig
 	http *http.Client
 	ch   chan notice
+	loot *lootTracker // für „gestohlen am … von …“ (loot.go)
 
 	mu         sync.Mutex
 	recent     map[string]time.Time // "art|ip" -> letzte Meldung
 	cmdSeen    map[string]time.Time // Sitzungen, deren erster Befehl schon gemeldet ist
+	lootSeen   map[string]int       // Ködermeldungen je Adresse seit lootHour
+	lootHour   time.Time
 	hourStart  time.Time
 	hourCount  int
 	sent       int64
@@ -116,6 +119,18 @@ func (n *Notifier) allow(key string, maxPerHour int) bool {
 	return true
 }
 
+// lootAllowed: höchstens drei Ködermeldungen je Adresse und Stunde. Wer viele Dateien holt und alle
+// ausprobiert, verbraucht sonst das Stundenkontingent, und andere Meldungen fallen weg.
+func (n *Notifier) lootAllowed(ip string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if now := time.Now(); n.lootSeen == nil || now.Sub(n.lootHour) > time.Hour {
+		n.lootSeen, n.lootHour = map[string]int{}, now
+	}
+	n.lootSeen[ip]++
+	return n.lootSeen[ip] <= 3
+}
+
 // push stellt eine Meldung ein; key bestimmt die Abklingzeit (gleiche Art und Quelle).
 func (n *Notifier) push(nt notice, key string, maxPerHour int) {
 	nt.Title, nt.Text = defang(nt.Title), defang(nt.Text) // enthält Angreifertext, auch im Wochenbericht
@@ -156,9 +171,18 @@ func (n *Notifier) OnEvent(e *Event) {
 	}
 	nt := notice{IP: e.SrcIP, Time: e.TS}
 	from := func() string { return origin(n.sprache(), e) } // erst beim Melden: läuft für jedes Ereignis
+	ref := baitRef(e)
+	// Gestohlene Köder: einmal je Kennung, Adresse und Dienst melden, mit der ganzen Spur. Danach
+	// gelten für dieselbe Spur die übrigen Regeln, z. B. für angenommene Logins.
+	if x, ok := n.loot.theft(ref); ok && e.baitNew && c.OnSevere && n.lootAllowed(failKey(e.SrcIP)) {
+		nt.Kind, nt.Title = "severe", n.tr("Gestohlene Köderdaten benutzt")
+		nt.Text = n.tr("Gestohlen am %s von %s (%s)\nBenutzt an %s, Port %d, von %s", x.TS.Local().Format("02.01.2006 15:04"), x.IP, lootFileName(x.File), e.Service, e.DstPort, from())
+		n.push(nt, ref+nt.IP+e.Service, c.MaxPerHour)
+		return
+	}
 	switch e.Type {
 	case "login":
-		if baitUsed(e) && c.OnSevere {
+		if ref == "" && baitUsed(e) && c.OnSevere {
 			nt.Kind, nt.Title = "severe", n.tr("Köder-Zugangsdaten benutzt")
 			nt.Text = n.tr("%s auf Port %d von %s\nDer Angreifer hat Zugangsdaten aus einer Köderdatei des Web-Honeypots ausprobiert (Benutzer %s).", e.Service, e.DstPort, from(), e.Username)
 			break
@@ -179,7 +203,7 @@ func (n *Notifier) OnEvent(e *Event) {
 		text, on, revealed := analysisText(e)
 		severe := ""
 		for _, id := range eventPatterns(e, text, on, revealed) {
-			if patternByID[id].Sev >= 3 {
+			if patternByID[id].Sev >= 3 && !(id == "bait_used" && ref != "") {
 				severe = patternByID[id].Name
 				break
 			}

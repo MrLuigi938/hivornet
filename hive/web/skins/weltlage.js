@@ -22,6 +22,7 @@ const ICON = {
   insights: [["path", { d: "M9 18h6M10 21h4" }], ["path", { d: "M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" }]],
   funde: [["path", { d: "M9 3h6M10 3v6l-5.5 9.5A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2.5L14 9V3" }], ["path", { d: "M7.5 15h9" }]],
   creds: [["circle", { cx: 8, cy: 15, r: 4 }], ["path", { d: "M11 12l9-9M16 7l3 3M14 9l2 2" }]],
+  koeder: [["path", { d: "M12 3v9a4 4 0 1 1-8 0v-1l3 2.5M12 3a1.6 1.6 0 1 0 0-.01" }], ["path", { d: "M17 8h3M17 12h3M17 16h3" }]],
   tarpit: [["path", { d: "M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" }]],
   system: [["rect", { x: 6, y: 6, width: 12, height: 12, rx: 2 }], ["rect", { x: 9.5, y: 9.5, width: 5, height: 5 }], ["path", { d: "M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" }]],
   search: [["circle", { cx: 11, cy: 11, r: 6.5 }], ["path", { d: "M16 16l4.5 4.5" }]],
@@ -33,7 +34,7 @@ const ICON = {
   check: [["path", { d: "M5 12.5l4.5 4.5L19 7.5" }]],
 };
 const icon = (k, cls = "wl-i") => s("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: cls }, (ICON[k] || ICON.dash).map(([t, a]) => s(t, a)));
-const ICON_OF = { "#/": "dash", "#/attacks": "attacks", "#/analysis": "analysis", "#/insights": "insights", "#/funde": "funde", "#/creds": "creds", "#/tarpit": "tarpit", "#/system": "system" };
+const ICON_OF = { "#/": "dash", "#/attacks": "attacks", "#/analysis": "analysis", "#/insights": "insights", "#/funde": "funde", "#/koeder": "koeder", "#/creds": "creds", "#/tarpit": "tarpit", "#/system": "system" };
 const NAV_HANDY = new Set(["#/", "#/attacks", "#/analysis", "#/funde"]); // auf dem Handy direkt in der Leiste, der Rest über „Mehr“
 
 const PANELS = { kpi: _("Kennzahlen"), ticker: _("Live-Ticker"), verlauf: _("Stufenverlauf"), laender: _("Top-Länder"), angreifer: _("Top-Angreifer"), funde: _("Funde") };

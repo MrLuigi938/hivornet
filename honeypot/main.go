@@ -68,8 +68,9 @@ func main() {
 	emDone := make(chan struct{})
 	go func() { em.Run(stop); close(emDone) }()
 
-	setLootSecret(token) // verfolgbare Köderdaten (lootcode.go)
-	setBaitSecret(token) // Köder-Zugangsdaten je Installation (bait.go)
+	// Bis der Hive den Köderschlüssel schickt (FetchConfig), gelten feste Köder aus dem Token (bait.go);
+	// die verfolgbaren Köderdaten (lures_loot.go) warten auf ihn.
+	setBaitSecret(token)
 	mgr := NewManager(em, bind, lowOffset)
 	mgr.Apply(base)
 	log.Printf("Hivornet Honeypot %s gestartet, Sensor %q, Hive %s", version, sensor, hiveURL)

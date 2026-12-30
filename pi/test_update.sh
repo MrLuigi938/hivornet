@@ -101,4 +101,54 @@ echo 0 >"$t/verify-rc"
 if run v0.8.0; then fail "Ersatzpaket eingespielt"; fi
 grep -q "Paket nicht entpackbar" "$ST" || { cat "$ST" "$t/out"; fail "nach gültiger Signatur nicht weiter geprüft"; }
 
+# Austausch der Programme mit einem echten Paket; systemctl, runuser und sleep sind Ersatz.
+mkdir -p "$t/neu"
+printf '#!/bin/sh\necho neu\n' >"$t/neu/hive"; cp "$t/neu/hive" "$t/neu/honeypot"
+printf 'v0.8.0\n' >"$t/neu/VERSION"
+(cd "$t/neu" && tar -czf "$rel/$pkg" hive honeypot VERSION)
+printf '%s  %s\n' "$(sha256sum <"$rel/$pkg" | cut -d' ' -f1)" "$pkg" >"$rel/SHA256SUMS"
+cat >"$t/bin/systemctl" <<EOS
+#!/bin/sh
+echo "\$*" >>"$t/dienste"
+[ "\$1" != is-active ] || exit \$(cat "$t/aktiv")
+exit 0
+EOS
+for c in runuser sleep; do printf '#!/bin/sh\nexit 0\n' >"$t/bin/$c"; done
+chmod +x "$t/bin/"*
+D="$t/root/opt/hivornet"
+printf '#!/bin/sh\n' >"$D/honeypot"
+cp "$D/hive" "$t/hive.alt"
+echo 0 >"$t/aktiv"
+
+# Speicher voll: cp nach $DEST scheitert. Nichts anhalten, nichts tauschen, Fehler melden.
+cat >"$t/bin/cp" <<EOS
+#!/bin/sh
+for a; do z=\$a; done
+case "\$z" in *honeypot.neu) exit 1;; esac
+exec /bin/cp "\$@"
+EOS
+chmod +x "$t/bin/cp"
+: >"$t/dienste"
+if run v0.8.0; then fail "voller Speicher als Erfolg gemeldet"; fi
+grep -q "Speicher voll" "$ST" || { cat "$ST" "$t/out"; fail "Grund fehlt"; }
+[ "$(cat "$D/VERSION")" = v0.7.0-beta.3 ] || fail "VERSION trotz Fehler geändert"
+cmp -s "$D/hive" "$t/hive.alt" || fail "Programm trotz Fehler getauscht"
+! grep -q stop "$t/dienste" || fail "Dienste angehalten"
+[ ! -e "$D/hive.neu" ] || fail "Rest liegen geblieben"
+rm "$t/bin/cp"
+
+# Neue Version stürzt ab: alles zurück, auch die Versionsnummer
+echo 1 >"$t/aktiv"
+if run v0.8.0; then fail "abgestürzte Version als Erfolg gemeldet"; fi
+grep -q "alte Version wiederhergestellt" "$ST" || { cat "$ST" "$t/out"; fail "Rückfall nicht gemeldet"; }
+[ "$(cat "$D/VERSION")" = v0.7.0-beta.3 ] || fail "VERSION nach dem Rückfall falsch"
+cmp -s "$D/hive" "$t/hive.alt" || fail "altes Programm nicht zurück"
+
+# Normalfall
+echo 0 >"$t/aktiv"
+run v0.8.0 || { cat "$ST" "$t/out"; fail "Update gescheitert"; }
+grep -q "Aktualisiert auf v0.8.0" "$ST" || fail "Erfolg nicht gemeldet"
+[ "$(cat "$D/VERSION")" = v0.8.0 ] || fail "VERSION nicht aktualisiert"
+cmp -s "$D/honeypot" "$t/neu/honeypot" || fail "Programm nicht getauscht"
+
 echo "hivornet-update: alle Prüfungen bestanden"

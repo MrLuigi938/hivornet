@@ -50,6 +50,9 @@ jobs:
           for f in FuzzReadRESP FuzzParseMySQLLogin FuzzReadLine FuzzHTTPRequestParsing FuzzTelnetReadLine FuzzRDP FuzzReadRFB FuzzUDPParsers FuzzB2Parsers FuzzProxyRequest FuzzMailCommand FuzzTDSLogin7 FuzzModbus FuzzS7 FuzzCodeCommands FuzzMCP FuzzNextPayload FuzzMongo; do
             go test -run='^$' -fuzz="^$f\$" -fuzztime=20s .
           done
+      - name: Kurzes Fuzzing (Hive)
+        if: matrix.module == 'hive'
+        run: go test -run='^$' -fuzz='^FuzzLootText$' -fuzztime=20s .
 
   scripts:
     name: Skripte und Dockerfiles

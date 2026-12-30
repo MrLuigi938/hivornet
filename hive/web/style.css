@@ -1015,7 +1015,7 @@ html:not([data-skin="rasterglas"]) .frage-knoepfe { display: flex; flex-wrap: wr
 .sprachen button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
 .sprachen button:hover { border-color: var(--text-2); }
 .sprachen button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
-.sprachwahl { align-self: center; margin-top: 8px; }
+.sprachwahl, .login .sprachwahl { align-self: center; width: auto; margin: 14px auto 0; }
 .login.setup form { max-width: 560px; gap: 14px; }
 .login.setup h1 { font-size: 24px; margin: 0; }
 .login.setup h1:focus { outline: none; }
@@ -1076,6 +1076,22 @@ html:not([data-skin="rasterglas"]) .frage-knoepfe { display: flex; flex-wrap: wr
 .notfallcodes code { font-size: 15px; }
 details.gruppe { border: 1px solid var(--border); border-radius: 10px; padding: 4px 14px; margin: 6px 0; }
 details.gruppe > summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
+
+/* ---------- Gestohlene Köder (koeder.js) ---------- */
+.kd-text { max-width: 78ch; margin: 0 0 16px; }
+.kd-liste { display: grid; gap: 10px; }
+.kd-spur { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius, 8px); }
+.kd-spur.benutzt { border-color: color-mix(in oklab, var(--critical) 45%, var(--border)); }
+.kd-wer, .kd-uses { min-width: 0; }
+.kd-was, .kd-ip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.kd-was { margin-bottom: 6px; }
+.kd-pfad { overflow-wrap: anywhere; }
+.kd-ua { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-uses { list-style: none; margin: 0; padding: 0; padding-inline: 18px 0; border-inline-start: 2px solid var(--border); display: grid; gap: 12px; align-content: start; }
+.kd-spur.benutzt .kd-uses { border-inline-start-color: var(--critical); }
+.kd-leer { align-self: center; }
+.kd-mehr { margin-top: 12px; text-align: center; }
+@media (max-width: 760px) { .kd-spur { grid-template-columns: minmax(0, 1fr); gap: 12px 0; } }
 
 /* ---------- Schreibrichtung rechts nach links (Arabisch) ----------
    Abstände und Ränder stehen oben richtungsabhängig (inline-start/-end). Technisches bleibt links nach rechts:

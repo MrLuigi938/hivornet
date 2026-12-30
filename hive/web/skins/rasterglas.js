@@ -116,12 +116,13 @@ function grundStart(optionen) {
   document.addEventListener("rg-personal", aufPersonal);
 }
 
-// Punktmuster für die Weltkarte: Länder bestehen aus Punkten, je Angriffsstufe ein Muster (Kartenkoordinaten in Grad).
+// Muster für die Weltkarte: gefüllte Landfläche mit Punkten darauf, je Angriffsstufe ein Muster (Kartenkoordinaten in Grad).
 function kartenMuster() {
   if (document.getElementById("hv-muster")) return null;
   const defs = s("defs", null, [0, 1, 2, 3, 4, 5].map((k) =>
     s("pattern", { id: "hv-p" + k, width: 3, height: 3, patternUnits: "userSpaceOnUse" },
-      s("circle", { class: "hv-p hv-p" + k, cx: 1.5, cy: 1.5, r: k ? 0.75 : 0.6 }))));
+      s("rect", { class: "hv-f" + k, x: -0.1, y: -0.1, width: 3.2, height: 3.2 }), // etwas größer, sonst sieht man Nähte
+      s("circle", { class: "hv-p hv-p" + k, cx: 1.5, cy: 1.5, r: 0.55 }))));
   return s("svg", { id: "hv-muster", class: "hv-muster", width: 0, height: 0, "aria-hidden": "true", focusable: "false" }, defs);
 }
 
@@ -180,7 +181,7 @@ async function zustand() {
 
 // ---------- Einhängepunkt: Rahmen ----------
 const UNTEN = [["#/", _("Start"), "haus"], ["#/attacks", _("Angriffe"), "schild"], ["#/funde", _("Funde"), "fund"], ["#/system", _("System"), "chip"]];
-const ICONS = { "#/analysis": "balken", "#/insights": "licht", "#/creds": "schluessel", "#/tarpit": "uhr" };
+const ICONS = { "#/analysis": "balken", "#/insights": "licht", "#/creds": "schluessel", "#/koeder": "blatt", "#/tarpit": "uhr" };
 
 export function shell(app, teile) {
   cleanup();

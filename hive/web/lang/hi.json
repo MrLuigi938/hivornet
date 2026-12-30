@@ -361,7 +361,6 @@
   "Scan": "स्कैन",
   "Login ok": "लॉगिन ok",
   "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).": "लगातार ब्रूट-फ़ोर्स: लंबे समय तक बहुत सारे लॉगिन, आमतौर पर एक ही क्लाइंट से। पहचान होने के बाद Hive विफल लॉगिन और कनेक्शन सिर्फ़ इकट्ठा करके सहेजता है; हर संयोजन की गिनती, स्वीकृत लॉगिन और उसके बाद का सब कुछ पूरा रहता है (सेटिंग्स → हनीपॉट → लगातार ब्रूट-फ़ोर्स)।",
-  "Gehört vermutlich mit {0} weiteren IP{1} zusammen: {2}": "शायद {0} अन्य IP{1} के साथ जुड़ा है: {2}",
   "Gruppe · {0} IPs": "समूह · {0} IP",
   "keine Drossel eingestellt": "कोई गति-सीमा सेट नहीं",
   "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.": "गति-सीमा सेटिंग्स → हनीपॉट → लगातार ब्रूट-फ़ोर्स में चालू की जा सकती है।",
@@ -729,7 +728,6 @@
   "Noch keine festgehaltenen Verbindungen.": "अभी कोई फँसाया गया कनेक्शन नहीं।",
   "Wie lange Scanner hängen bleiben": "स्कैनर कितनी देर अटके रहते हैं",
   "Verteilung der Haltedauer. Ganz rechts: Programme ohne Zeitlimit.": "फँसे रहने की अवधि का वितरण। सबसे दाईं ओर: बिना समय-सीमा वाले प्रोग्राम।",
-  "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))": "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))",
   "Im Tarpit-Modus bekommen Angreifer extrem langsam endlose Daten. Jede Sekunde hier ist Zeit, in der ihr Scanner nichts anderes angreift.": "टारपिट मोड में हमलावरों को बेहद धीरे-धीरे कभी न खत्म होने वाला डेटा मिलता है। यहाँ बीता हर सेकंड वह समय है जिसमें उनका स्कैनर किसी और पर हमला नहीं करता।",
   "Am längsten festgehalten": "सबसे देर तक फँसे",
   "Verb.": "कने.",
@@ -894,7 +892,6 @@
   "Welche Sprache möchtest du?": "आप कौन-सी भाषा चाहेंगे?",
   "Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung.": "यह इंटरफ़ेस, सूचनाओं और रिपोर्ट पर लागू होती है। आप इसे कभी भी सेटिंग्स → दिखावट में बदल सकते हैं।",
   "Passwort festlegen": "पासवर्ड तय करें",
-  "Damit meldest du dich künftig an. Der Benutzername ist „admin“.": "आगे से आप इसी से साइन इन करेंगे। उपयोगकर्ता नाम “admin” है।",
   "Passwort (10 bis 72 Zeichen)": "पासवर्ड (10 से 72 अक्षर)",
   "Passwort wiederholen": "पासवर्ड दोहराएँ",
   "Das Passwort braucht mindestens 10 Zeichen.": "पासवर्ड में कम से कम 10 अक्षर होने चाहिए।",
@@ -946,7 +943,6 @@
   "Angriffskette": "हमले की शृंखला",
   "Keine Ereignisse.": "कोई घटना नहीं।",
   "Angriffskette als frei beweglicher Graph": "हमले की शृंखला, घुमाने-फिराने लायक ग्राफ़ के रूप में",
-  "translate({0},{1}) scale({2})": "translate({0},{1}) scale({2})",
   "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.": "विवरण और कनेक्शन देखने के लिए किसी बबल पर क्लिक करें।",
   "bis {0}": "{0} तक",
   "MITRE ATT&CK:": "MITRE ATT&CK:",
@@ -1058,7 +1054,6 @@
   "{0} harmlos oder unklar": "{0} हानिरहित या अस्पष्ट",
   "an URLhaus": "URLhaus को",
   "{0} wartet": "{0} प्रतीक्षा में",
-  "{0} Probe": "{0} ट्रायल",
   "gesendet": "भेजा गया",
   "{0} abgelehnt": "{0} अस्वीकृत",
   "keine Ablehnung": "कोई अस्वीकृति नहीं",
@@ -1218,11 +1213,9 @@
   "Hex-Ansicht (erste {0} Byte)": "Hex दृश्य (पहले {0} बाइट)",
   "Die Datei liegt nicht (mehr) vor; bekannt sind nur Hash und Herkunft.": "फ़ाइल (अब) उपलब्ध नहीं है; सिर्फ़ हैश और स्रोत ज्ञात हैं।",
   "Ein Skript ({0})": "एक स्क्रिप्ट ({0})",
-  "Ein {0}": "एक {0}",
   "für {0}": "{0} के लिए",
   "gepackt mit {0}": "{0} से पैक किया गया",
   "statisch gelinkt (läuft ohne Bibliotheken, typisch für Botnetze auf Routern)": "स्टैटिक लिंक्ड (लाइब्रेरी के बिना चलता है, राउटर वाले बॉटनेट में आम)",
-  "Es enthält {0} weitere Adresse{1}; {2} davon hat der Hive geholt.": "इसमें {0} और पते{1} हैं; उनमें से {2} Hive ने डाउनलोड किए।",
   "Mining-Pool bzw. Wallet deuten auf einen Krypto-Miner.": "माइनिंग पूल या वॉलेट से क्रिप्टो माइनर का संकेत मिलता है।",
   "Eingebettete IP-Adressen: {0}.": "अंदर लिखे IP पते: {0}।",
   "Geladen von {0} in {1}.": "{0} द्वारा {1} में डाउनलोड की गई।",
@@ -1457,7 +1450,6 @@
   "ein Namensteil darf höchstens 63 Zeichen haben": "नाम के एक हिस्से में अधिकतम 63 अक्षर हो सकते हैं",
   "kein Bindestrich am Anfang oder Ende": "शुरू या अंत में हाइफ़न नहीं",
   "und": "और",
-  "{0} {1} zuletzt ~{2} pro Woche": "{0} से हाल में हर हफ़्ते ~{2} {1}",
   "Profil": "प्रोफ़ाइल",
   "Hostname": "होस्टनेम",
   "So heißt kein echtes Gerät: {0}. Erlaubt sind Buchstaben, Ziffern und Bindestrich (je Teil höchstens 63 Zeichen, kein Bindestrich am Anfang oder Ende).": "किसी असली डिवाइस का ऐसा नाम नहीं होता: {0}। अक्षर, अंक और हाइफ़न की अनुमति है (हर हिस्से में अधिकतम 63 अक्षर, शुरू या अंत में हाइफ़न नहीं)।",
@@ -1833,7 +1825,6 @@
   "Verknüpfung mit dem Anmeldedienst lösen?": "साइन-इन सेवा से लिंक हटाएँ?",
   "Danach meldest du dich nur noch mit Passwort an.": "उसके बाद आप सिर्फ़ पासवर्ड से साइन इन करेंगे।",
   "Verknüpfung lösen": "लिंक हटाएँ",
-  "verknüpfen": "जोड़ें",
   "Mit SSO verknüpfen": "SSO से जोड़ें",
   "Der Hive hat keine Adresse des Anbieters geliefert.": "Hive ने प्रदाता का कोई पता नहीं दिया।",
   "Dein Passwort": "आपका पासवर्ड",
@@ -2276,7 +2267,6 @@
   "Weitere Seiten": "अन्य पेज",
   "Theme wechseln": "थीम बदलें",
   "Benutzer {0}, Menü Mehr": "उपयोगकर्ता {0}, “और” मेनू",
-  "{0}, viewport-fit=cover": "{0}, viewport-fit=cover",
   "Noch nichts im Zeitraum.": "इस अवधि में अभी कुछ नहीं।",
   "Angriffe im Zeitraum nach Stufe": "अवधि के हमले स्तर के अनुसार",
   "Seit deinem letzten Besuch": "आपकी पिछली विज़िट के बाद से",
@@ -2386,7 +2376,6 @@
   "Terminal-Farbe": "टर्मिनल रंग",
   "CRT-Effekt: feines Zeilenraster und leichtes Glühen": "CRT प्रभाव: बारीक पंक्ति जाली और हल्की चमक",
   "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.": "कमांड लाइन (/farbe, /crt) और F व C कुंजियों से भी। सिस्टम में “गति कम करें” हो तो टिमटिमाना और चमकना बंद रहता है।",
-  "{0} Tag{1}": "{0} दिन{1}",
   "{0} Min": "{0} मिनट",
   "→ Alle Angriffe": "→ सभी हमले",
   "Live-Feed": "लाइव फ़ीड",
@@ -2427,7 +2416,6 @@
   "Bereich": "पैनल",
   "Seite, Land, IP oder Kartenausschnitt …": "पेज, देश, IP या मानचित्र का हिस्सा …",
   "Suchen": "खोजें",
-  "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig.": "कुछ नहीं मिला। देश जर्मन में या कोड (DE) से लिखें, IP पूरा।",
   "Befehlspalette": "कमांड पैलेट",
   "wählen": "चुनें",
   "Enter": "Enter",
@@ -2473,7 +2461,48 @@
   "Anordnung zurückgesetzt.": "सजावट रीसेट हो गई।",
   "{0}: {1} angedockt.": "{0}: {1} डॉक किया गया।",
   "{0}: Platz {1} von {2}.": "{0}: {2} में से स्थान {1}।",
-  "{0} {1} angedockt.": "{0} {1} डॉक किया गया।"
+  "{0} {1} angedockt.": "{0} {1} डॉक किया गया।",
+  "Gestohlene Köder": "चोरी हुआ चारा",
+  "Gehört vermutlich zu einer Gruppe von {0} IPs: {1}": "शायद {0} IP के एक समूह का हिस्सा है: {1}",
+  "Damit meldest du dich künftig an. Der Benutzername ist „{0}“.": "आगे से आप इसी से साइन इन करेंगे। उपयोगकर्ता नाम “{0}” है।",
+  "nein": "नहीं",
+  "Probelauf": "परीक्षण मोड",
+  "{0} im Probelauf": "{0} परीक्षण मोड में",
+  "Dateityp {0}": "फ़ाइल प्रकार {0}",
+  "Es enthält {0}; {1} davon hat der Hive geholt.": "इसमें {0} हैं; इनमें से {1} Hive ने डाउनलोड की हैं।",
+  "Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.": "मनगढ़ंत क्रेडेंशियल वाली फ़ाइल किसने ली और बाद में किसने उनका इस्तेमाल किया।",
+  "SSH-Schlüssel": "SSH कुंजी",
+  "Datensicherung": "बैकअप",
+  "Anfrage oder Befehl": "अनुरोध या कमांड",
+  "Verwaltungsseite geöffnet": "प्रशासन पेज खोला गया",
+  "SSH-Schlüssel angeboten": "SSH कुंजी पेश की गई",
+  "Gestohlen {0}": "चोरी {0}",
+  "andere Adresse": "दूसरा पता",
+  "{0} nach dem Diebstahl": "चोरी के {0} बाद",
+  "Benutzt von": "इस्तेमाल किया",
+  "Bisher nicht benutzt": "अब तक इस्तेमाल नहीं हुआ",
+  "Auswahl": "चयन",
+  "Nur benutzte": "केवल इस्तेमाल हुए",
+  "Gestohlen": "चोरी हुए",
+  "Davon benutzt": "इनमें से इस्तेमाल हुए",
+  "Zugangsdaten hier wieder aufgetaucht": "क्रेडेंशियल यहाँ फिर दिखे",
+  "Weitergegeben": "आगे दिए गए",
+  "von einer anderen Adresse benutzt": "किसी दूसरे पते से इस्तेमाल हुए",
+  "Datensicherungen": "बैकअप",
+  "Abrufe, die nie fertig werden": "डाउनलोड जो कभी पूरे नहीं होते",
+  "Noch hat niemand gestohlene Daten benutzt. Manche kommen erst nach Tagen oder Wochen zurück.": "अब तक किसी ने चोरी का डेटा इस्तेमाल नहीं किया। कुछ दिनों या हफ़्तों बाद ही वापस आते हैं।",
+  "Noch hat niemand eine Köderdatei geholt. Zum Ausprobieren im Browser /.env am Honeypot-Port öffnen.": "अब तक किसी ने चारा फ़ाइल नहीं ली। आज़माने के लिए ब्राउज़र में हनीपॉट पोर्ट पर /.env खोलें।",
+  "Ältere anzeigen": "पुराने दिखाएँ",
+  "Der Honeypot gibt Bots, was sie suchen: Dateien wie .env mit erfundenen Zugangsdaten. Jeder Abruf bekommt eigene Werte. Tauchen sie später am Honeypot auf, siehst du hier, wer sie gestohlen und wer sie benutzt hat. Werden sie nur woanders ausprobiert, erfährt Hivornet davon nichts.": "हनीपॉट बॉट्स को वही देता है जो वे खोजते हैं: .env जैसी फ़ाइलें, जिनमें मनगढ़ंत क्रेडेंशियल होते हैं। हर डाउनलोड को अलग मान मिलते हैं। अगर वे बाद में हनीपॉट पर दिखें, तो यहाँ पता चलता है कि किसने चुराया और किसने इस्तेमाल किया। अगर वे केवल कहीं और आज़माए जाएँ, तो Hivornet को इसका पता नहीं चलता।",
+  "Köder einstellen": "चारा सेट करें",
+  "Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.": "आपका हनीपॉट मनगढ़ंत क्रेडेंशियल वाली फ़ाइलें रखता है। यहाँ दिखता है कि उन्हें किसने लिया और बाद में किसने इस्तेमाल किया।",
+  "Zuletzt über {0}: ~{1} pro Woche": "हाल में {0} के ज़रिए: ~{1} प्रति सप्ताह",
+  "Nur gestohlene Zugangsdaten": "केवल चोरी हुए क्रेडेंशियल",
+  "Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit.": "“चोरी हुए क्रेडेंशियल” चारा पता लगाए जा सकने वाले मानों वाली .env फ़ाइलें, हर फ़ोल्डर पर 7 से 12 सेकंड के इंतज़ार वाला /backup/ फ़ोल्डर, कभी पूरे न होने वाले बैकअप और प्रशासन पेज /admin देता है। राउटर, कैमरा और स्मार्ट होम प्रोफ़ाइल को छोड़कर यह हमेशा चालू रहता है।",
+  "links": "बाएँ",
+  "oben": "ऊपर",
+  "rechts": "दाएँ",
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "कुछ नहीं मिला। देश नाम या कोड (DE) से, IP पूरे लिखें।"
  },
  "plural": {
   "Ereignis|Ereignisse": {
@@ -2568,10 +2597,6 @@
    "one": "पोर्ट पर कोई कनेक्शन नहीं आ रहा",
    "other": "पोर्ट पर कोई कनेक्शन नहीं आ रहा"
   },
-  "brachte|brachten": {
-   "one": "आए",
-   "other": "आए"
-  },
   "Land|Ländern": {
    "one": "देश",
    "other": "देशों"
@@ -2583,6 +2608,14 @@
   "Monat|Monate": {
    "one": "महीना",
    "other": "महीने"
+  },
+  "weitere Adresse|weitere Adressen": {
+   "one": "और पता",
+   "other": "और पते"
+  },
+  "Abruf|Abrufe": {
+   "one": "डाउनलोड",
+   "other": "डाउनलोड"
   }
  },
  "server": {
@@ -3745,6 +3778,11 @@
   "Muster": "पैटर्न",
   "Bekannte Lücken": "ज्ञात खामियाँ",
   "An AbuseIPDB gemeldet: {0}": "AbuseIPDB को रिपोर्ट किए: {0}",
-  "Hivornet: Wochenbericht": "Hivornet: साप्ताहिक रिपोर्ट"
+  "Hivornet: Wochenbericht": "Hivornet: साप्ताहिक रिपोर्ट",
+  "Anmeldung ohne Verschlüsselung abgelehnt": "बिना एन्क्रिप्शन के साइन इन अस्वीकार किया गया",
+  "unerwartete Rückfrage bei der Anmeldung": "साइन इन के दौरान अनपेक्षित पूछताछ",
+  "Gestohlene Köderdaten benutzt": "चोरी हुआ चारा डेटा इस्तेमाल हुआ",
+  "Gestohlen am {0} von {1} ({2})\nBenutzt an {3}, Port {4}, von {5}": "{0} को {1} ने चुराया ({2})\n{3}, पोर्ट {4} पर {5} ने इस्तेमाल किया",
+  "gestohlene Köder: {0}": "चोरी हुआ चारा: {0}"
  }
 }

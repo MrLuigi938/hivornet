@@ -10,7 +10,7 @@
 // Wie überall: nur h() und Textknoten, nie HTML aus Zeichenketten.
 import { LOCALE, SPRACHEN, _, eigeneSprache, mehrzahl, setzeSprache, sprache } from "./i18n.js";
 import { sprachKacheln } from "./einrichtung.js";
-import { h, s, mount, api, frage, fmtNum, fmtBytes, fmtDateTime, relTime, store, panels, hinweis, plural } from "./dom.js";
+import { h, s, mount, api, frage, fmtNum, fmtBytes, fmtDateTime, relTime, store, panels, hinweis, plural, lokal } from "./dom.js";
 import { svcName } from "./charts.js";
 import { state, header, card, route, MODE_NAME } from "./app.js";
 import { forgetHome } from "./extra.js";
@@ -480,7 +480,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
         h("button", { type: "button", class: "btn small", onclick: () => { hostIn.value = sug; checkHost(); sec.markDirty(); } }, _("Übernehmen"))] : null));
   };
   // Köder des Web-Honeypots (honeypot/lures.go); eine eigene Liste aus der YAML-Datei bleibt erhalten
-  const lureOpts = { "": _("Passend zum Profil"), all: _("Alle"), "ai-apps,nextjs": _("Nur Next.js und KI-Anwendungen"), iis: _("Nur Microsoft IIS (ganzer Webserver)"), off: _("Aus") };
+  const lureOpts = { "": _("Passend zum Profil"), all: _("Alle"), loot: _("Nur gestohlene Zugangsdaten"), "ai-apps,nextjs": _("Nur Next.js und KI-Anwendungen"), iis: _("Nur Microsoft IIS (ganzer Webserver)"), off: _("Aus") };
   if (saved.lures && !(saved.lures in lureOpts)) lureOpts[saved.lures] = _("Eigene Auswahl: ") + saved.lures;
   const lureSel = h("select", { "aria-label": _("Köder") },
     Object.keys(lureOpts).map((k) => h("option", { value: k, selected: (saved.lures || "") === k }, lureOpts[k])));
@@ -533,7 +533,7 @@ function profileCard(s, saved, saveCfg, ports, byPort = new Map()) {
   row(_("Hostname"), h("div", null, hostIn, hostHint),
     _("Erscheint in Login-Seiten, Bannern, Zertifikaten sowie Docker- und Redis-Antworten und geht mit den Befehlen an den Anbieter des Sprachmodells, falls die KI-Antworten eingeschaltet sind. ") +
     _("Ein unauffälliger Name wie „web01“ oder „nas-backup01“ wirkt echt; ungültige oder seltsame Namen verraten den Honeypot. Bitte keine echten Personennamen oder Hinweise auf dich verwenden.")),
-  row(_("Köder"), lureSel, _("Glaubwürdige Seiten für oft angegriffene Produkte (FortiGate, Ivanti, Cisco ASA, Hikvision, ONVIF, Tomcat, Jira, Keycloak, Next.js mit der Lücke React2Shell, KI-Werkzeuge wie Langflow, ComfyUI und n8n sowie Microsoft IIS mit den Lücken NemesIIS und CVE-2026-105519). Passend zum Profil: Kamera zeigt Hikvision und ONVIF, Server zeigen Tomcat und Java-Anwendungen, der Entwicklungsserver auch Next.js und KI-Werkzeuge. „Nur Microsoft IIS“ lässt den ganzen Webserver wie einen ungepatchten Windows-IIS antworten.")),
+  row(_("Köder"), lureSel, [_("Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit. "), h("a", { href: "#/koeder" }, _("Gestohlene Köder")), h("br"), _("Glaubwürdige Seiten für oft angegriffene Produkte (FortiGate, Ivanti, Cisco ASA, Hikvision, ONVIF, Tomcat, Jira, Keycloak, Next.js mit der Lücke React2Shell, KI-Werkzeuge wie Langflow, ComfyUI und n8n sowie Microsoft IIS mit den Lücken NemesIIS und CVE-2026-105519). Passend zum Profil: Kamera zeigt Hikvision und ONVIF, Server zeigen Tomcat und Java-Anwendungen, der Entwicklungsserver auch Next.js und KI-Werkzeuge. „Nur Microsoft IIS“ lässt den ganzen Webserver wie einen ungepatchten Windows-IIS antworten.")]),
   applyRow, preview, impact);
   show();
   checkHost();
@@ -947,7 +947,7 @@ async function tabWeitergabe() {
 // ---------- Weitergabe an die Community (hive/share.go, samplecollect.go, dshield.go) ----------
 // Je Dienst ein Bereich mit eigenem Speichern; Protokolle aus /api/share/status.
 
-const SHARE_ST = { ok: [_("gesendet"), "ok"], dry: [_("Probe"), ""], error: [_("Fehler"), "err"], known: [_("bekannt"), "ok"], skipped: [_("übersprungen"), ""] };
+const SHARE_ST = { ok: [_("gesendet"), "ok"], dry: [_("Probelauf"), ""], error: [_("Fehler"), "err"], known: [_("bekannt"), "ok"], skipped: [_("übersprungen"), ""] };
 
 // shareLog: Stand eines Dienstes (Zähler, Pause, letzter Fehler) und Reiter für Protokoll,
 // Warteliste (Verzögerung, hive/delay.go) und weitere (extra, vorn).
@@ -957,7 +957,7 @@ function shareLog(ch, subjectLabel, okText, extra = []) {
   return h("div", null,
     h("p", { class: "muted" }, _`Letzte 24 Stunden: ${fmtNum(ch.ok_24h)} ${okText}`,
       ch.last_run ? _` · zuletzt geprüft ${new Date(ch.last_run).toLocaleTimeString(LOCALE)}` : ""),
-    ch.pause_until ? h("div", { class: "msg warn" }, _("Pausiert bis ") + new Date(ch.pause_until).toLocaleString(LOCALE) + ".") : null,
+    ch.pause_until ? h("div", { class: "msg warn" }, _("Pausiert bis ") + lokal(ch.pause_until) + ".") : null,
     ch.last_error ? h("div", { class: "msg err" }, _("Letzter Fehler: ") + ch.last_error) : null,
     panels([...extra,
       { label: _("Protokoll"), count: ch.log.length, tone: errs ? "err" : "", body: () => shareLogTable(ch, subjectLabel) },
@@ -973,7 +973,7 @@ function waitTable(list, subjectLabel) {
     h("thead", null, h("tr", null, [subjectLabel, _("Gemeldet ab"), _("Hinweis")].map((t) => h("th", null, t)))),
     h("tbody", null, list.map((w) => h("tr", null,
       h("td", { class: "mono", style: { wordBreak: "break-all" } }, IP_RE.test(w.subject) ? h("a", { href: "#/attacker/" + encodeURIComponent(w.subject) }, w.subject) : w.subject),
-      h("td", { class: "num" }, new Date(w.until).toLocaleString(LOCALE)),
+      h("td", { class: "num" }, lokal(w.until)),
       h("td", null, w.detail || ""))))));
 }
 
@@ -984,7 +984,7 @@ function shareLogTable(ch, subjectLabel) {
       h("tbody", null, ch.log.slice(0, 50).map((e) => {
         const [label, cls] = SHARE_ST[e.status] || [e.status, ""];
         return h("tr", null,
-          h("td", { class: "num" }, new Date(e.time).toLocaleString(LOCALE)),
+          h("td", { class: "num" }, lokal(e.time)),
           h("td", { class: "mono", style: { wordBreak: "break-all" } }, e.subject),
           h("td", null, h("span", { class: "badge " + cls }, label)),
           h("td", null, e.error || e.detail || ""));
@@ -999,7 +999,7 @@ function skippedTable(list) {
   return h("div", null, intro, h("div", { class: "tablewrap" }, h("table", null,
     h("thead", null, h("tr", null, [_("Zeit"), _("Adresse"), _("Grund")].map((t) => h("th", null, t)))),
     h("tbody", null, list.map((s) => h("tr", null,
-      h("td", { class: "num" }, new Date(s.time).toLocaleString(LOCALE)),
+      h("td", { class: "num" }, lokal(s.time)),
       h("td", { class: "mono", style: { wordBreak: "break-all" } }, s.url),
       h("td", null, s.reason)))))));
 }
@@ -1012,12 +1012,12 @@ function quarantineTable(q) {
     h("div", { class: "tablewrap" }, h("table", null,
       h("thead", null, h("tr", null, [_("Geholt"), "SHA-256", _("Typ"), _("Größe"), _("Server"), _("MalwareBazaar")].map((t) => h("th", null, t)))),
       h("tbody", null, q.files.map((f) => h("tr", null,
-        h("td", { class: "num" }, new Date(f.time).toLocaleString(LOCALE)),
+        h("td", { class: "num" }, lokal(f.time)),
         h("td", { class: "mono", style: { wordBreak: "break-all" } }, f.sha256),
         h("td", null, [f.type, f.arch].filter(Boolean).join(", ") || "–"),
         h("td", { class: "num" }, fmtBytes(f.size)),
         h("td", { class: "mono" }, f.host || "–"),
-        h("td", null, ({ ok: _("hochgeladen"), known: _("bekannt"), dry: _("Probe"), skipped: _("nicht hochgeladen") })[f.bazaar] || "–")))))));
+        h("td", null, ({ ok: _("hochgeladen"), known: _("bekannt"), dry: _("Probelauf"), skipped: _("nicht hochgeladen") })[f.bazaar] || "–")))))));
 }
 
 async function shareCards(ex) {
@@ -1133,13 +1133,13 @@ async function abuseLogBox() {
     h("p", { class: "muted" }, _`Letzte 24 Stunden gemeldet: ${fmtNum(d.sent_24h)}`,
       d.remaining >= 0 ? _` · Kontingent bei AbuseIPDB: noch ${fmtNum(d.remaining)} von ${fmtNum(d.limit)}` : "",
       d.last_run ? _` · zuletzt geprüft ${new Date(d.last_run).toLocaleTimeString(LOCALE)}` : ""),
-    d.pause_until ? h("div", { class: "msg warn" }, _("Pausiert bis ") + new Date(d.pause_until).toLocaleString(LOCALE) + _(" (Kontingent erschöpft).")) : null,
+    d.pause_until ? h("div", { class: "msg warn" }, _("Pausiert bis ") + lokal(d.pause_until) + _(" (Kontingent erschöpft).")) : null,
     d.last_error ? h("div", { class: "msg err" }, _("Letzter Fehler: ") + d.last_error) : null,
     panels([
       { label: _("Protokoll"), count: d.log.length, tone: d.log.some((e) => e.status === "error") ? "err" : "", body: () => d.log.length ? h("div", { class: "tablewrap" }, h("table", null,
         h("thead", null, h("tr", null, [_("Zeit"), "IP", _("Status"), _("Kategorien"), _("Kommentar")].map((t) => h("th", null, t)))),
         h("tbody", null, d.log.slice(0, 50).map((e) => h("tr", null,
-          h("td", { class: "num" }, new Date(e.time).toLocaleString(LOCALE)),
+          h("td", { class: "num" }, lokal(e.time)),
           h("td", null, h("a", { class: "mono", href: "#/attacker/" + encodeURIComponent(e.ip) }, e.ip)),
           h("td", null, h("span", { class: "badge " + (e.status === "ok" ? "ok" : e.status === "error" ? "err" : ""), title: e.error || "" }, st[e.status] || e.status)),
           h("td", null, (e.categories || []).map((c) => ABUSE_CAT[c] || c).join(", ")),

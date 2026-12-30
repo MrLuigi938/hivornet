@@ -361,7 +361,6 @@
   "Scan": "Scan",
   "Login ok": "Login OK",
   "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).": "Brute force continu : un très grand nombre de logins sur une longue durée, le plus souvent avec le même client. Dès sa détection, le Hive n’enregistre plus les logins échoués et les connexions que de façon groupée ; les compteurs par combinaison, les logins acceptés et tout ce qui suit restent complets (Paramètres → Honeypot → Brute force continu).",
-  "Gehört vermutlich mit {0} weiteren IP{1} zusammen: {2}": "Appartient probablement au même ensemble que {0} autre{1} IP{1} : {2}",
   "Gruppe · {0} IPs": "Groupe · {0} IP",
   "keine Drossel eingestellt": "aucun bridage réglé",
   "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.": "Le bridage s’active sous Paramètres → Honeypot → Brute force continu.",
@@ -729,7 +728,6 @@
   "Noch keine festgehaltenen Verbindungen.": "Pas encore de connexions retenues.",
   "Wie lange Scanner hängen bleiben": "Combien de temps les scanners restent coincés",
   "Verteilung der Haltedauer. Ganz rechts: Programme ohne Zeitlimit.": "Répartition des durées de rétention. Tout à droite : les programmes sans limite de temps.",
-  "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))": "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))",
   "Im Tarpit-Modus bekommen Angreifer extrem langsam endlose Daten. Jede Sekunde hier ist Zeit, in der ihr Scanner nichts anderes angreift.": "En mode Tarpit, les attaquants reçoivent des données sans fin, extrêmement lentement. Chaque seconde ici est du temps pendant lequel leur scanner n’attaque rien d’autre.",
   "Am längsten festgehalten": "Retenus le plus longtemps",
   "Verb.": "Conn.",
@@ -894,7 +892,6 @@
   "Welche Sprache möchtest du?": "Quelle langue souhaitez-vous ?",
   "Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung.": "Elle s’applique à l’interface, aux notifications et aux rapports. Vous pouvez la changer à tout moment sous Paramètres → Affichage.",
   "Passwort festlegen": "Définir le mot de passe",
-  "Damit meldest du dich künftig an. Der Benutzername ist „admin“.": "Il vous servira à vous connecter désormais. Le nom d’utilisateur est « admin ».",
   "Passwort (10 bis 72 Zeichen)": "Mot de passe (10 à 72 caractères)",
   "Passwort wiederholen": "Répétez le mot de passe",
   "Das Passwort braucht mindestens 10 Zeichen.": "Le mot de passe doit comporter au moins 10 caractères.",
@@ -946,7 +943,6 @@
   "Angriffskette": "Chaîne d’attaque",
   "Keine Ereignisse.": "Aucun événement.",
   "Angriffskette als frei beweglicher Graph": "Chaîne d’attaque sous forme de graphe à déplacement libre",
-  "translate({0},{1}) scale({2})": "translate({0},{1}) scale({2})",
   "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.": "Cliquez sur une bulle pour voir les détails et les liens.",
   "bis {0}": "jusqu’au {0}",
   "MITRE ATT&CK:": "MITRE ATT&CK :",
@@ -1058,7 +1054,6 @@
   "{0} harmlos oder unklar": "{0} inoffensifs ou incertains",
   "an URLhaus": "vers URLhaus",
   "{0} wartet": "{0} en attente",
-  "{0} Probe": "{0} essai",
   "gesendet": "envoyé",
   "{0} abgelehnt": "{0} refusés",
   "keine Ablehnung": "aucun refus",
@@ -1218,11 +1213,9 @@
   "Hex-Ansicht (erste {0} Byte)": "Vue hexadécimale ({0} premiers octets)",
   "Die Datei liegt nicht (mehr) vor; bekannt sind nur Hash und Herkunft.": "Le fichier n’est pas (ou plus) présent ; seuls le hachage et l’origine sont connus.",
   "Ein Skript ({0})": "Un script ({0})",
-  "Ein {0}": "Un {0}",
   "für {0}": "pour {0}",
   "gepackt mit {0}": "compressé avec {0}",
   "statisch gelinkt (läuft ohne Bibliotheken, typisch für Botnetze auf Routern)": "lié statiquement (fonctionne sans bibliothèques, typique des botnets sur routeurs)",
-  "Es enthält {0} weitere Adresse{1}; {2} davon hat der Hive geholt.": "Il contient {0} autre(s) adresse{1} ; le Hive en a récupéré {2}.",
   "Mining-Pool bzw. Wallet deuten auf einen Krypto-Miner.": "Un pool de minage ou un wallet indiquent un mineur de cryptomonnaie.",
   "Eingebettete IP-Adressen: {0}.": "Adresses IP intégrées : {0}.",
   "Geladen von {0} in {1}.": "Chargé par {0} en {1}.",
@@ -1457,7 +1450,6 @@
   "ein Namensteil darf höchstens 63 Zeichen haben": "une partie de nom ne doit pas dépasser 63 caractères",
   "kein Bindestrich am Anfang oder Ende": "pas de trait d’union au début ou à la fin",
   "und": "et",
-  "{0} {1} zuletzt ~{2} pro Woche": "{0} {1} dernièrement ~{2} par semaine",
   "Profil": "Profil",
   "Hostname": "Nom d’hôte",
   "So heißt kein echtes Gerät: {0}. Erlaubt sind Buchstaben, Ziffern und Bindestrich (je Teil höchstens 63 Zeichen, kein Bindestrich am Anfang oder Ende).": "Aucun vrai appareil ne s’appelle ainsi : {0}. Sont autorisés lettres, chiffres et trait d’union (63 caractères au maximum par partie, pas de trait d’union au début ou à la fin).",
@@ -1833,7 +1825,6 @@
   "Verknüpfung mit dem Anmeldedienst lösen?": "Dissocier du service d’authentification ?",
   "Danach meldest du dich nur noch mit Passwort an.": "Ensuite, vous ne vous connecterez plus qu’avec le mot de passe.",
   "Verknüpfung lösen": "Dissocier",
-  "verknüpfen": "associer",
   "Mit SSO verknüpfen": "Associer au SSO",
   "Der Hive hat keine Adresse des Anbieters geliefert.": "Le Hive n’a pas fourni d’adresse du fournisseur.",
   "Dein Passwort": "Votre mot de passe",
@@ -2276,7 +2267,6 @@
   "Weitere Seiten": "Autres pages",
   "Theme wechseln": "Changer de thème",
   "Benutzer {0}, Menü Mehr": "Utilisateur {0}, menu Plus",
-  "{0}, viewport-fit=cover": "{0}, viewport-fit=cover",
   "Noch nichts im Zeitraum.": "Encore rien sur la période.",
   "Angriffe im Zeitraum nach Stufe": "Attaques sur la période par niveau",
   "Seit deinem letzten Besuch": "Depuis votre dernière visite",
@@ -2386,7 +2376,6 @@
   "Terminal-Farbe": "Couleur du terminal",
   "CRT-Effekt: feines Zeilenraster und leichtes Glühen": "Effet CRT : fines lignes de balayage et légère lueur",
   "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.": "Aussi via la ligne de commande (/farbe, /crt) et les touches F et C. Si le système impose « réduire les animations », les clignotements et éclats sont supprimés.",
-  "{0} Tag{1}": "{0} jour{1}",
   "{0} Min": "{0} min",
   "→ Alle Angriffe": "→ Toutes les attaques",
   "Live-Feed": "Fil en direct",
@@ -2427,7 +2416,6 @@
   "Bereich": "Section",
   "Seite, Land, IP oder Kartenausschnitt …": "Page, pays, IP ou zone de carte …",
   "Suchen": "Rechercher",
-  "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig.": "Aucun résultat. Pays en allemand ou par code (DE), IP complètes.",
   "Befehlspalette": "Palette de commandes",
   "wählen": "choisir",
   "Enter": "Entrée",
@@ -2473,7 +2461,48 @@
   "Anordnung zurückgesetzt.": "Disposition réinitialisée.",
   "{0}: {1} angedockt.": "{0} : ancrée {1}.",
   "{0}: Platz {1} von {2}.": "{0} : place {1} sur {2}.",
-  "{0} {1} angedockt.": "{0} ancrée {1}."
+  "{0} {1} angedockt.": "{0} ancrée {1}.",
+  "Gestohlene Köder": "Leurres volés",
+  "Gehört vermutlich zu einer Gruppe von {0} IPs: {1}": "Appartient probablement à un groupe de {0} IP : {1}",
+  "Damit meldest du dich künftig an. Der Benutzername ist „{0}“.": "Vous l’utiliserez désormais pour vous connecter. Le nom d’utilisateur est « {0} ».",
+  "nein": "non",
+  "Probelauf": "simulation",
+  "{0} im Probelauf": "{0} en simulation",
+  "Dateityp {0}": "type de fichier {0}",
+  "Es enthält {0}; {1} davon hat der Hive geholt.": "Il contient {0} ; le Hive en a récupéré {1}.",
+  "Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.": "Qui a récupéré un fichier contenant des identifiants inventés, et qui les a utilisés ensuite.",
+  "SSH-Schlüssel": "Clé SSH",
+  "Datensicherung": "Sauvegarde",
+  "Anfrage oder Befehl": "Requête ou commande",
+  "Verwaltungsseite geöffnet": "Page d’administration ouverte",
+  "SSH-Schlüssel angeboten": "Clé SSH présentée",
+  "Gestohlen {0}": "Volé {0}",
+  "andere Adresse": "autre adresse",
+  "{0} nach dem Diebstahl": "{0} après le vol",
+  "Benutzt von": "Utilisé par",
+  "Bisher nicht benutzt": "Pas encore utilisé",
+  "Auswahl": "Sélection",
+  "Nur benutzte": "Utilisés seulement",
+  "Gestohlen": "Volés",
+  "Davon benutzt": "Dont utilisés",
+  "Zugangsdaten hier wieder aufgetaucht": "Identifiants réapparus ici",
+  "Weitergegeben": "Transmis",
+  "von einer anderen Adresse benutzt": "utilisés depuis une autre adresse",
+  "Datensicherungen": "Sauvegardes",
+  "Abrufe, die nie fertig werden": "Téléchargements qui ne se terminent jamais",
+  "Noch hat niemand gestohlene Daten benutzt. Manche kommen erst nach Tagen oder Wochen zurück.": "Personne n’a encore utilisé de données volées. Certaines ne réapparaissent qu’après des jours ou des semaines.",
+  "Noch hat niemand eine Köderdatei geholt. Zum Ausprobieren im Browser /.env am Honeypot-Port öffnen.": "Personne n’a encore récupéré de fichier leurre. Pour essayer, ouvrez /.env sur le port du Honeypot dans votre navigateur.",
+  "Ältere anzeigen": "Afficher les plus anciens",
+  "Der Honeypot gibt Bots, was sie suchen: Dateien wie .env mit erfundenen Zugangsdaten. Jeder Abruf bekommt eigene Werte. Tauchen sie später am Honeypot auf, siehst du hier, wer sie gestohlen und wer sie benutzt hat. Werden sie nur woanders ausprobiert, erfährt Hivornet davon nichts.": "Le Honeypot donne aux bots ce qu’ils cherchent : des fichiers comme .env avec des identifiants inventés. Chaque téléchargement reçoit ses propres valeurs. Si elles réapparaissent plus tard sur le Honeypot, vous voyez ici qui les a volées et qui les a utilisées. Si elles ne sont essayées qu’ailleurs, Hivornet n’en sait rien.",
+  "Köder einstellen": "Configurer les leurres",
+  "Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.": "Votre Honeypot expose des fichiers contenant des identifiants inventés. Vous voyez ici qui les a récupérés et qui les a utilisés ensuite.",
+  "Zuletzt über {0}: ~{1} pro Woche": "Dernièrement via {0} : ~{1} par semaine",
+  "Nur gestohlene Zugangsdaten": "Identifiants volés seulement",
+  "Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit.": "Le leurre « Identifiants volés » fournit des fichiers .env aux valeurs traçables, un dossier /backup/ avec 7 à 12 secondes d’attente par dossier, des sauvegardes dont le téléchargement ne se termine jamais et une page d’administration /admin. Il est toujours actif, sauf avec les profils routeur, caméra et maison connectée.",
+  "links": "gauche",
+  "oben": "haut",
+  "rechts": "droite",
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Aucun résultat. Pays par nom ou par code (DE), IP complètes."
  },
  "plural": {
   "Ereignis|Ereignisse": {
@@ -2568,10 +2597,6 @@
    "one": "port ne reçoit aucune connexion",
    "other": "ports ne reçoivent aucune connexion"
   },
-  "brachte|brachten": {
-   "one": "a apporté",
-   "other": "ont apporté"
-  },
   "Land|Ländern": {
    "one": "pays",
    "other": "pays"
@@ -2583,6 +2608,14 @@
   "Monat|Monate": {
    "one": "mois",
    "other": "mois"
+  },
+  "weitere Adresse|weitere Adressen": {
+   "one": "autre adresse",
+   "other": "autres adresses"
+  },
+  "Abruf|Abrufe": {
+   "one": "téléchargement",
+   "other": "téléchargements"
   }
  },
  "server": {
@@ -3745,6 +3778,11 @@
   "Muster": "Schémas",
   "Bekannte Lücken": "Failles connues",
   "An AbuseIPDB gemeldet: {0}": "Signalés à AbuseIPDB : {0}",
-  "Hivornet: Wochenbericht": "Hivornet : rapport hebdomadaire"
+  "Hivornet: Wochenbericht": "Hivornet : rapport hebdomadaire",
+  "Anmeldung ohne Verschlüsselung abgelehnt": "Connexion sans chiffrement refusée",
+  "unerwartete Rückfrage bei der Anmeldung": "demande inattendue lors de la connexion",
+  "Gestohlene Köderdaten benutzt": "Données de leurre volées utilisées",
+  "Gestohlen am {0} von {1} ({2})\nBenutzt an {3}, Port {4}, von {5}": "Volé le {0} par {1} ({2})\nUtilisé sur {3}, port {4}, par {5}",
+  "gestohlene Köder: {0}": "leurres volés : {0}"
  }
 }

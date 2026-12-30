@@ -46,7 +46,8 @@ Ausgehende Verbindungen:
 | `limits.go` | `Limits` (Verbindungen gesamt, je IP, je Port, Tarpit-Plätze), `RateLimiter` (10 Ereignisse/s je IP, Burst 300) |
 | `hive.go` | `Event`, `HiveClient` (Senden, Konfiguration, Heartbeat), `Emitter` (Warteschlange nach Bytes, Blöcke ≤ 200/1 MB, 4xx verwerfen, 5xx wiederholen), `marshalEvent` (JSON ohne HTML-Maskierung, damit `&` das Größenbudget nicht sprengt) |
 | `proto_http.go` | `http`, `https`, `dockerapi`; `nginxError` (Fehlerseiten wie nginx), Docker-Listen |
-| `bait.go` | Köder: `deriveBait` (HMAC aus dem Token, gleich in `hive/bait.go`), `baitFile` (Inhalte für `/.env`, `/.git/config` …), `mysqlNativeMatch`; `Session.Login` setzt `data.bait` |
+| `bait.go` | Köder: `deriveBait` (HMAC aus dem Köderschlüssel des Hives, bis dahin aus dem Token; gleich in `hive/bait.go`), `baitFile` (Inhalte für `/.env`, `/.git/config` …), `mysqlNativeMatch`; `Session.Login` setzt `data.bait` |
+| `lures_loot.go`, `lootcode.go` | Köder `loot`: Kennung je Abruf (`lootIssue`, höchstens 20 je Adresse und Stunde), Dateien, Ordner mit Wartezeit, tröpfelnde Sicherungen (`lootDrip`, läuft nach dem HTTP-Handler), Verwaltungsseite. `lootcode.go` ist in beiden Modulen gleich (`TestLootCodeInSync`) |
 | `profile.go` | Geräteprofile (`profiles`): Banner und Versionen je Profil; `Manager.prof()`. Leeres Profil = bisheriges Verhalten |
 | `proto_other.go` | `ftp` (Schein-Verzeichnis nach Login, keine Datenverbindung), `redis` (`redisInfo` mit Abschnitten, `redisConfigGet`), `mysql` (Thread-ID zählt hoch), `ssh-tarpit`, `raw` |
 | `proto_telnet.go` | `telnet`: Login (`telnetAccept`: drittes verschiedenes Werkspasswort je IP gilt), Schein-Shell (`telnetReply`), `telnetReadLine` entfernt IAC-Folgen (maskiertes 0xFF zählt zur Zeilenlänge) |
@@ -81,6 +82,7 @@ Regeln, die jeder Handler einhalten muss:
 | `abusereport.go` | **Automatische Meldung an AbuseIPDB:** `abuseVerdict` (wann und mit welchen Kategorien), `abuseComment`/`scrubComment` (Bericht bis 1.000 Zeichen nach Wichtigkeit: Zeitraum UTC, Dienste, Lücken, Anmeldeversuche mit Benutzernamen, Befehle, Nachlade-Adressen entschärft als hxxp/[.], Mining, Muster, Anfragen, Client und HASSH/JA4, Tarpit, Ports, ATT&CK; ohne Passwörter, eigene IPs, Hostnamen), `abuseRound` alle 5 Minuten über die Angriffe der letzten 30 Minuten, `sendAbuseReport` (`POST /api/v2/report`, Kontingent aus `X-RateLimit-*`, Pause bei 429), Protokoll in `kv` (`abuse_report_log`), Abstand je IP in `lookups` (`abuse_report`, `abuse_report_dry`) |
 | `bazaarctx.go` | Kommentar für MalwareBazaar: Nachlade-Adresse (entschärft), Zeitraum, Zahl der Ereignisse und Quellen, Dienste, Befehl zum Nachladen (ohne Befehle mit Passwörtern), Dateiart; eigene Marken ersetzt, höchstens 600 Zeichen; Dienste zusätzlich als Stichwort |
 | `bait.go` | Köder-Zugangsdaten wie im Honeypot ableiten, `baitUsed`, `eventPatterns` (Muster plus `bait_used`, `file_upload` bei SCP/SFTP, `ssh_tunnel` bei SSH-Weiterleitung) |
+| `loot.go`, `lootcode.go` | Gestohlene Köder: Kennung in Werten lesen (`lootFindAll`), Diebstahl und Benutzung merken (`lootTracker`, vor der Verdichtung in `Writer.flush`), `GET /api/koeder`, Aufräumen; Köderschlüssel in `bait.go` (`baitKey`, `kv.bait_key`) |
 | `tlsfp.go` | `parseClientHello`, JA3 und JA4 (TLS-Client, FoxIO-Spezifikation), `headerFingerprint`, `eventFingerprints` |
 | `cve.go` | `cveRules` (CVE je Web-Anfrage), `patternMitre`/`mitreNames` (MITRE ATT&CK je Muster) |
 | `campaigns.go` | Kampagnen über gleiche Zugangsdatenlisten und Nachlade-Hosts (Union-Find), gleiche Fingerabdrücke; `GET /api/campaigns` |
@@ -176,6 +178,12 @@ SQLite über `modernc.org/sqlite` (ohne cgo), WAL, `auto_vacuum=INCREMENTAL`, h�
 | 2 | `top_hourly`; Sitzungs-Token nur noch als Hash (alte Sitzungen gelöscht) |
 | 3 | `lookups` (Zwischenspeicher für AbuseIPDB, GreyNoise und KI-Auswertung) |
 | 4 | Spalte `users.role` (`admin` oder `viewer`, Standard `admin`) |
+| 5 | `mimic_cache` (Antworten des Sprachmodells) |
+| 6 | `kev`, `rule_suggestions`, `custom_rules` |
+| 7 | OIDC-Verknüpfung in `users` |
+| 8 | `login_images` |
+| 9 | Zweiter Faktor in `users` (`totp_secret`, `totp_last`, `totp_codes`) |
+| 10 | `loot_thefts`, `loot_uses` (gestohlene Köder und ihre Benutzung) |
 
 | Tabelle | Schlüssel | Inhalt | Aufbewahrung |
 |---|---|---|---|
@@ -185,6 +193,7 @@ SQLite über `modernc.org/sqlite` (ohne cgo), WAL, `auto_vacuum=INCREMENTAL`, h�
 | `attackers` | `ip` | erste/letzte Sichtung, Zähler, Herkunft | Frist |
 | `lookups` | `subject`, `source` | `subject` = `ip:<IP>` oder `session:<ID>`; `source` = `abuseipdb`, `greynoise`, `ai`, `abuse_report`, `abuse_report_dry` (letzte Meldung); `data` = JSON bzw. Text | Frist |
 | `kv` | `k` | `sensor_config`, `sensor_config:<name>`, `retention_days`, `cowrie_state`, `cowrie_offset`, `extras`, `update_channel`, `config_level`, `patterns_backfilled`, `oidc` | bleibt |
+| `loot_thefts`, `loot_uses` | `id`; `id`, `ip`, `service` | Abrufe von Köderdateien und wer die Daten daraus benutzt hat | je 20.000; unbenutzte Diebstähle 365 Tage |
 | `users`, `auth_sessions` | | Konten mit Rolle (bcrypt; leer bei Konten, die über OIDC angelegt wurden), OIDC-Verknüpfung `oidc_iss`/`oidc_sub` (zusammen eindeutig), `oidc_auto`, Sitzungen (SHA-256 des Tokens). Sitzungen gelöschter Benutzer gelten nicht mehr (JOIN in `Auth.Who`) | Sitzungen 7 Tage |
 
 `top_hourly.field`: `country`, `port`, `ip`, `asn`, `service`, `geo` (Karte, Schlüssel „Breite,Länge“), `username`, `password`, `cred`, `command`, `path`, `useragent`, `client`, `tag` (Muster-ID, `label` = Name), `tool`, `url`, `snmp` (Community-String), `sip` (Methode und Adresse, IP ersetzt), `dns` (Typ und Name). Eigene Tests (`ownnet.go`) werden nicht gezählt. Ab 0.5.3 zählt `recountTop` (setup.go) die Felder aus Logins, Befehlen und Anfragen einmal neu (Merker `top_recounted_053`).
@@ -202,6 +211,7 @@ Reines JavaScript in ES-Modulen, kein Build-Schritt, per `go:embed` im Binary (i
 | `attacks.js` | Seite „Angriffe“ (`viewAttacks`), Karte je Angriff (`attackCard`), Zeile für „Gerade aktiv“ (`attackRow`), `liveAttacks` (sammelt IPs aus dem Live-Strom und holt alle 2 s deren Angriffe), Umschalter zur Einzelansicht |
 | `world.js` | Landumrisse (`COUNTRIES`) und deutsche Ländernamen (`COUNTRY_NAMES`), erzeugt von `tools/build_world.py`; Länder über der Datumsgrenze sind abgewickelt |
 | `app.js` | Anmeldung, Live-Stream, Kopfleiste mit Navigation und Benutzermenü, Router (`routes`, `route()`), Ansichten Dashboard (`viewDashboard`), Einzelne Ereignisse (`viewFeed`, fasst Wiederholungen zusammen), Sitzungen, Angreifer, Zugangsdaten, Tarpit, Einstellungen, System (mit `updateCard`), Protokolle (`viewLogs`, nur Pi) |
+| `koeder.js` | Seite „Gestohlene Köder“: Spur vom Diebstahl zur Benutzung (`GET /api/koeder`) |
 | `funde.js` | Tab „Funde“: Trichter, Anbieter-Tabelle, Fundbuch mit Reitern, Fallakte einer Datei (Inhalt, Nachlade-Stufen, Ziele, Verknüpfungen, Prüfprotokoll, externe Daten, KI-Antworten) |
 | `extra.js` | Ansicht Analyse; Bausteine `reportCard`, `ttyCard`, `intelCard`, `extrasCards` |
 

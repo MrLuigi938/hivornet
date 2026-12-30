@@ -361,7 +361,6 @@
   "Scan": "Scan",
   "Login ok": "Login ok",
   "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).": "Persistent brute force: a very large number of logins over a long time, usually with the same client. Once detected, the Hive only stores failed logins and connections in aggregate; counts per combination, accepted logins and everything after them are kept in full (Settings → Honeypot → Persistent brute force).",
-  "Gehört vermutlich mit {0} weiteren IP{1} zusammen: {2}": "Probably belongs together with {0} other IP{1}: {2}",
   "Gruppe · {0} IPs": "Group · {0} IPs",
   "keine Drossel eingestellt": "no throttle set",
   "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.": "The throttle can be switched on under Settings → Honeypot → Persistent brute force.",
@@ -729,7 +728,6 @@
   "Noch keine festgehaltenen Verbindungen.": "No held connections yet.",
   "Wie lange Scanner hängen bleiben": "How long scanners stay stuck",
   "Verteilung der Haltedauer. Ganz rechts: Programme ohne Zeitlimit.": "Distribution of holding time. Far right: programs without a timeout.",
-  "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))": "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))",
   "Im Tarpit-Modus bekommen Angreifer extrem langsam endlose Daten. Jede Sekunde hier ist Zeit, in der ihr Scanner nichts anderes angreift.": "In tarpit mode attackers receive endless data extremely slowly. Every second here is time in which their scanner is not attacking anything else.",
   "Am längsten festgehalten": "Held the longest",
   "Verb.": "Conn.",
@@ -894,7 +892,6 @@
   "Welche Sprache möchtest du?": "Which language would you like?",
   "Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung.": "It applies to the interface, notifications and reports. You can change it at any time under Settings → Appearance.",
   "Passwort festlegen": "Set password",
-  "Damit meldest du dich künftig an. Der Benutzername ist „admin“.": "You will use it to sign in from now on. The username is ‘admin’.",
   "Passwort (10 bis 72 Zeichen)": "Password (10 to 72 characters)",
   "Passwort wiederholen": "Repeat password",
   "Das Passwort braucht mindestens 10 Zeichen.": "The password needs at least 10 characters.",
@@ -946,7 +943,6 @@
   "Angriffskette": "Attack chain",
   "Keine Ereignisse.": "No events.",
   "Angriffskette als frei beweglicher Graph": "Attack chain as a freely movable graph",
-  "translate({0},{1}) scale({2})": "translate({0},{1}) scale({2})",
   "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.": "Click a bubble to see details and connections.",
   "bis {0}": "until {0}",
   "MITRE ATT&CK:": "MITRE ATT&CK:",
@@ -1058,7 +1054,6 @@
   "{0} harmlos oder unklar": "{0} harmless or unclear",
   "an URLhaus": "to URLhaus",
   "{0} wartet": "{0} waiting",
-  "{0} Probe": "{0} dry run",
   "gesendet": "sent",
   "{0} abgelehnt": "{0} rejected",
   "keine Ablehnung": "no rejections",
@@ -1218,11 +1213,9 @@
   "Hex-Ansicht (erste {0} Byte)": "Hex view (first {0} bytes)",
   "Die Datei liegt nicht (mehr) vor; bekannt sind nur Hash und Herkunft.": "The file is not (or no longer) available; only its hash and origin are known.",
   "Ein Skript ({0})": "A script ({0})",
-  "Ein {0}": "A {0}",
   "für {0}": "for {0}",
   "gepackt mit {0}": "packed with {0}",
   "statisch gelinkt (läuft ohne Bibliotheken, typisch für Botnetze auf Routern)": "statically linked (runs without libraries, typical of botnets on routers)",
-  "Es enthält {0} weitere Adresse{1}; {2} davon hat der Hive geholt.": "It contains {0} further address{1}; the Hive has fetched {2} of them.",
   "Mining-Pool bzw. Wallet deuten auf einen Krypto-Miner.": "Mining pool or wallet point to a crypto miner.",
   "Eingebettete IP-Adressen: {0}.": "Embedded IP addresses: {0}.",
   "Geladen von {0} in {1}.": "Downloaded by {0} in {1}.",
@@ -1457,7 +1450,6 @@
   "ein Namensteil darf höchstens 63 Zeichen haben": "a name part may have at most 63 characters",
   "kein Bindestrich am Anfang oder Ende": "no hyphen at the start or end",
   "und": "and",
-  "{0} {1} zuletzt ~{2} pro Woche": "{0} {1} recently ~{2} per week",
   "Profil": "Profile",
   "Hostname": "Hostname",
   "So heißt kein echtes Gerät: {0}. Erlaubt sind Buchstaben, Ziffern und Bindestrich (je Teil höchstens 63 Zeichen, kein Bindestrich am Anfang oder Ende).": "No real device has a name like this: {0}. Letters, digits and hyphens are allowed (at most 63 characters per part, no hyphen at the start or end).",
@@ -1833,7 +1825,6 @@
   "Verknüpfung mit dem Anmeldedienst lösen?": "Remove the link to the sign-in service?",
   "Danach meldest du dich nur noch mit Passwort an.": "After that you only sign in with a password.",
   "Verknüpfung lösen": "Remove link",
-  "verknüpfen": "link",
   "Mit SSO verknüpfen": "Link with SSO",
   "Der Hive hat keine Adresse des Anbieters geliefert.": "The Hive did not return an address for the provider.",
   "Dein Passwort": "Your password",
@@ -2276,7 +2267,6 @@
   "Weitere Seiten": "More pages",
   "Theme wechseln": "Change theme",
   "Benutzer {0}, Menü Mehr": "User {0}, More menu",
-  "{0}, viewport-fit=cover": "{0}, viewport-fit=cover",
   "Noch nichts im Zeitraum.": "Nothing in this period yet.",
   "Angriffe im Zeitraum nach Stufe": "Attacks in the period by level",
   "Seit deinem letzten Besuch": "Since your last visit",
@@ -2386,7 +2376,6 @@
   "Terminal-Farbe": "Terminal colour",
   "CRT-Effekt: feines Zeilenraster und leichtes Glühen": "CRT effect: fine scanlines and a slight glow",
   "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.": "Also via the command line (/farbe, /crt) and the keys F and C. If the system requests ‘reduce motion’, blinking and flashing are omitted.",
-  "{0} Tag{1}": "{0} day{1}",
   "{0} Min": "{0} min",
   "→ Alle Angriffe": "→ All attacks",
   "Live-Feed": "Live feed",
@@ -2427,7 +2416,6 @@
   "Bereich": "Panel",
   "Seite, Land, IP oder Kartenausschnitt …": "Page, country, IP or map area …",
   "Suchen": "Search",
-  "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig.": "Nothing found. Countries by name or code (DE), IPs in full.",
   "Befehlspalette": "Command palette",
   "wählen": "select",
   "Enter": "Enter",
@@ -2473,7 +2461,48 @@
   "Anordnung zurückgesetzt.": "Arrangement reset.",
   "{0}: {1} angedockt.": "{0}: docked {1}.",
   "{0}: Platz {1} von {2}.": "{0}: place {1} of {2}.",
-  "{0} {1} angedockt.": "{0} docked {1}."
+  "{0} {1} angedockt.": "{0} docked {1}.",
+  "Gestohlene Köder": "Stolen decoys",
+  "Gehört vermutlich zu einer Gruppe von {0} IPs: {1}": "Probably belongs to a group of {0} IPs: {1}",
+  "Damit meldest du dich künftig an. Der Benutzername ist „{0}“.": "You will use it to sign in from now on. The username is ‘{0}’.",
+  "nein": "no",
+  "Probelauf": "dry run",
+  "{0} im Probelauf": "{0} in dry run",
+  "Dateityp {0}": "file type {0}",
+  "Es enthält {0}; {1} davon hat der Hive geholt.": "It contains {0}; the Hive has fetched {1} of them.",
+  "Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.": "Who fetched a file with made-up credentials and who used them later.",
+  "SSH-Schlüssel": "SSH key",
+  "Datensicherung": "Backup",
+  "Anfrage oder Befehl": "Request or command",
+  "Verwaltungsseite geöffnet": "Admin page opened",
+  "SSH-Schlüssel angeboten": "SSH key offered",
+  "Gestohlen {0}": "Stolen {0}",
+  "andere Adresse": "different address",
+  "{0} nach dem Diebstahl": "{0} after the theft",
+  "Benutzt von": "Used by",
+  "Bisher nicht benutzt": "Not used so far",
+  "Auswahl": "Selection",
+  "Nur benutzte": "Used only",
+  "Gestohlen": "Stolen",
+  "Davon benutzt": "Of these, used",
+  "Zugangsdaten hier wieder aufgetaucht": "Credentials turned up here again",
+  "Weitergegeben": "Passed on",
+  "von einer anderen Adresse benutzt": "used from a different address",
+  "Datensicherungen": "Backups",
+  "Abrufe, die nie fertig werden": "Downloads that never finish",
+  "Noch hat niemand gestohlene Daten benutzt. Manche kommen erst nach Tagen oder Wochen zurück.": "Nobody has used stolen data yet. Some only come back after days or weeks.",
+  "Noch hat niemand eine Köderdatei geholt. Zum Ausprobieren im Browser /.env am Honeypot-Port öffnen.": "Nobody has fetched a decoy file yet. To try it out, open /.env on the honeypot port in your browser.",
+  "Ältere anzeigen": "Show older",
+  "Der Honeypot gibt Bots, was sie suchen: Dateien wie .env mit erfundenen Zugangsdaten. Jeder Abruf bekommt eigene Werte. Tauchen sie später am Honeypot auf, siehst du hier, wer sie gestohlen und wer sie benutzt hat. Werden sie nur woanders ausprobiert, erfährt Hivornet davon nichts.": "The honeypot gives bots what they are looking for: files such as .env with made-up credentials. Every download gets its own values. If they turn up on the honeypot later, you can see here who stole them and who used them. If they are only tried elsewhere, Hivornet does not learn about it.",
+  "Köder einstellen": "Configure decoys",
+  "Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.": "Your honeypot lays out files with made-up credentials. Here you can see who fetched them and who used them later.",
+  "Zuletzt über {0}: ~{1} pro Woche": "Most recently via {0}: ~{1} per week",
+  "Nur gestohlene Zugangsdaten": "Stolen credentials only",
+  "Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit.": "The ‘Stolen credentials’ decoy serves .env files with traceable values, a /backup/ folder with a delay of 7 to 12 seconds per folder, backups whose download never finishes, and an admin page at /admin. It always runs, except with the router, camera and smart home profiles.",
+  "links": "left",
+  "oben": "top",
+  "rechts": "right",
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Nothing found. Enter countries by name or code (DE) and IPs in full."
  },
  "plural": {
   "Ereignis|Ereignisse": {
@@ -2568,10 +2597,6 @@
    "one": "port is getting no connections",
    "other": "ports are getting no connections"
   },
-  "brachte|brachten": {
-   "one": "brought",
-   "other": "brought"
-  },
   "Land|Ländern": {
    "one": "country",
    "other": "countries"
@@ -2583,6 +2608,14 @@
   "Monat|Monate": {
    "one": "month",
    "other": "months"
+  },
+  "weitere Adresse|weitere Adressen": {
+   "one": "further address",
+   "other": "further addresses"
+  },
+  "Abruf|Abrufe": {
+   "one": "download",
+   "other": "downloads"
   }
  },
  "server": {
@@ -3745,6 +3778,11 @@
   "Muster": "Patterns",
   "Bekannte Lücken": "Known vulnerabilities",
   "An AbuseIPDB gemeldet: {0}": "Reported to AbuseIPDB: {0}",
-  "Hivornet: Wochenbericht": "Hivornet: weekly report"
+  "Hivornet: Wochenbericht": "Hivornet: weekly report",
+  "Anmeldung ohne Verschlüsselung abgelehnt": "Sign-in without encryption refused",
+  "unerwartete Rückfrage bei der Anmeldung": "unexpected prompt during sign-in",
+  "Gestohlene Köderdaten benutzt": "Stolen decoy data used",
+  "Gestohlen am {0} von {1} ({2})\nBenutzt an {3}, Port {4}, von {5}": "Stolen on {0} by {1} ({2})\nUsed on {3}, port {4}, by {5}",
+  "gestohlene Köder: {0}": "stolen decoys: {0}"
  }
 }

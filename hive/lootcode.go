@@ -4,9 +4,11 @@ package main
 // und jeder Wert darin trägt sie verschlüsselt in sich. Taucht ein Benutzername, ein Passwort oder
 // ein API-Schlüssel später irgendwo am Honeypot auf, liest der Hive die Kennung wieder heraus und
 // weiß, wer die Datei wann geholt hat. Weder Sensor noch Hive müssen dafür Werte speichern, und
-// ohne das Sensor-Token lassen sich weder Kennungen erkennen noch gültige Werte erfinden.
+// ohne den Köderschlüssel lassen sich weder Kennungen erkennen noch gültige Werte erfinden. Den
+// Schlüssel erzeugt der Hive einmal je Installation und gibt ihn an seine Sensoren aus.
 //
-// Aufbau eines Codes: Kennung + 3 Byte HMAC, je Zweck anders maskiert, als 12 Zeichen Base32.
+// Aufbau eines Codes: Kennung + 3 Byte HMAC, als 12 Zeichen Base32. Die Maske über der Kennung hängt
+// vom HMAC ab; eine feste Maske fiele beim Vergleich zweier Dateien heraus und verriete den Köder.
 // Diese Datei ist im Honeypot und im Hive gleich (TestLootCodeInSync).
 
 import (
@@ -25,23 +27,30 @@ type lootID [4]byte
 
 func (id lootID) String() string { return hex.EncodeToString(id[:]) }
 
-// Zwecke: Ein Benutzername soll nicht aussehen wie das Passwort dazu.
+// Zwecke: Zwei Werte derselben Datei sollen sich nicht ähneln, sonst fiele der gemeinsame Code auf.
 const (
-	lootUser   = "u"
-	lootPass   = "p"
-	lootKey    = "k"
+	lootUser   = "u" // Benutzername der Datenbank
+	lootPass   = "p" // ihr Passwort
+	lootAdminP = "a" // Passwort der Verwaltungsseite
+	lootKey    = "k" // Stripe
+	lootHook   = "h" // Stripe-Webhook
+	lootAWSID  = "i"
+	lootAWSKey = "s"
+	lootAPI    = "x"
 	lootJWT    = "j" // 64 Hexzeichen
 	lootWallet = "w" // 64 Hexzeichen
 )
 
 const lootCodeLen = 12
 
+var lootPurposes = []string{lootUser, lootPass, lootAdminP, lootKey, lootHook, lootAWSID, lootAWSKey, lootAPI}
+
 var lootEnc = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 var lootSecret atomic.Pointer[[]byte]
 
-func setLootSecret(token string) {
-	k := sha256.Sum256([]byte("hivornet-beute-v1\x00" + token))
+func setLootSecret(key string) {
+	k := sha256.Sum256([]byte("hivornet-beute-v1\x00" + key))
 	b := k[:]
 	lootSecret.Store(&b)
 }
@@ -59,75 +68,75 @@ func lootMAC(parts ...string) []byte {
 	return m.Sum(nil)
 }
 
+// lootSeal: maskierte Kennung und n Byte Prüfwert.
+func lootSeal(id lootID, purpose string, n int) []byte {
+	tag := lootMAC("mac", purpose, string(id[:]))[:n]
+	mask := lootMAC("mask", purpose, string(tag))
+	for i := range id {
+		id[i] ^= mask[i]
+	}
+	return append(id[:], tag...)
+}
+
+// lootOpen ist die Umkehrung; ok nur bei passendem Prüfwert.
+func lootOpen(b []byte, purpose string) (id lootID, ok bool) {
+	tag := b[4:]
+	mask := lootMAC("mask", purpose, string(tag))
+	for i := range id {
+		id[i] = b[i] ^ mask[i]
+	}
+	return id, hmac.Equal(tag, lootMAC("mac", purpose, string(id[:]))[:len(tag)])
+}
+
 // lootCode: 12 Zeichen a-z und 2-7.
 func lootCode(id lootID, purpose string) string {
-	mask := lootMAC("mask", purpose)
-	b := append(id[:], lootMAC("mac", purpose, string(id[:]))[:3]...)
-	for i := range b {
-		b[i] ^= mask[i]
-	}
-	return strings.ToLower(lootEnc.EncodeToString(b))
+	return strings.ToLower(lootEnc.EncodeToString(lootSeal(id, purpose, 3)))
 }
 
 // lootHex: 64 Hexzeichen (JWT-Geheimnis, Wallet-Schlüssel).
 func lootHex(id lootID, purpose string) string {
-	mask := lootMAC("mask", purpose)
-	b := append([]byte{}, id[:]...)
-	for i := range b {
-		b[i] ^= mask[i]
-	}
-	return hex.EncodeToString(append(b, lootMAC("mac", purpose, string(id[:]))[:28]...))
+	return hex.EncodeToString(lootSeal(id, purpose, 28))
 }
 
 // lootDecode liest die Kennung aus einem Wert; Groß- und Kleinschreibung zählt nicht.
-func lootDecode(token string) (id lootID, ok bool) {
-	if len(token) == 64 {
-		if b, err := hex.DecodeString(token); err == nil {
+func lootDecode(token string) (lootID, bool) {
+	if len(token) >= 64 { // auch mit "0x" davor
+		if b, err := hex.DecodeString(token[len(token)-64:]); err == nil {
 			for _, p := range []string{lootJWT, lootWallet} {
-				mask := lootMAC("mask", p)
-				for i := range id {
-					id[i] = b[i] ^ mask[i]
-				}
-				if hmac.Equal(b[4:], lootMAC("mac", p, string(id[:]))[:28]) {
+				if id, ok := lootOpen(b, p); ok {
 					return id, true
 				}
 			}
-			return lootID{}, false
 		}
 	}
 	if len(token) < lootCodeLen {
-		return id, false
+		return lootID{}, false
 	}
 	b, err := lootEnc.DecodeString(strings.ToUpper(token[len(token)-lootCodeLen:]))
 	if err != nil || len(b) != 7 {
-		return id, false
+		return lootID{}, false
 	}
-	for _, p := range []string{lootUser, lootPass, lootKey} {
-		mask := lootMAC("mask", p)
-		var c [7]byte
-		for i := range c {
-			c[i] = b[i] ^ mask[i]
-		}
-		copy(id[:], c[:4])
-		if hmac.Equal(c[4:], lootMAC("mac", p, string(id[:]))[:3]) {
+	for _, p := range lootPurposes {
+		if id, ok := lootOpen(b, p); ok {
 			return id, true
 		}
 	}
 	return lootID{}, false
 }
 
-var lootTokenRe = regexp.MustCompile(`[A-Za-z0-9]{12,64}`)
+var lootTokenRe = regexp.MustCompile(`[A-Za-z0-9]{12,128}`)
 
 const lootMaxTokens = 200 // je Text; lange Texte sollen den Hive nicht aufhalten
 
-// lootFind sucht die erste Kennung in einem Text.
-func lootFind(text string) (lootID, bool) {
+// lootFindAll liest alle Kennungen aus einem Text.
+func lootFindAll(text string) []lootID {
+	var out []lootID
 	for _, t := range lootTokenRe.FindAllString(text, lootMaxTokens) {
 		if id, ok := lootDecode(t); ok {
-			return id, true
+			out = append(out, id)
 		}
 	}
-	return lootID{}, false
+	return out
 }
 
 // lootSSHKey: Schlüsselpaar für id_ed25519, aus der Kennung abgeleitet.

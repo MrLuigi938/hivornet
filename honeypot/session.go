@@ -47,7 +47,8 @@ type Session struct {
 	inTarpit    atomic.Bool // für die Gesamtfrist in handle (anderer Goroutine)
 	tarpitStart time.Time
 	bytesOut    int64
-	announced   bool // das connect-Ereignis kam durch die Drossel
+	after       func() // läuft nach dem Handler, ohne dessen Puffer (lures_loot.go)
+	announced   bool   // das connect-Ereignis kam durch die Drossel
 }
 
 // tarpitCounts: ab dieser Haltezeit (ms) wird das Ende immer gemeldet.
@@ -60,7 +61,7 @@ func (s *Session) Emit(ev Event) {
 	// darüber hinaus, aber nur, wenn schon ihr Anfang gemeldet wurde oder sie wirklich gehalten
 	// hat. Sonst käme ein Absender mit schnellen Verbindungen an der Drossel vorbei (Audit 5).
 	held := ev.Type == "disconnect" && ev.Tarpit && (s.announced || ev.TarpitMs >= tarpitCounts)
-	if !held && !s.m.rate.Allow(s.SrcIP) {
+	if !held && !s.m.rate.Allow(s.SrcIP) && !ev.must {
 		s.m.em.throttled.Add(1)
 		return
 	}

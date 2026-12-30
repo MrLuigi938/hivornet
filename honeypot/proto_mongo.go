@@ -477,6 +477,7 @@ type mongoConn struct {
 	seen   bool // client_version gemeldet
 	auth   *mongoAuth
 	auths  int
+	users  bArr // in dieser Sitzung angelegt, für usersInfo
 }
 
 func handleMongo(s *Session) {
@@ -609,7 +610,7 @@ func (c *mongoConn) run(cmd bDoc) bDoc {
 	case "saslstart", "saslcontinue":
 		return c.sasl(cmd, low == "saslstart")
 	case "buildinfo":
-		return mongoBuildInfo()
+		return mongoBuildInfo(s.m.prof().Arch)
 	case "whatsmyuri":
 		return mongoOK(bElem{"you", s.SrcIP + ":" + strconv.Itoa(s.SrcPort)})
 	case "connectionstatus":
@@ -633,9 +634,17 @@ func (c *mongoConn) run(cmd bDoc) bDoc {
 		return mongoOK(bElem{"state", "undecided"})
 	case "replsetgetstatus", "replsetgetconfig":
 		return mongoError(76, "NoReplicationEnabled", "not running with --replSet")
-	case "usersinfo", "rolesinfo":
-		return mongoOK(bElem{strings.TrimSuffix(low, "info"), bArr{}})
-	case "createuser", "grantrolestouser", "dropuser", "updateuser":
+	case "rolesinfo":
+		return mongoOK(bElem{"roles", bArr{}})
+	case "usersinfo":
+		return mongoOK(bElem{"users", append(bArr{}, c.users...)})
+	case "createuser":
+		if db, _ := cmd.get("$db").(string); coll != "" && len(c.users) < 8 {
+			name := clip(coll, 64)
+			c.users = append(c.users, bDoc{{"_id", clip(db, 64) + "." + name}, {"user", name}, {"db", clip(db, 64)}, {"mechanisms", bArr{"SCRAM-SHA-1", "SCRAM-SHA-256"}}})
+		}
+		return mongoOK()
+	case "grantrolestouser", "dropuser", "updateuser":
 		return mongoOK()
 	case "listdatabases":
 		return c.listDatabases(cmd)
@@ -786,11 +795,14 @@ func (c *mongoConn) hello(cmd bDoc, hello bool) bDoc {
 
 var mongoStart = time.Now().Add(-37*24*time.Hour - 5*time.Hour) // so lange läuft der Server scheinbar
 
-func mongoBuildInfo() bDoc {
+func mongoBuildInfo(arch string) bDoc {
+	if arch != "aarch64" { // für andere gibt es MongoDB 4.4 nicht
+		arch = "x86_64"
+	}
 	return mongoOK(bElem{"version", mongoVersion}, bElem{"gitVersion", "8ed32b5c2c68ebe7f8ae2ebe8d23f36037a17dea"}, bElem{"modules", bArr{}}, bElem{"allocator", "tcmalloc"},
 		bElem{"javascriptEngine", "mozjs"}, bElem{"sysInfo", "deprecated"}, bElem{"versionArray", bArr{int32(4), int32(4), int32(18), int32(0)}},
 		bElem{"openssl", bDoc{{"running", "OpenSSL 1.1.1f  31 Mar 2020"}, {"compiled", "OpenSSL 1.1.1f  31 Mar 2020"}}},
-		bElem{"buildEnvironment", bDoc{{"distmod", "ubuntu2004"}, {"distarch", "x86_64"}, {"target_arch", "x86_64"}, {"target_os", "linux"}}},
+		bElem{"buildEnvironment", bDoc{{"distmod", "ubuntu2004"}, {"distarch", arch}, {"target_arch", arch}, {"target_os", "linux"}}},
 		bElem{"bits", int32(64)}, bElem{"debug", false}, bElem{"maxBsonObjectSize", int32(16777216)}, bElem{"storageEngines", bArr{"biggie", "devnull", "ephemeralForTest", "wiredTiger"}})
 }
 

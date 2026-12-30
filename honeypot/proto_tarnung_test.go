@@ -27,7 +27,11 @@ var baitFixture = baitCreds{User: "deploy", Pass: "MySW-bzdBq!9Q7vH", DBName: "f
 // httpDo schickt eine rohe Anfrage an den HTTP-Honeypot und liefert die Antwort.
 func httpDo(t *testing.T, svc, raw string) (*http.Response, string) {
 	t.Helper()
-	m := testManager()
+	return httpDoWith(t, testManager(), svc, raw)
+}
+
+func httpDoWith(t *testing.T, m *Manager, svc, raw string) (*http.Response, string) {
+	t.Helper()
 	c, done := run(t, m, svc, "emulate")
 	go func() { c.Write([]byte(raw)) }()
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -45,9 +49,11 @@ func TestHTTPBaitFiles(t *testing.T) {
 	setBaitSecret("test-token")
 	t.Cleanup(func() { setBaitSecret("") })
 	b := bait()
+	m := testManager() // Köder aus: dann gelten die festen Dateien (bait.go)
+	m.lures.Store(&map[string]bool{})
 	for path, want := range map[string]string{"/.env": "DB_PASSWORD=" + b.Pass, "/.git/config": b.User + ":" + b.Pass + "@", "/robots.txt": "Disallow: /backup/",
 		"/backup/": "db-" + b.DBName + ".sql.gz", "/config.php.bak": b.APIKey} {
-		resp, body := httpDo(t, "http", "GET "+path+" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+		resp, body := httpDoWith(t, m, "http", "GET "+path+" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
 		if resp.StatusCode != 200 || !strings.Contains(body, want) {
 			t.Errorf("%s: %d %q", path, resp.StatusCode, body)
 		}

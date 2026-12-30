@@ -71,7 +71,8 @@ export function uebersetzeAntwort(route, d) {
   if (/^firstseen/.test(route)) { for (const k of Object.keys(d)) listen(d, k, d[k]); return d; }
   gehe(d, "");
   // Angriffsübersicht: Beschriftung neben dem Wert, der Wert bleibt für die Verknüpfung
-  for (const f of Array.isArray(d.fields) ? d.fields : []) {
+  const felder = d.fields || d.overview?.fields;
+  for (const f of Array.isArray(felder) ? felder : []) {
     for (const x of f.top || []) {
       if (f.key === "country") x.l = landName(x.v) || x.l;
       else if (f.key === "tag" && x.l) x.l = ts(x.l);

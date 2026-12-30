@@ -25,6 +25,7 @@ export const ZIELE = {
   fetch: (r) => `#/attacks?range=${r}&q=nachladen:ja`,
   funde: () => "#/funde", // Funde nimmt den Zeitraum der Übersicht (state.range) selbst mit
   tarpit: () => "#/tarpit",
+  koeder: () => "#/koeder",
   countries: () => "#/analysis",
   services: () => "#/analysis",
   creds: () => "#/creds",

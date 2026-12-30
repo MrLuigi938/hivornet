@@ -226,6 +226,9 @@ html[data-skin="rasterglas"] .usermenu .menu hr { border-top-color: var(--rg-ril
 /* Handy: Bereiche unten, „Mehr“ öffnet die übrigen */
 html[data-skin="rasterglas"] .hv-unten { position: fixed; z-index: 30; inset: auto var(--rg-a4) var(--rg-a3); }
 html[data-skin="rasterglas"] .hv-unten .rg-wahl.unten { width: 100%; }
+/* Breite nach dem Wort: „Découvertes“ braucht mehr Platz als „Plus“ */
+html[data-skin="rasterglas"] .hv-unten .rg-wahl.unten > button { flex: 1 1 auto; }
+html[data-skin="rasterglas"] .sprachwahl { margin-top: var(--rg-a3); }
 html[data-skin="rasterglas"] .hv-mehr { position: fixed; inset: auto var(--rg-a4) calc(var(--rg-a3) + 72px) auto; }
 
 /* ---------- Seitenkopf ---------- */
@@ -335,22 +338,28 @@ html[data-skin="rasterglas"] .warnings { --hv-farbe: var(--rg-warnung-text); }
 
 /* ---------- Ruhe: nichts blinkt dauerhaft (Schutzregel „ruhig für die Augen“) ---------- */
 
-/* ---------- Weltkarte aus Punkten (eigenes Element von Hivornet, Abschnitt 11) ----------
-   Länder bestehen aus Punkten (Muster aus skins/rasterglas.js, Abstand 3 Grad, Durchmesser halb so groß).
-   Länder mit Angriffen bekommen zusätzlich einen feinen Umriss, damit auch kleine sichtbar bleiben. */
+/* ---------- Weltkarte (eigenes Element von Hivornet, Abschnitt 11) ----------
+   Gefüllte Länder mit Grenzen, darauf das Punktraster (Muster aus skins/rasterglas.js, Abstand 3 Grad).
+   Nur aus Punkten waren Umrisse und Länder nicht zu erkennen. */
 html[data-skin="rasterglas"] .hv-muster { position: absolute; width: 0; height: 0; overflow: hidden; }
-html[data-skin="rasterglas"] .hv-p0 { fill: color-mix(in oklab, var(--rg-rand) 60%, transparent); }
-html[data-skin="rasterglas"] .hv-p1 { fill: color-mix(in oklab, var(--rg-stufe-3) 45%, var(--rg-rand)); }
-html[data-skin="rasterglas"] .hv-p2 { fill: color-mix(in oklab, var(--rg-stufe-3) 62%, var(--rg-rand)); }
-html[data-skin="rasterglas"] .hv-p3 { fill: color-mix(in oklab, var(--rg-stufe-3) 78%, var(--rg-rand)); }
-html[data-skin="rasterglas"] .hv-p4 { fill: color-mix(in oklab, var(--rg-stufe-3) 90%, var(--rg-rand)); }
-html[data-skin="rasterglas"] .hv-p5 { fill: var(--rg-stufe-3); }
-html[data-skin="rasterglas"] .map .country { fill: url(#hv-p0); stroke: none; }
-html[data-skin="rasterglas"] .map .country.k1 { fill: url(#hv-p1); stroke: color-mix(in oklab, var(--rg-stufe-3) 45%, transparent); stroke-width: .3; }
-html[data-skin="rasterglas"] .map .country.k2 { fill: url(#hv-p2); stroke: color-mix(in oklab, var(--rg-stufe-3) 55%, transparent); stroke-width: .3; }
-html[data-skin="rasterglas"] .map .country.k3 { fill: url(#hv-p3); stroke: color-mix(in oklab, var(--rg-stufe-3) 65%, transparent); stroke-width: .3; }
-html[data-skin="rasterglas"] .map .country.k4 { fill: url(#hv-p4); stroke: color-mix(in oklab, var(--rg-stufe-3) 75%, transparent); stroke-width: .3; }
-html[data-skin="rasterglas"] .map .country.k5 { fill: url(#hv-p5); stroke: var(--rg-stufe-3); stroke-width: .3; }
+html[data-skin="rasterglas"] .hv-f0 { fill: color-mix(in oklab, var(--rg-rand) 38%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p0 { fill: color-mix(in oklab, var(--rg-rand) 70%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-f1 { fill: color-mix(in oklab, var(--rg-stufe-3) 30%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p1 { fill: color-mix(in oklab, var(--rg-stufe-3) 52%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-f2 { fill: color-mix(in oklab, var(--rg-stufe-3) 45%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p2 { fill: color-mix(in oklab, var(--rg-stufe-3) 67%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-f3 { fill: color-mix(in oklab, var(--rg-stufe-3) 60%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p3 { fill: color-mix(in oklab, var(--rg-stufe-3) 82%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-f4 { fill: color-mix(in oklab, var(--rg-stufe-3) 76%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p4 { fill: color-mix(in oklab, var(--rg-stufe-3) 98%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .hv-f5 { fill: color-mix(in oklab, var(--rg-stufe-3) 92%, var(--rg-grund)); }
+html[data-skin="rasterglas"] .hv-p5 { fill: color-mix(in oklab, var(--rg-stufe-3) 100%, var(--rg-rand)); }
+html[data-skin="rasterglas"] .map .country { fill: url(#hv-p0); stroke: var(--rg-grund); stroke-width: .45; }
+html[data-skin="rasterglas"] .map .country.k1 { fill: url(#hv-p1); }
+html[data-skin="rasterglas"] .map .country.k2 { fill: url(#hv-p2); }
+html[data-skin="rasterglas"] .map .country.k3 { fill: url(#hv-p3); }
+html[data-skin="rasterglas"] .map .country.k4 { fill: url(#hv-p4); }
+html[data-skin="rasterglas"] .map .country.k5 { fill: url(#hv-p5); }
 html[data-skin="rasterglas"] .map .country:hover { stroke: var(--rg-text); stroke-width: .4; }
 
 /* ---------- Fußzeile (Abschnitt 9): auf dem Grund ---------- */

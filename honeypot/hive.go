@@ -30,6 +30,8 @@ type Event struct {
 	DurationMs int64          `json:"duration_ms,omitempty"`
 	Tarpit     bool           `json:"tarpit,omitempty"`
 	TarpitMs   int64          `json:"tarpit_ms,omitempty"`
+
+	must bool // an der Drossel vorbei (erste Ausgabe einer Köderdatei)
 }
 
 // Größenbudget (muss zum Hive passen, siehe Vertragstest):
@@ -45,6 +47,8 @@ type HiveClient struct {
 	Token  string
 	Sensor string
 	HTTP   *http.Client
+
+	baitKey string // zuletzt übernommener Köderschlüssel (nur FetchConfig)
 }
 
 // httpStatusError trägt den Status, damit der Emitter 4xx (verwerfen) von 5xx (wiederholen) trennt.
@@ -116,6 +120,11 @@ func (h *HiveClient) FetchConfig() (*Config, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if k := resp.Header.Get("X-Hivornet-Koeder"); len(k) == 64 && resp.StatusCode/100 == 2 && k != h.baitKey {
+		h.baitKey = k // Köderschlüssel der Installation; ältere Hives kennen ihn nicht
+		setLootSecret(k)
+		setBaitSecret(k)
+	}
 	if resp.StatusCode == http.StatusNoContent {
 		return nil, nil
 	}

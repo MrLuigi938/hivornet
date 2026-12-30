@@ -5,8 +5,8 @@
 // KI-Antworten können Angreifertext enthalten: nur Textknoten (h()), nie HTML, keine Links.
 // Nichts, was die KI schreibt, löst eine Aktion aus; die übersetzte Suche wird erst nach
 // Prüfung durch den Benutzer angewendet.
-import { LOCALE, _, ts } from "./i18n.js";
-import { h, mount, api, relTime, fmtDateTime } from "./dom.js";
+import { _, ts } from "./i18n.js";
+import { h, mount, api, relTime, fmtDateTime, lokal } from "./dom.js";
 import { state, card } from "./app.js";
 
 // So beginnt die KI gefährliche Punkte (hive/aiplus.go), auf Deutsch oder in der Sprache der Antwort
@@ -67,7 +67,7 @@ export function aiStatus() {
 }
 export function aiStatusReset() { statusCache = null; }
 const isAdmin = () => !!state.user && state.user.role === "admin";
-const fmtDay = (ms) => new Date(ms).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit", year: "numeric" });
+const fmtDay = (ms) => lokal(ms, { day: "2-digit", month: "2-digit", year: "numeric" });
 
 // ---------- Kurzanalysen ----------
 

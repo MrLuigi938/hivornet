@@ -28,6 +28,8 @@ var version = "dev"
 var webFS embed.FS
 
 type Hive struct {
+	baitKeyOnce      sync.Once // Köderschlüssel (bait.go)
+	baitKeyVal       string
 	st               *Store
 	writer           *Writer
 	geo              *Geo
@@ -263,6 +265,7 @@ func (h *Hive) routes(sensorOnUI bool, metricsToken string, files http.Handler) 
 	ui.HandleFunc("GET /api/share/status", a.Require(h.shareStatus))
 	ui.HandleFunc("POST /api/share/dshield/check", a.Require(h.dshieldCheckAPI))
 	ui.HandleFunc("GET /api/funde", a.Require(h.funde))                // Tab „Funde“ (funde.go)
+	ui.HandleFunc("GET /api/koeder", a.Require(h.lootAPI))             // gestohlene Köder (loot.go)
 	ui.HandleFunc("GET /api/funde/file", a.Require(h.fundeFile))       // Fallakte einer Datei
 	ui.HandleFunc("GET /api/funde/program", a.Require(h.fundeProgram)) // Programm lesbar (program.go)
 	ui.HandleFunc("GET /api/campaigns", a.Require(h.campaigns))
@@ -428,6 +431,11 @@ func main() {
 	if ms, err := strconv.Atoi(os.Getenv("HIVE_FLUSH_MS")); err == nil && ms >= 100 && ms <= 60000 {
 		h.writer.Interval = time.Duration(ms) * time.Millisecond
 	}
+	setLootSecret(h.baitKey()) // vor dem Laden: aus ihm entstehen die SSH-Schlüssel der Köder (lootcode.go)
+	if h.writer.loot, err = newLootTracker(st.db); err != nil {
+		log.Fatalf("Datenbank: %v", err)
+	}
+	h.notifier.loot = h.writer.loot
 	h.writer.brute = newBruteTracker() // Dauer-Brute-Force verdichten (bruteforce.go)
 	h.writer.brute.exempt = func(ip string) bool { return isOwnIP(ip) || h.neverBlock(ip) }
 	h.writer.brute.seed = st.bruteSeed
@@ -443,8 +451,7 @@ func main() {
 	if h.auth.sensorToken == "" {
 		log.Printf("WARNUNG: HIVORNET_TOKEN ist leer, Sensoren können nichts senden")
 	}
-	setLootSecret(h.auth.sensorToken) // verfolgbare Köderdaten (lootcode.go)
-	setBaitSecret(h.auth.sensorToken) // Köder-Zugangsdaten wie der Honeypot (bait.go)
+	setBaitSecret(h.baitKey(), h.auth.sensorToken) // Köder-Zugangsdaten wie der Honeypot (bait.go)
 	h.auth.EnsureAdmin(env("HIVE_ADMIN_USER", "admin"), os.Getenv("HIVE_ADMIN_PASSWORD"))
 
 	if p := os.Getenv("HIVE_COWRIE_LOG"); p != "" {
@@ -455,6 +462,7 @@ func main() {
 				time.Sleep(100 * time.Millisecond)
 			}
 		})
+		h.cowrie.loot = h.writer.loot
 		go h.cowrie.Run()
 	}
 	h.probe = newPortProbe(cowrieProbeTargets())
@@ -467,6 +475,7 @@ func main() {
 		time.Sleep(time.Minute)
 		for {
 			h.autoGrowDB(time.Now()) // erst erweitern, wenn erlaubt; sonst löscht das Aufräumen
+			h.writer.loot.prune(st.db, time.Now())
 			s := st.Retention(h.policy())
 			h.retMu.Lock()
 			h.retStat = s

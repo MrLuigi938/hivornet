@@ -45,7 +45,7 @@ func TestProfilesConsistent(t *testing.T) {
 			t.Errorf("%q: cpuinfo über Telnet weicht ab", name)
 		}
 
-		info := redisInfo(p, "server")
+		info := redisInfo(p, "server", "")
 		if !strings.Contains(info, "os:Linux "+p.Kernel+" "+p.Arch+"\r\n") {
 			t.Errorf("%q: Redis os-Zeile passt nicht: %q", name, info)
 		}

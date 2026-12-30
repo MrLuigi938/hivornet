@@ -25,6 +25,7 @@ const cowrieMaxLine = 1 << 20 // längere Zeilen werden übersprungen
 // Die Position wird zusammen mit einem Fingerabdruck der ersten Zeile gespeichert,
 // damit sie nach einer Rotation nicht auf die falsche Datei angewendet wird.
 type CowrieTail struct {
+	loot   *lootTracker // gestohlene SSH-Schlüssel erkennen (loot.go)
 	path   string
 	sensor string
 	st     *Store
@@ -433,6 +434,13 @@ func (c *CowrieTail) handle(line []byte) {
 	case "cowrie.client.version":
 		e.Type = "client_version"
 		data["version"] = clip(str(m, "version"), 256)
+	case "cowrie.client.fingerprint": // angebotener SSH-Schlüssel: nur gemeldet, wenn er aus einem Köder stammt
+		ref := c.loot.sshRef(str(m, "key"))
+		if ref == "" {
+			return
+		}
+		e.Type, e.Username = "login", str(m, "username")
+		data["ssh_key"], data["success"], data["bait_ref"] = true, false, ref
 	case "cowrie.client.kex":
 		e.Type = "fingerprint"
 		data["hassh"] = str(m, "hassh")

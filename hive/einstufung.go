@@ -177,6 +177,9 @@ func lureExecuted(e *Event) bool {
 		return false
 	}
 	l := dataString(e.Data, "lure")
+	if l == "loot" { // Verwaltungsseite des Köders: Ansehen ist noch kein Befehl, Ändern schon
+		return strings.HasPrefix(dataString(e.Data, "input"), "admin POST")
+	}
 	return l == "nextjs" || l == "ai-apps"
 }
 

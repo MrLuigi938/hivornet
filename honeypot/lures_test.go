@@ -79,7 +79,7 @@ func TestLureSet(t *testing.T) {
 	}{
 		{"", "", lureNames},
 		{"", "ip-camera", []string{"hikvision", "onvif"}},
-		{"", "linux-server", []string{"tomcat", "java-app"}},
+		{"", "linux-server", []string{"loot", "tomcat", "java-app"}},
 		{"", "router", nil},
 		{"off", "", nil},
 		{"all", "router", lureNames},
@@ -280,6 +280,12 @@ func TestLureJavaApp(t *testing.T) {
 	resp, body, _ = lureDo(t, m, lureGet("/auth/realms/master/.well-known/openid-configuration"))
 	if resp.StatusCode != 200 || !strings.Contains(body, `"issuer":"http://web01/auth/realms/master"`) {
 		t.Errorf("OIDC: %d %q", resp.StatusCode, body)
+	}
+	if resp, _, _ := lureDo(t, m, lureGet("/auth/admin/")); resp.StatusCode != 302 || resp.Header.Get("Location") != "/auth/admin/master/console/" {
+		t.Errorf("Verwaltung: %d", resp.StatusCode)
+	}
+	if resp, _, _ := lureDo(t, m, lureGet("/admin/master/console/")); resp.StatusCode != 200 {
+		t.Errorf("Konsole: %d", resp.StatusCode)
 	}
 	if resp, _, _ := lureDo(t, m, lureGet("/realms/fremd/account")); resp.StatusCode != 404 {
 		t.Errorf("fremder Realm: %d", resp.StatusCode)

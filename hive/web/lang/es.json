@@ -361,7 +361,6 @@
   "Scan": "Escaneo",
   "Login ok": "Login ok",
   "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).": "Fuerza bruta persistente: muchísimos logins durante mucho tiempo, casi siempre con el mismo cliente. Desde que se detecta, el Hive solo guarda agrupados los logins fallidos y las conexiones; los contadores por combinación, los logins aceptados y todo lo posterior se conservan completos (Ajustes → Honeypot → Fuerza bruta persistente).",
-  "Gehört vermutlich mit {0} weiteren IP{1} zusammen: {2}": "Probablemente va junto con {0} IP{1} más: {2}",
   "Gruppe · {0} IPs": "Grupo · {0} IP",
   "keine Drossel eingestellt": "sin limitación configurada",
   "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.": "La limitación se activa en Ajustes → Honeypot → Fuerza bruta persistente.",
@@ -729,7 +728,6 @@
   "Noch keine festgehaltenen Verbindungen.": "Todavía no hay conexiones retenidas.",
   "Wie lange Scanner hängen bleiben": "Cuánto tiempo se quedan atrapados los escáneres",
   "Verteilung der Haltedauer. Ganz rechts: Programme ohne Zeitlimit.": "Distribución del tiempo de retención. A la derecha del todo: programas sin límite de tiempo.",
-  "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))": "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))",
   "Im Tarpit-Modus bekommen Angreifer extrem langsam endlose Daten. Jede Sekunde hier ist Zeit, in der ihr Scanner nichts anderes angreift.": "En modo tarpit, los atacantes reciben datos sin fin extremadamente despacio. Cada segundo aquí es tiempo en el que su escáner no ataca otra cosa.",
   "Am längsten festgehalten": "Retenidos más tiempo",
   "Verb.": "Con.",
@@ -894,7 +892,6 @@
   "Welche Sprache möchtest du?": "¿Qué idioma quieres?",
   "Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung.": "Se aplica a la interfaz, las notificaciones y los informes. Puedes cambiarlo en cualquier momento en Ajustes → Apariencia.",
   "Passwort festlegen": "Elegir contraseña",
-  "Damit meldest du dich künftig an. Der Benutzername ist „admin“.": "A partir de ahora inicias sesión con ella. El nombre de usuario es «admin».",
   "Passwort (10 bis 72 Zeichen)": "Contraseña (de 10 a 72 caracteres)",
   "Passwort wiederholen": "Repite la contraseña",
   "Das Passwort braucht mindestens 10 Zeichen.": "La contraseña necesita al menos 10 caracteres.",
@@ -946,7 +943,6 @@
   "Angriffskette": "Cadena de ataque",
   "Keine Ereignisse.": "No hay eventos.",
   "Angriffskette als frei beweglicher Graph": "Cadena de ataque como grafo de movimiento libre",
-  "translate({0},{1}) scale({2})": "translate({0},{1}) scale({2})",
   "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.": "Haz clic en una burbuja para ver detalles y conexiones.",
   "bis {0}": "hasta {0}",
   "MITRE ATT&CK:": "MITRE ATT&CK:",
@@ -1058,7 +1054,6 @@
   "{0} harmlos oder unklar": "{0} inofensivos o dudosos",
   "an URLhaus": "a URLhaus",
   "{0} wartet": "{0} en espera",
-  "{0} Probe": "{0} de prueba",
   "gesendet": "enviados",
   "{0} abgelehnt": "{0} rechazados",
   "keine Ablehnung": "sin rechazos",
@@ -1218,11 +1213,9 @@
   "Hex-Ansicht (erste {0} Byte)": "Vista hexadecimal (primeros {0} bytes)",
   "Die Datei liegt nicht (mehr) vor; bekannt sind nur Hash und Herkunft.": "El archivo no está (o ya no está) disponible; solo se conocen el hash y el origen.",
   "Ein Skript ({0})": "Un script ({0})",
-  "Ein {0}": "Un {0}",
   "für {0}": "para {0}",
   "gepackt mit {0}": "empaquetado con {0}",
   "statisch gelinkt (läuft ohne Bibliotheken, typisch für Botnetze auf Routern)": "enlazado estáticamente (funciona sin bibliotecas, típico de botnets en routers)",
-  "Es enthält {0} weitere Adresse{1}; {2} davon hat der Hive geholt.": "En él figura{1} además {0} dirección(es), de las que el Hive ha obtenido {2}.",
   "Mining-Pool bzw. Wallet deuten auf einen Krypto-Miner.": "El pool de minería o la wallet apuntan a un minero de criptomonedas.",
   "Eingebettete IP-Adressen: {0}.": "Direcciones IP incrustadas: {0}.",
   "Geladen von {0} in {1}.": "Descargado por {0} en {1}.",
@@ -1457,7 +1450,6 @@
   "ein Namensteil darf höchstens 63 Zeichen haben": "cada parte del nombre puede tener 63 caracteres como máximo",
   "kein Bindestrich am Anfang oder Ende": "sin guion al principio ni al final",
   "und": "y",
-  "{0} {1} zuletzt ~{2} pro Woche": "{0} {1} últimamente ~{2} por semana",
   "Profil": "Perfil",
   "Hostname": "Nombre de host",
   "So heißt kein echtes Gerät: {0}. Erlaubt sind Buchstaben, Ziffern und Bindestrich (je Teil höchstens 63 Zeichen, kein Bindestrich am Anfang oder Ende).": "Ningún dispositivo real se llama así: {0}. Se permiten letras, cifras y guion (cada parte, 63 caracteres como máximo, sin guion al principio ni al final).",
@@ -1833,7 +1825,6 @@
   "Verknüpfung mit dem Anmeldedienst lösen?": "¿Desvincular del servicio de inicio de sesión?",
   "Danach meldest du dich nur noch mit Passwort an.": "Después solo podrás entrar con contraseña.",
   "Verknüpfung lösen": "Desvincular",
-  "verknüpfen": "vincular",
   "Mit SSO verknüpfen": "Vincular con SSO",
   "Der Hive hat keine Adresse des Anbieters geliefert.": "El Hive no ha recibido ninguna dirección del proveedor.",
   "Dein Passwort": "Tu contraseña",
@@ -2276,7 +2267,6 @@
   "Weitere Seiten": "Más páginas",
   "Theme wechseln": "Cambiar de tema",
   "Benutzer {0}, Menü Mehr": "Usuario {0}, menú Más",
-  "{0}, viewport-fit=cover": "{0}, viewport-fit=cover",
   "Noch nichts im Zeitraum.": "Todavía nada en el periodo.",
   "Angriffe im Zeitraum nach Stufe": "Ataques del periodo por nivel",
   "Seit deinem letzten Besuch": "Desde tu última visita",
@@ -2386,7 +2376,6 @@
   "Terminal-Farbe": "Color del terminal",
   "CRT-Effekt: feines Zeilenraster und leichtes Glühen": "Efecto CRT: finas líneas de barrido y un ligero resplandor",
   "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.": "También desde la línea de comandos (/farbe, /crt) y con las teclas F y C. Si el sistema pide «reducir movimiento», se omiten el parpadeo y los destellos.",
-  "{0} Tag{1}": "{0} d{1}",
   "{0} Min": "{0} min",
   "→ Alle Angriffe": "→ Todos los ataques",
   "Live-Feed": "Feed en directo",
@@ -2427,7 +2416,6 @@
   "Bereich": "Panel",
   "Seite, Land, IP oder Kartenausschnitt …": "Página, país, IP o zona del mapa …",
   "Suchen": "Buscar",
-  "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig.": "No se ha encontrado nada. Los países, en alemán o con su código (DE); las IP, completas.",
   "Befehlspalette": "Paleta de comandos",
   "wählen": "elegir",
   "Enter": "Intro",
@@ -2473,7 +2461,48 @@
   "Anordnung zurückgesetzt.": "Disposición restablecida.",
   "{0}: {1} angedockt.": "{0}: acoplado {1}.",
   "{0}: Platz {1} von {2}.": "{0}: puesto {1} de {2}.",
-  "{0} {1} angedockt.": "{0} acoplado {1}."
+  "{0} {1} angedockt.": "{0} acoplado {1}.",
+  "Gestohlene Köder": "Señuelos robados",
+  "Gehört vermutlich zu einer Gruppe von {0} IPs: {1}": "Probablemente pertenece a un grupo de {0} IP: {1}",
+  "Damit meldest du dich künftig an. Der Benutzername ist „{0}“.": "Con ella iniciarás sesión a partir de ahora. El nombre de usuario es «{0}».",
+  "nein": "no",
+  "Probelauf": "simulación",
+  "{0} im Probelauf": "{0} en simulación",
+  "Dateityp {0}": "tipo de archivo {0}",
+  "Es enthält {0}; {1} davon hat der Hive geholt.": "Contiene {0}; el Hive ha descargado {1}.",
+  "Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.": "Quién se llevó un archivo con credenciales inventadas y quién las usó después.",
+  "SSH-Schlüssel": "Clave SSH",
+  "Datensicherung": "Copia de seguridad",
+  "Anfrage oder Befehl": "Petición o comando",
+  "Verwaltungsseite geöffnet": "Página de administración abierta",
+  "SSH-Schlüssel angeboten": "Clave SSH presentada",
+  "Gestohlen {0}": "Robado {0}",
+  "andere Adresse": "otra dirección",
+  "{0} nach dem Diebstahl": "{0} después del robo",
+  "Benutzt von": "Usado por",
+  "Bisher nicht benutzt": "Aún sin usar",
+  "Auswahl": "Selección",
+  "Nur benutzte": "Solo usados",
+  "Gestohlen": "Robados",
+  "Davon benutzt": "De ellos, usados",
+  "Zugangsdaten hier wieder aufgetaucht": "Credenciales que han reaparecido aquí",
+  "Weitergegeben": "Compartidos",
+  "von einer anderen Adresse benutzt": "usados desde otra dirección",
+  "Datensicherungen": "Copias de seguridad",
+  "Abrufe, die nie fertig werden": "Descargas que nunca terminan",
+  "Noch hat niemand gestohlene Daten benutzt. Manche kommen erst nach Tagen oder Wochen zurück.": "Nadie ha usado todavía datos robados. Algunos solo reaparecen tras días o semanas.",
+  "Noch hat niemand eine Köderdatei geholt. Zum Ausprobieren im Browser /.env am Honeypot-Port öffnen.": "Nadie se ha llevado todavía un archivo señuelo. Para probarlo, abre /.env en el puerto del honeypot con el navegador.",
+  "Ältere anzeigen": "Mostrar más antiguos",
+  "Der Honeypot gibt Bots, was sie suchen: Dateien wie .env mit erfundenen Zugangsdaten. Jeder Abruf bekommt eigene Werte. Tauchen sie später am Honeypot auf, siehst du hier, wer sie gestohlen und wer sie benutzt hat. Werden sie nur woanders ausprobiert, erfährt Hivornet davon nichts.": "El honeypot da a los bots lo que buscan: archivos como .env con credenciales inventadas. Cada descarga recibe sus propios valores. Si más tarde aparecen en el honeypot, aquí ves quién los robó y quién los usó. Si solo se prueban en otro sitio, Hivornet no se entera.",
+  "Köder einstellen": "Configurar señuelos",
+  "Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.": "Tu honeypot expone archivos con credenciales inventadas. Aquí ves quién se los llevó y quién las usó después.",
+  "Zuletzt über {0}: ~{1} pro Woche": "Últimamente a través de {0}: ~{1} por semana",
+  "Nur gestohlene Zugangsdaten": "Solo credenciales robadas",
+  "Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit.": "El señuelo «Credenciales robadas» ofrece archivos .env con valores rastreables, una carpeta /backup/ con 7 a 12 segundos de espera por carpeta, copias de seguridad cuya descarga nunca termina y una página de administración /admin. Está siempre activo, salvo con los perfiles de router, cámara y hogar inteligente.",
+  "links": "izquierda",
+  "oben": "arriba",
+  "rechts": "derecha",
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Sin resultados. Países por nombre o código (DE), IP completas."
  },
  "plural": {
   "Ereignis|Ereignisse": {
@@ -2568,10 +2597,6 @@
    "one": "puerto no recibe conexiones",
    "other": "puertos no reciben conexiones"
   },
-  "brachte|brachten": {
-   "one": "aportó",
-   "other": "aportaron"
-  },
   "Land|Ländern": {
    "one": "país",
    "other": "países"
@@ -2583,6 +2608,14 @@
   "Monat|Monate": {
    "one": "mes",
    "other": "meses"
+  },
+  "weitere Adresse|weitere Adressen": {
+   "one": "dirección más",
+   "other": "direcciones más"
+  },
+  "Abruf|Abrufe": {
+   "one": "descarga",
+   "other": "descargas"
   }
  },
  "server": {
@@ -3745,6 +3778,11 @@
   "Muster": "Patrones",
   "Bekannte Lücken": "Vulnerabilidades conocidas",
   "An AbuseIPDB gemeldet: {0}": "Denunciadas en AbuseIPDB: {0}",
-  "Hivornet: Wochenbericht": "Hivornet: informe semanal"
+  "Hivornet: Wochenbericht": "Hivornet: informe semanal",
+  "Anmeldung ohne Verschlüsselung abgelehnt": "Inicio de sesión sin cifrado rechazado",
+  "unerwartete Rückfrage bei der Anmeldung": "petición inesperada durante el inicio de sesión",
+  "Gestohlene Köderdaten benutzt": "Se han usado datos señuelo robados",
+  "Gestohlen am {0} von {1} ({2})\nBenutzt an {3}, Port {4}, von {5}": "Robado el {0} por {1} ({2})\nUsado en {3}, puerto {4}, por {5}",
+  "gestohlene Köder: {0}": "señuelos robados: {0}"
  }
 }

@@ -17,7 +17,11 @@ if $DC ps --status running hive 2>/dev/null | grep -q hive; then
 fi
 
 if [ -d .git ] && command -v git >/dev/null 2>&1; then
-  git pull --ff-only
+  if git symbolic-ref -q HEAD >/dev/null; then
+    git pull --ff-only
+  else # nach "git checkout <Version>": genau diese Version bauen
+    say "$(L "Feste Version ausgecheckt, es wird nichts geholt" "Fixed version checked out, nothing is pulled")"
+  fi
   say "$(L "Code-Stand" "Code version"): $(git describe --tags --always 2>/dev/null || git rev-parse --short HEAD)"
 fi
 # Versionsnummer in .env nachziehen: sonst zeigen Bilder und UI nach dem Update weiter die alte

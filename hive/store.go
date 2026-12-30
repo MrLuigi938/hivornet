@@ -50,6 +50,7 @@ type Event struct {
 	ASN         int             `json:"asn,omitempty"`
 	ASOrg       string          `json:"as_org,omitempty"`
 
+	baitNew   bool // benutzt gestohlene Köderdaten zum ersten Mal von dieser IP an diesem Dienst (loot.go)
 	condensed bool // in einer Sammelzeile verdichtet (bruteforce.go): nur zählen, nicht speichern
 }
 
@@ -248,6 +249,14 @@ var migrations = []string{
 	`ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
 	ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE users ADD COLUMN totp_codes TEXT NOT NULL DEFAULT '[]';`,
+	// 10: gestohlene Köder (loot.go): wer hat eine Datei geholt, wer hat ihre Daten benutzt
+	`CREATE TABLE IF NOT EXISTS loot_thefts (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 1,
+	  ip TEXT NOT NULL, country TEXT NOT NULL DEFAULT '', as_org TEXT NOT NULL DEFAULT '', sensor TEXT NOT NULL DEFAULT '',
+	  port INTEGER NOT NULL DEFAULT 0, path TEXT NOT NULL DEFAULT '', file TEXT NOT NULL DEFAULT 'env', user_agent TEXT NOT NULL DEFAULT '');
+	CREATE INDEX IF NOT EXISTS loot_thefts_ts ON loot_thefts(ts);
+	CREATE TABLE IF NOT EXISTS loot_uses (id TEXT NOT NULL, ip TEXT NOT NULL, service TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 0,
+	  what TEXT NOT NULL DEFAULT 'login', first INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 1,
+	  country TEXT NOT NULL DEFAULT '', as_org TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, ip, service));`,
 }
 
 func OpenStore(path string) (*Store, error) {
@@ -564,6 +573,7 @@ type Writer struct {
 	ins     [4]*sql.Stmt
 	// Dauer-Brute-Force verdichten (bruteforce.go); nil = aus
 	brute      *bruteTracker
+	loot       *lootTracker // gestohlene Köder (loot.go); nil = aus
 	condensedN atomic.Int64 // verdichtete Ereignisse seit dem Start
 	summaries  atomic.Int64 // geschriebene Sammelzeilen
 	// Interval: so oft wird geschrieben (HIVE_FLUSH_MS). Länger schont SD-Karten,
@@ -751,7 +761,8 @@ func (w *Writer) flush(batch []*Event) {
 	if len(batch) == 0 {
 		return
 	}
-	if w.brute != nil { // einmal vor dem Schreiben, nicht bei jeder Wiederholung
+	w.loot.annotate(batch) // vor dem Verdichten: Benutzung gestohlener Daten bleibt einzeln stehen
+	if w.brute != nil {    // einmal vor dem Schreiben, nicht bei jeder Wiederholung
 		batch = append(batch[:len(batch):len(batch)], w.brute.process(batch)...) // nie in fremden Speicher schreiben
 	}
 	var err error
@@ -807,6 +818,9 @@ func (w *Writer) writeBatch(batch []*Event) error {
 				return fmt.Errorf("events: %w", err)
 			}
 			e.ID, _ = res.LastInsertId()
+			if err := w.loot.record(tx, e); err != nil {
+				return fmt.Errorf("gestohlene Köder: %w", err)
+			}
 		}
 		if ownHidden(e.SrcIP) || e.Type == "condensed" { // eigener Test (ownnet.go) bzw. Sammelzeile: schon gezählt
 			continue

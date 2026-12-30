@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -138,7 +139,7 @@ func sendMail(c NotifyConfig, nt notice, roots *x509.CertPool) error {
 		}
 	}
 	if c.EmailUser != "" && c.EmailTLS != "none" {
-		if err := cl.Auth(smtp.PlainAuth("", c.EmailUser, c.EmailPassword, host)); err != nil {
+		if err := cl.Auth(mailAuth(cl, c.EmailUser, c.EmailPassword, host)); err != nil {
 			return mailError(N("Anmeldung"), err)
 		}
 	}
@@ -166,4 +167,41 @@ func sendMail(c NotifyConfig, nt notice, roots *x509.CertPool) error {
 
 func mailError(step string, err error) error {
 	return fmt.Errorf("%s: %s", step, clip(strings.Join(strings.Fields(err.Error()), " "), 200))
+}
+
+// mailAuth: PLAIN, sonst LOGIN; manche Anbieter bieten nur das alte Verfahren an. Beide schicken das
+// Passwort lesbar, deshalb kommt der Aufruf nur nach TLS oder STARTTLS (sendMail).
+func mailAuth(cl *smtp.Client, user, pass, host string) smtp.Auth {
+	_, mechs := cl.Extension("AUTH")
+	list := strings.Fields(strings.ToUpper(mechs))
+	if slices.Contains(list, "LOGIN") && !slices.Contains(list, "PLAIN") {
+		return &loginAuth{user, pass, 0}
+	}
+	return smtp.PlainAuth("", user, pass, host)
+}
+
+type loginAuth struct {
+	user, pass string
+	step       int
+}
+
+func (a *loginAuth) Start(s *smtp.ServerInfo) (string, []byte, error) {
+	if !s.TLS {
+		return "", nil, errors.New("Anmeldung ohne Verschlüsselung abgelehnt")
+	}
+	return "LOGIN", nil, nil
+}
+
+func (a *loginAuth) Next(_ []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	a.step++
+	switch a.step {
+	case 1:
+		return []byte(a.user), nil
+	case 2:
+		return []byte(a.pass), nil
+	}
+	return nil, errors.New("unerwartete Rückfrage bei der Anmeldung")
 }

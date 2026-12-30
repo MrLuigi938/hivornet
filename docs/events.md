@@ -66,8 +66,13 @@ Geo-Felder (`country`, `city`, `lat`, `lon`, `asn`, `as_org`) ergänzt der Hive 
 | `mongodb` | `client_version`: `version`, `application`, `platform`, `os` (aus dem Gruß des Treibers). `command`: `input` (Befehl als JSON, ohne die Verwaltungsfelder der Treiber), `command` (Name), `database`. `login`: `success: false`, `mech`, `database`, bei SCRAM `password_hashed`, `challenge`, `response`, bei PLAIN das Passwort im Klartext, `bait` beim Köder-Passwort. `payload`: Erpressernotiz mit `ransom_note: true`, `database`, `collection` (Text beginnt mit `ransom note in`); MongoBleed mit `cve`, `claimed_size`, `actual_size`, `compressor` (Text beginnt mit `OP_COMPRESSED`); Unlesbares mit `opcode` |
 | Köder `nextjs` (Dienste `http`, `https`) | `payload`: `lure: "nextjs"`, `cve`, `text` (eingeschleuster JavaScript-Code). `command`: `lure`, `cve` bzw. bei einer angelegten Webshell `webshell` (Pfad) |
 | Köder `ai-apps` (Dienste `http`, `https`) | `payload` und `command`: `lure: "ai-apps"`, `app` (`langflow`, `comfyui`, `litellm`, `n8n`, `mcp`), `cve` (falls es eine gibt); LiteLLM zusätzlich `env`, n8n `file` (verlangte Dateien), MCP `method` und `tool`. MCP-Clients als `client_version` mit `version`, `protocol` |
+| Köder `loot` (Dienste `http`, `https`) | `request`: `lure: "loot"`, `bait_id` (Kennung des Abrufs, 8 Hexzeichen), `bait_file` (`env`, `php`, `git`, `aws`, `ssh`, `compose`, `backup`). `command` in der Verwaltungsseite: `lure: "loot"`, `bait_ref` (Kennung des Diebstahls, dessen Passwort die Tür geöffnet hat) |
 
 Die beiden Textanfänge bei `mongodb` wertet der Hive aus (Regeln `mongobleed` und `mongodb-ransom`); sie gehören zum Format.
+
+`bait_ref` trägt der Hive selbst nach, sobald ein Ereignis (`login`, `request`, `command`, `payload`, nicht über UDP) einen Wert aus einer gestohlenen Köderdatei enthält. Bei SSH-Anmeldungen mit einem gestohlenen Schlüssel legt der Cowrie-Leser ein `login` mit `ssh_key: true` und `bait_ref` an.
+
+Den Köderschlüssel bekommt der Sensor mit `GET /api/sensor/config` in der Kopfzeile `X-Hivornet-Koeder` (64 Hexzeichen), auch bei Status 204. Ohne ihn liefert er die Köder aus `bait.go`, abgeleitet aus seinem Token.
 
 ## Kompatibilität
 

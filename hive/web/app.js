@@ -13,6 +13,7 @@ import { reportCard, chainCard, ttyCard, intelCard, homeLocation } from "./extra
 import { viewSettings } from "./settings.js";
 import { applyTheme, activeSkin, skinReady, onSkinChange } from "./themes.js";
 import { viewFunde } from "./funde.js";
+import { viewKoeder } from "./koeder.js";
 import { viewHilfe } from "./hilfe.js";
 import { einrichtung, sprachAuswahl } from "./einrichtung.js";
 import { starteRundgang, rundgangFaellig, einladung } from "./rundgang.js";
@@ -26,7 +27,7 @@ const state = { user: null, range: store("range") || "24h", es: null, liveFns: n
 
 // Navigation in der Kopfleiste; Einstellungen, System und Protokolle stehen im Benutzermenü.
 const NAV = [
-  ["#/", _("Dashboard")], ["#/attacks", _("Angriffe")], ["#/analysis", _("Analyse")], ["#/insights", _("Erkenntnisse")], ["#/funde", _("Funde")],
+  ["#/", _("Dashboard")], ["#/attacks", _("Angriffe")], ["#/analysis", _("Analyse")], ["#/insights", _("Erkenntnisse")], ["#/funde", _("Funde")], ["#/koeder", _("Gestohlene Köder")],
   ["#/creds", _("Zugangsdaten")], ["#/tarpit", _("Tarpit")], ["#/system", _("System")],
 ];
 const RANGES = [["24h", _("24 Std")], ["7d", _("7 Tage")], ["30d", _("30 Tage")]];
@@ -359,7 +360,7 @@ function header(title, { range = false, extra = null } = {}) {
 const routes = [
   [/^#?\/?$/, viewDashboard], [/^#\/attacks(\?.*)?$/, viewAttacks], [/^#\/feed(\?.*)?$/, viewFeed], [/^#\/sessions(\?.*)?$/, viewSessions],
   [/^#\/session\/(.+)$/, viewSession], [/^#\/attacker\/(.+)$/, viewAttacker], [/^#\/creds$/, viewCreds],
-  [/^#\/tarpit$/, viewTarpit], [/^#\/settings(?:\/([a-z]+))?$/, viewSettings], [/^#\/system$/, viewSystem],
+  [/^#\/tarpit$/, viewTarpit], [/^#\/koeder$/, viewKoeder], [/^#\/settings(?:\/([a-z]+))?$/, viewSettings], [/^#\/system$/, viewSystem],
   [/^#\/analysis$/, viewAnalysis], [/^#\/insights$/, viewInsights], [/^#\/funde(?:\?(.*))?$/, viewFunde], [/^#\/logs(\?.*)?$/, viewLogs], [/^#\/hilfe$/, viewHilfe],
 ];
 

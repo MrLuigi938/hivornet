@@ -50,7 +50,7 @@ func deriveBait(secret string) baitCreds {
 
 var baitCur atomic.Pointer[baitCreds]
 
-// setBaitSecret wird beim Start mit dem Sensor-Token aufgerufen.
+// setBaitSecret: beim Start das Sensor-Token, danach der Köderschlüssel vom Hive (hive.go).
 func setBaitSecret(secret string) {
 	b := deriveBait(secret)
 	baitCur.Store(&b)

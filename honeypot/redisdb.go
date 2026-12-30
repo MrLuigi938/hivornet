@@ -4,17 +4,92 @@ import (
 	"fmt"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
-// redisDB: der Datenbestand, den eine Redis-Sitzung sieht. Prüfprogramme schreiben einen
+// redisDBs: der Datenbestand, den eine Redis-Sitzung sieht. Prüfprogramme schreiben einen
 // Schlüssel und lesen ihn wieder; antwortete GET dann mit „nichts“ oder nannte DBSIZE
 // Schlüssel, die KEYS nicht kennt, war der Honeypot erkannt. Gilt nur für die Sitzung.
+type redisDBs struct {
+	cur int
+	m   map[int]*redisDB
+}
+
+const redisMaxDBs = 4 // je Sitzung mit eigenem Speicher; darüber fällt eine andere weg
+
+func (d *redisDBs) db() *redisDB {
+	if d.m == nil {
+		d.m = map[int]*redisDB{}
+	}
+	if d.m[d.cur] == nil {
+		for n := range d.m {
+			if n != 0 && len(d.m) >= redisMaxDBs {
+				delete(d.m, n)
+			}
+		}
+		d.m[d.cur] = &redisDB{empty: d.cur != 0}
+	}
+	return d.m[d.cur]
+}
+
+func (d *redisDBs) reply(cmd string, args []string) (string, bool) {
+	switch cmd {
+	case "SELECT":
+		if len(args) != 2 {
+			return "-ERR wrong number of arguments for 'select' command\r\n", true
+		}
+		n, err := strconv.Atoi(args[1])
+		if err != nil {
+			return "-ERR value is not an integer or out of range\r\n", true
+		}
+		if n < 0 || n > 15 {
+			return "-ERR DB index is out of range\r\n", true
+		}
+		d.cur = n
+		return "+OK\r\n", true
+	case "FLUSHALL":
+		d.m = map[int]*redisDB{0: {empty: true}}
+		return "+OK\r\n", true
+	}
+	return d.db().reply(cmd, args)
+}
+
+// keyspace: Abschnitt „Keyspace“ von INFO; leere Datenbanken fehlen dort wie bei Redis.
+func (d *redisDBs) keyspace() string {
+	if d.m[0] == nil && d.cur != 0 {
+		cur := d.cur
+		d.cur = 0
+		d.db()
+		d.cur = cur
+	}
+	d.db()
+	var b strings.Builder
+	for n := range 16 {
+		x := d.m[n]
+		if x == nil {
+			continue
+		}
+		x.expire()
+		if k := len(x.keys("*")); k > 0 {
+			ttl := int64(0)
+			for _, t := range x.exp {
+				ttl += time.Until(t).Milliseconds() / int64(len(x.exp))
+			}
+			fmt.Fprintf(&b, "db%d:keys=%d,expires=%d,avg_ttl=%d\r\n", n, k, len(x.exp), ttl)
+		}
+	}
+	return b.String()
+}
+
+// redisDB: eine der 16 Datenbanken; nur Nummer 0 hat einen Grundbestand.
 type redisDB struct {
 	set   map[string]string
 	size  int
-	empty bool            // nach FLUSHALL: auch der Grundbestand ist weg
-	gone  map[string]bool // gelöschte Schlüssel des Grundbestands
+	empty bool                 // nach FLUSHALL: auch der Grundbestand ist weg
+	gone  map[string]bool      // gelöschte Schlüssel des Grundbestands
+	exp   map[string]time.Time // nur für vorhandene Schlüssel
 }
 
 const (
@@ -30,6 +105,25 @@ var redisBase = func() map[string]string {
 	}
 	return m
 }()
+
+func (d *redisDB) expire() {
+	for k, t := range d.exp {
+		if !time.Now().Before(t) {
+			d.del(k)
+		}
+	}
+}
+
+func (d *redisDB) setTTL(k string, ttl time.Duration) {
+	if ttl <= 0 {
+		d.del(k)
+		return
+	}
+	if d.exp == nil {
+		d.exp = map[string]time.Time{}
+	}
+	d.exp[k] = time.Now().Add(ttl)
+}
 
 func (d *redisDB) get(k string) (string, bool) {
 	if v, ok := d.set[k]; ok {
@@ -60,6 +154,7 @@ func (d *redisDB) del(k string) bool {
 	if _, ok := d.get(k); !ok {
 		return false
 	}
+	delete(d.exp, k)
 	if v, ok := d.set[k]; ok {
 		d.size -= len(k) + len(v)
 		delete(d.set, k)
@@ -73,7 +168,7 @@ func (d *redisDB) del(k string) bool {
 	return true
 }
 
-func (d *redisDB) flush() { d.set, d.size, d.gone, d.empty = nil, 0, nil, true }
+func (d *redisDB) flush() { *d = redisDB{empty: true} }
 
 func (d *redisDB) keys(pattern string) []string {
 	var out []string
@@ -111,12 +206,22 @@ func (d *redisDB) reply(cmd string, args []string) (string, bool) {
 		return fmt.Sprintf("-ERR wrong number of arguments for '%s' command\r\n", strings.ToLower(cmd)), len(args) < n
 	}
 	n := 0
+	d.expire()
 	switch cmd {
 	case "SET":
 		if e, bad := need(3); bad {
 			return e, true
 		}
 		d.put(args[1], args[2])
+		delete(d.exp, args[1])
+		if len(args) == 5 {
+			unit := map[string]time.Duration{"EX": time.Second, "PX": time.Millisecond}[strings.ToUpper(args[3])]
+			if v, err := strconv.ParseInt(args[4], 10, 32); err == nil && unit > 0 && v > 0 {
+				if _, ok := d.get(args[1]); ok {
+					d.setTTL(args[1], time.Duration(v)*unit)
+				}
+			}
+		}
 		return "+OK\r\n", true
 	case "GET":
 		if e, bad := need(2); bad {
@@ -139,7 +244,20 @@ func (d *redisDB) reply(cmd string, args []string) (string, bool) {
 			}
 		}
 		return fmt.Sprintf(":%d\r\n", n), true
-	case "EXPIRE", "TYPE", "TTL":
+	case "EXPIRE":
+		if e, bad := need(3); bad {
+			return e, true
+		}
+		v, err := strconv.ParseInt(args[2], 10, 32)
+		if err != nil {
+			return "-ERR value is not an integer or out of range\r\n", true
+		}
+		if _, ok := d.get(args[1]); !ok {
+			return ":0\r\n", true
+		}
+		d.setTTL(args[1], time.Duration(v)*time.Second)
+		return ":1\r\n", true
+	case "TYPE", "TTL":
 		if e, bad := need(2); bad {
 			return e, true
 		}
@@ -149,14 +267,13 @@ func (d *redisDB) reply(cmd string, args []string) (string, bool) {
 			return "+string\r\n", true
 		case cmd == "TYPE":
 			return "+none\r\n", true
-		case cmd == "TTL" && ok:
-			return ":-1\r\n", true
-		case cmd == "TTL":
-			return ":-2\r\n", true
 		case ok:
-			return ":1\r\n", true
+			if t, has := d.exp[args[1]]; has {
+				return fmt.Sprintf(":%d\r\n", (time.Until(t)+time.Second/2)/time.Second), true
+			}
+			return ":-1\r\n", true
 		}
-		return ":0\r\n", true
+		return ":-2\r\n", true
 	case "KEYS":
 		if e, bad := need(2); bad {
 			return e, true
@@ -166,7 +283,7 @@ func (d *redisDB) reply(cmd string, args []string) (string, bool) {
 		return "*2\r\n$1\r\n0\r\n" + redisArray(d.keys("*")), true
 	case "DBSIZE":
 		return fmt.Sprintf(":%d\r\n", len(d.keys("*"))), true
-	case "FLUSHALL", "FLUSHDB":
+	case "FLUSHDB":
 		d.flush()
 		return "+OK\r\n", true
 	}

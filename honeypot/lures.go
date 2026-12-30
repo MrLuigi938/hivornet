@@ -870,7 +870,7 @@ func serveKeycloak(s *Session, req *http.Request, body []byte, m []string) lureR
 	if strings.HasPrefix(req.URL.Path, "/auth/") {
 		prefix = "/auth"
 	}
-	if m[1] == "" { // /admin…
+	if m[2] == "" { // /admin… (ohne Realm)
 		if rest := m[4]; rest == "" || rest == "/" {
 			hdr["Location"] = prefix + "/admin/master/console/"
 			return lureResp{302, ctHTML, "", hdr}

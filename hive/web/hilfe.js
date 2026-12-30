@@ -43,6 +43,7 @@ const SEITEN = () => [
   ["#/analysis", _("Analyse"), _("Erkannte Muster, ausgenutzte Lücken, Werkzeuge der Angreifer und zusammengehörige Kampagnen.")],
   ["#/insights", _("Erkenntnisse"), _("Was neu, ungewöhnlich oder wiederkehrend ist, und wie viel Zeit Angreifer verloren haben.")],
   ["#/funde", _("Funde"), _("Adressen und Dateien, die Angreifer nachladen wollten: untersucht, nie ausgeführt.")],
+  ["#/koeder", _("Gestohlene Köder"), _("Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.")],
   ["#/creds", _("Zugangsdaten"), _("Welche Benutzernamen und Passwörter ausprobiert werden. Nutzt du eines davon selbst, ändere es.")],
   ["#/tarpit", _("Tarpit"), _("Wer gerade festgehalten wird und wie lange.")],
   ["#/system", _("System"), _("Zustand von Hive, Honeypot, Speicher und Updates.")],

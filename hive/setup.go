@@ -37,7 +37,7 @@ func (a *Auth) NeedsSetup() bool {
 func (h *Hive) setupStatus(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"needed": h.auth.NeedsSetup()}
 	if out["needed"] == true && setupAllowed(clientIP(r)) { // nach der Einrichtung (und Fremden) verrät der Endpunkt nichts
-		out["home"] = h.Extras().Home
+		out["home"], out["user"] = h.Extras().Home, env("HIVE_ADMIN_USER", "admin")
 	}
 	writeJSON(w, out)
 }

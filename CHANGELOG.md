@@ -2,6 +2,35 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.0] – unveröffentlicht
+
+**Update:** Raspberry Pi per Knopf. Docker: `./update.sh`, danach `sudo sh tools/firewall.sh`. Daten, Konten und Einstellungen bleiben erhalten. Weitere Sensoren bitte ebenfalls aktualisieren, sonst liefern sie noch die alten Köderdateien ohne Verfolgung. Die Anpassungen an Cowrie (Shell-Prüfung, Persona, Antworten vom Sprachmodell) gibt es weiterhin nur auf dem Raspberry Pi; im Docker-Betrieb läuft das unveränderte Cowrie-Image.
+
+### Neu
+- **Gestohlene Köder:** Der Web-Honeypot gibt Bots, was sie suchen: `.env`, `wp-config.php.bak`, `.git/config`, `.aws/credentials`, SSH-Schlüssel und `docker-compose.yml` mit erfundenen Zugangsdaten, bei jedem Abruf andere. Tauchen sie später an irgendeinem Dienst auf, zeigt die neue Seite **Gestohlene Köder**, wer sie wann gestohlen und wer sie wann benutzt hat, und Hivornet meldet es. Dazu `/backup/` mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite unter `/admin`, die nur gestohlene Passwörter annimmt.
+- **Sieben Sprachen:** Oberfläche, Benachrichtigungen und Berichte gibt es auf Deutsch, Englisch, Chinesisch, Hindi, Spanisch, Arabisch (von rechts nach links) und Französisch.
+- **Einrichtung und Rundgang:** Beim ersten Start führt die Oberfläche durch Sprache, Passwort und Standort. Danach zeigt ein Rundgang das Wichtigste; die neue Seite **Hilfe** nennt die ersten Schritte mit ihrem Stand und erklärt Begriffe.
+- **Zweiter Faktor (TOTP)** mit QR-Code und Notfallcodes unter Einstellungen → Zugang und Sicherheit.
+- **Benachrichtigung per E-Mail** (STARTTLS oder TLS).
+- **Köder für Next.js** (React2Shell, CVE-2025-55182) und **KI-Anwendungen** (Langflow, ComfyUI, LiteLLM, n8n und MCP-Server): zeichnen den eingeschleusten Code auf, ohne ihn auszuführen.
+- **Neuer Dienst MongoDB** (zunächst aus): spielt eine offene Datenbank vor und erkennt Erpressernotizen und MongoBleed (CVE-2025-14847).
+
+### Geändert
+- **Weltkarte im Standard-Aussehen:** Länder sind gefüllt und haben Grenzen. Aus reinen Punkten waren sie kaum zu erkennen.
+- **Glaubwürdigerer Honeypot:** Redis merkt sich Schlüssel, Ablaufzeiten und Datenbanken der Sitzung, die Telnet-Shell ihre Dateien. Hostname, Zertifikat und Anlagennamen unterscheiden sich je Installation.
+- **Installation:** `install.sh` gibt dem SSH-Honeypot einen eigenen Hostnamen und richtet die Netzsperre auf Wunsch als Systemdienst ein, sodass sie Neustarts übersteht.
+
+### Behoben
+- Köder-Zugangsdaten eines Sensors mit eigenem Token wurden im Hive nie als benutzt erkannt.
+- Die nachgespielte Keycloak-Verwaltung antwortete immer mit „Realm does not exist“.
+- `update.sh` brach nach `git checkout <Version>` ab; das beschriebene Zurückrollen geht jetzt.
+- Das Update auf dem Raspberry Pi konnte bei voller Speicherkarte Erfolg melden, ohne das Programm zu tauschen. Es legt nun alles bereit, bevor es Dienste anhält, und prüft danach beide Dienste.
+
+### Sicherheit
+- Zwei weitere Prüfungen des gesamten Projekts (Sicherheit und Plausibilität). Enger begrenzt sind unter anderem der Aufwand je Anfrage beim IIS-Köder, Verbindungen je IPv6-Netz, gleichzeitig festgehaltene Verbindungen und Ereignisse mit gefälschtem UDP-Absender.
+- Prüfsummen der Docker-Images sind signiert, Werkzeuge und Python-Pakete für den Bau auf feste Versionen gesetzt.
+- Aktualisiert: `golang.org/x/crypto` 0.62.0, `modernc.org/sqlite` 1.64.0.
+
 ## [0.9.9-beta] – 2026-12-12
 
 **Update:** Raspberry Pi per Knopf (Kanal Vorabversionen). Docker: `./update.sh`. Browser ohne eigene Theme-Wahl zeigen danach das neue Standard-Aussehen; wer vorher „Standard“ gewählt hatte, bekommt es ebenfalls. Die übrigen Themes bleiben wählbar.

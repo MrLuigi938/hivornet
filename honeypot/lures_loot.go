@@ -20,6 +20,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"hash/fnv"
+	"hash/maphash"
 	"html"
 	"math/rand/v2"
 	"net"
@@ -27,6 +28,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,59 +37,88 @@ import (
 // ---- Kennungen je Abruf ----
 
 const (
-	lootMemMax = 5000
+	lootMemMax = 5000      // Adressen
 	lootMemTTL = time.Hour // so lange bekommt dieselbe IP unter demselben Pfad dieselbe Datei
+	lootPerIP  = 20        // Kennungen je Adresse in dieser Zeit; danach gibt es eine schon ausgegebene
 )
 
-type lootIssued struct {
-	id    lootID
+type lootClient struct {
+	ids   map[uint64]lootID // Prüfsumme des Pfads → Kennung
+	last  lootID
 	until time.Time
 }
 
 var lootMem = struct {
 	sync.Mutex
-	m map[string]lootIssued
-}{m: map[string]lootIssued{}}
+	m    map[string]*lootClient
+	seed maphash.Seed
+}{m: map[string]*lootClient{}, seed: maphash.MakeSeed()}
 
-func lootIssue(ip, p string) lootID {
-	key := limitKey(ip) + " " + clip(p, 256)
+// lootIssue liefert die Kennung für einen Abruf; fresh = eben erst vergeben. Die Grenze je Adresse
+// verhindert, dass jemand mit /1.env, /2.env … den Hive mit Diebstählen füllt.
+func lootIssue(ip, p string) (id lootID, fresh bool) {
+	key, path := limitKey(ip), maphash.String(lootMem.seed, p)
 	now := time.Now()
 	lootMem.Lock()
 	defer lootMem.Unlock()
-	if e, ok := lootMem.m[key]; ok && now.Before(e.until) {
-		return e.id
+	c := lootMem.m[key]
+	if c != nil && now.After(c.until) {
+		c = nil
 	}
-	if len(lootMem.m) >= lootMemMax {
-		n := 0
-		for k, e := range lootMem.m { // erst Abgelaufenes, sonst irgendwelche
-			if now.After(e.until) || n < lootMemMax/10 {
-				delete(lootMem.m, k)
-				n++
+	if c == nil {
+		if len(lootMem.m) >= lootMemMax {
+			n := 0
+			for k, e := range lootMem.m { // erst Abgelaufenes, sonst irgendwelche
+				if now.After(e.until) || n < lootMemMax/10 {
+					delete(lootMem.m, k)
+					n++
+				}
 			}
 		}
+		c = &lootClient{ids: map[uint64]lootID{}, until: now.Add(lootMemTTL)}
+		lootMem.m[key] = c
 	}
-	var id lootID
+	if id, ok := c.ids[path]; ok {
+		return id, false
+	}
+	if len(c.ids) >= lootPerIP {
+		return c.last, false
+	}
 	crand.Read(id[:])
-	lootMem.m[key] = lootIssued{id, now.Add(lootMemTTL)}
-	return id
+	c.ids[path], c.last = id, id
+	return id, true
 }
 
 // ---- Welche Pfade ----
 
+// Es gibt nur Namen, die Scanner wirklich ausprobieren. Käme zu jedem erfundenen Namen eine Datei,
+// verriete schon ein Abruf von /qwerty123/.env den Honeypot.
+const (
+	lootStage = `prod|production|dev|development|local|test|testing|stage|staging|live|release`
+	lootTopic = `backups?|bak|db|database|dump|mysql|sql|data|site|web|website|www|html|htdocs|public|public_html|wwwroot|wordpress|wp|app|api|server|config|admin|shop|store|docker|laravel|users?|customers|old|full|home|archive|latest|project|code|src|source`
+)
+
+var lootDirRe = regexp.MustCompile(`(?i)^(` + lootStage + `|` + lootTopic + `|v[0-9]|core|system|lib|vendor|storage|private|apps|application|backend|frontend|client|node|react|vue|next|nuxt|django|flask|php|symfony|joomla|drupal|magento|cms|crm|blog|portal|panel|service|services|m|en|new|demo|beta|cgi-bin|conf|etc|root|ubuntu|\.(git|aws|ssh|docker|config))$`)
+
 var (
-	lootEnvRe    = regexp.MustCompile(`(?i)^(\.env([._-][a-z0-9._-]{1,24})?|[a-z0-9_-]{1,24}\.env)$`)
+	lootEnvRe    = regexp.MustCompile(`(?i)^(\.env([._-](` + lootStage + `|bak|backup|old|save|orig|copy|example|sample|dist|swp|txt|php|[0-9]))*|(` + lootStage + `|` + lootTopic + `)\.env)$`)
 	lootWPRe     = regexp.MustCompile(`(?i)^(wp-config|config|configuration|settings|database)\.(php|inc)([._-](bak|old|save|orig|txt|backup|swp)|~)$`)
-	lootBackupRe = regexp.MustCompile(`(?i)^[a-z0-9._-]{1,80}\.(sql|sql\.gz|sql\.zip|dump|tar|tar\.gz|tgz|zip|7z|rar|gz)$`)
+	lootBackupRe = regexp.MustCompile(`(?i)^(.*[._-])?(` + lootStage + `|` + lootTopic + `)([._-].*)?\.(sql|sql\.gz|sql\.zip|dump|tar|tar\.gz|tgz|zip|7z|rar|gz)$`)
 	lootBakRe    = regexp.MustCompile(`(?i)^[a-z0-9._-]*(backup|dump|database|db|sql)[a-z0-9._-]*\.(bak|old|backup)$`)
 )
 
 // lootKind: Art der Datei zu einem Pfad ("" = nicht zuständig).
-func lootKind(p string) string {
+func lootKind(p, host string) string {
 	base := path.Base(p)
 	low := strings.ToLower(p)
-	switch {
-	case strings.HasSuffix(p, "/") || len(p) > 256:
+	if strings.HasSuffix(p, "/") || len(p) > 256 {
 		return ""
+	}
+	dirs := strings.FieldsFunc(path.Dir(p), func(r rune) bool { return r == '/' })
+	if len(dirs) > 5 || slices.ContainsFunc(dirs, func(d string) bool { return !lootDirRe.MatchString(d) }) {
+		return ""
+	}
+	switch {
 	case lootEnvRe.MatchString(base):
 		return "env"
 	case lootWPRe.MatchString(base):
@@ -100,7 +131,7 @@ func lootKind(p string) string {
 		return "ssh"
 	case regexpCompose.MatchString(base):
 		return "compose"
-	case lootBackupRe.MatchString(base) || lootBakRe.MatchString(base):
+	case lootBackupRe.MatchString(base) || lootBakRe.MatchString(base) || lootHostArchive(low, host):
 		return "backup"
 	}
 	return ""
@@ -108,46 +139,81 @@ func lootKind(p string) string {
 
 var regexpCompose = regexp.MustCompile(`(?i)^(docker-)?compose([._-][a-z]{1,12})?\.ya?ml$`)
 
-func lootAdminPath(p string) bool { return p == "/admin" || strings.HasPrefix(p, "/admin/") }
+// lootHostArchive: Archiv mit dem Namen der Seite, z. B. /example.com.zip oder /example.tar.gz.
+func lootHostArchive(p, host string) bool {
+	host = strings.TrimPrefix(strings.ToLower(lootHostName(host)), "www.")
+	name, _, _ := strings.Cut(host, ".")
+	base := strings.TrimPrefix(path.Base(p), "www.")
+	for _, ext := range []string{".zip", ".sql", ".tar.gz", ".tgz", ".sql.gz", ".rar", ".tar", ".7z"} {
+		if len(host) > 2 && (base == host+ext || len(name) > 2 && base == name+ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// lootAdminPath: die Anmeldung unter /admin. Tiefere Seiten gehören ihr nur nach der Anmeldung,
+// sonst verdeckte sie andere Köder (Keycloak liegt unter /admin/master/console/).
+func lootAdminPath(r *http.Request) bool {
+	switch p := r.URL.Path; p {
+	case "/admin", "/admin/", "/admin/login":
+		return r.Header.Get("Next-Action") == ""
+	default:
+		if !strings.HasPrefix(p, "/admin/") {
+			return false
+		}
+		_, in := lootAdminSession(r)
+		return in
+	}
+}
 
 func matchLoot(s *Session, r *http.Request) bool {
 	p := r.URL.Path
-	if lootAdminPath(p) {
+	if lootSecret.Load() == nil { // noch kein Köderschlüssel vom Hive: dann gelten die festen Dateien (bait.go)
+		return false
+	}
+	if lootAdminPath(r) {
 		return r.Method == "GET" || r.Method == "HEAD" || r.Method == "POST"
 	}
-	return (r.Method == "GET" || r.Method == "HEAD") && (lootKind(p) != "" || lootDir(s, p) != nil || lootDir(s, p+"/") != nil)
+	return (r.Method == "GET" || r.Method == "HEAD") && (lootKind(p, r.Host) != "" || lootDir(s, p) != nil || lootDir(s, p+"/") != nil)
 }
 
 // lootInfo ergänzt das Ereignis "request" um Kennung und Datei; der Hive trägt den Diebstahl ein.
-func lootInfo(s *Session, r *http.Request, info map[string]any) {
+// fresh: Diese Kennung ist neu und muss den Hive erreichen, auch wenn die Drossel greift; sonst
+// bliebe eine spätere Benutzung unerkannt.
+func lootInfo(s *Session, r *http.Request, info map[string]any) (fresh bool) {
 	if r.Method != "GET" {
-		return
+		return false
 	}
-	if k := lootKind(r.URL.Path); k != "" {
-		info["bait_id"] = lootIssue(s.SrcIP, r.URL.Path).String()
-		info["bait_file"] = k
+	if k := lootKind(r.URL.Path, r.Host); k != "" {
+		var id lootID
+		id, fresh = lootIssue(s.SrcIP, r.URL.Path)
+		info["bait_id"], info["bait_file"] = id.String(), k
 	}
+	return fresh
 }
 
 func serveLoot(s *Session, r *http.Request, body []byte) lureResp {
 	p := r.URL.Path
-	if lootAdminPath(p) {
+	if lootAdminPath(r) {
 		return serveLootAdmin(s, r, body)
 	}
-	if k := lootKind(p); k != "" {
+	if k := lootKind(p, r.Host); k != "" {
+		id := lootID{}
+		if r.Method != "HEAD" {
+			id, _ = lootIssue(s.SrcIP, p)
+		}
+		v := lootVals(s, r, id)
 		if k == "backup" {
 			if r.Method == "HEAD" {
 				size, ctype := lootBackupSize(s.m.Hostname(), p), lootBackupType(p)
 				s.WriteString(lootHead(s, 200, ctype, size))
 				return lureResp{}
 			}
-			serveLootBackup(s, p, lootVals(s, r, lootIssue(s.SrcIP, p)))
+			serveLootBackup(s, p, v)
 			return lureResp{}
 		}
-		if r.Method == "HEAD" {
-			return lureResp{200, "application/octet-stream", lootFile(k, lootVals(s, r, lootID{})), nil}
-		}
-		return lureResp{200, "application/octet-stream", lootFile(k, lootVals(s, r, lootIssue(s.SrcIP, p))), nil}
+		return lureResp{200, "application/octet-stream", lootFile(k, v), nil}
 	}
 	if lootDir(s, p) == nil { // Ordner ohne Schrägstrich
 		return lureResp{301, "text/html", errorPage(301, s.m.prof().HTTPServer, p), map[string]string{"Location": p + "/"}}
@@ -196,16 +262,19 @@ var lootHostRe = regexp.MustCompile(`^[A-Za-z0-9.-]{1,100}$|^[0-9a-fA-F:]{2,45}$
 
 // lootHost: die Adresse, unter der der Angreifer den Honeypot erreicht hat. Sie steht in
 // DATABASE_URL, damit er mit den gestohlenen Daten hierher zurückkommt.
-func lootHost(s *Session, r *http.Request) string {
-	h := r.Host
-	if x, _, err := net.SplitHostPort(h); err == nil {
-		h = x
-	}
-	h = strings.Trim(h, "[]")
+func lootHost(s *Session, r *http.Request) string { // aus der Anfrage, sonst der Gerätename
+	h := lootHostName(r.Host)
 	if !lootHostRe.MatchString(h) {
 		return s.m.Hostname() + ".local"
 	}
 	return h
+}
+
+func lootHostName(h string) string {
+	if x, _, err := net.SplitHostPort(h); err == nil {
+		h = x
+	}
+	return strings.Trim(h, "[]")
 }
 
 func lootVals(s *Session, r *http.Request, id lootID) lootValues {
@@ -213,15 +282,15 @@ func lootVals(s *Session, r *http.Request, id lootID) lootValues {
 		id: id, host: lootHost(s, r), app: "shop", db: bait().DBName,
 		user:      "app_" + lootCode(id, lootUser),
 		pass:      lootMix(lootCode(id, lootPass), id, "db"),
-		adminPass: lootMix(lootCode(id, lootPass), id, "admin"),
+		adminPass: lootMix(lootCode(id, lootAdminP), id, "admin"),
 		// zusammengesetzt, damit Scanner von Quelltext-Diensten hier keinen echten Schlüssel vermuten
 		stripe:     "sk_" + "live_51" + lootFill(id, "sk", 85) + lootMix(lootCode(id, lootKey), id, "sk"),
-		stripeHook: "wh" + "sec_" + lootFill(id, "wh", 20) + lootMix(lootCode(id, lootKey), id, "wh"),
-		awsID:      "AK" + "IA" + strings.ToUpper(strings.NewReplacer("0", "Q", "1", "R", "8", "S", "9", "T").Replace(lootFill(id, "ak", 4))+lootCode(id, lootKey)),
-		awsSK:      lootFill(id, "as", 28) + lootMix(lootCode(id, lootKey), id, "as"),
+		stripeHook: "wh" + "sec_" + lootFill(id, "wh", 20) + lootMix(lootCode(id, lootHook), id, "wh"),
+		awsID:      "AK" + "IA" + strings.ToUpper(strings.NewReplacer("0", "Q", "1", "R", "8", "S", "9", "T").Replace(lootFill(id, "ak", 4))+lootCode(id, lootAWSID)),
+		awsSK:      lootFill(id, "as", 28) + lootMix(lootCode(id, lootAWSKey), id, "as"),
 		jwt:        lootHex(id, lootJWT),
 		wallet:     lootHex(id, lootWallet),
-		api:        lootFill(id, "api", 20) + lootCode(id, lootKey),
+		api:        lootFill(id, "api", 20) + lootCode(id, lootAPI),
 		dbDriver:   "mysql", dbPort: 3306,
 	}
 	if !s.m.serviceUp("mysql") && s.m.serviceUp("postgres") {
@@ -325,7 +394,7 @@ func lootDir(s *Session, p string) []lootEntry {
 	case "/backup/prod/db/", "/backups/prod/db/":
 		return []lootEntry{file("shop_prod.sql", 1), file("shop_prod.sql.gz", 2)}
 	case "/backup/prod/config/", "/backups/prod/config/":
-		return []lootEntry{{".env", 1893, 3}, {"docker-compose.yml", 742, 3}, {"id_ed25519", 399, 96}}
+		return []lootEntry{{".env", 1, 3}, {"docker-compose.yml", 1, 3}, {"id_ed25519", 1, 96}} // Größe: serveLootDir
 	}
 	return nil
 }
@@ -336,6 +405,9 @@ func serveLootDir(s *Session, r *http.Request) lureResp {
 	first := "<html>\r\n<head><title>Index of " + html.EscapeString(p) + "</title></head>\r\n<body>\r\n<h1>Index of " + html.EscapeString(p) + "</h1><hr><pre><a href=\"../\">../</a>\r\n"
 	for _, e := range lootDir(s, p) {
 		size := "-"
+		if k := lootKind(p+e.name, r.Host); k != "" && k != "backup" {
+			e.size = int64(len(lootFile(k, lootVals(s, r, lootID{}))))
+		}
 		if e.size > 0 {
 			size = fmt.Sprint(e.size)
 		}
@@ -398,15 +470,18 @@ func lootSQLStart(v lootValues) string {
 
 // lootSQLRow: erfundener Kunde. example.net gehört niemandem (RFC 2606), der Hash ist Zufall.
 func lootSQLRow(i int) string {
-	return fmt.Sprintf("(%d,'%s%d@example.net','$2y$10$%s','%d-%02d-%02d'),\n", i, randWord(4, 9), rand.IntN(99),
-		strings.NewReplacer("+", ".", "=", "").Replace(base64.StdEncoding.EncodeToString([]byte(randHex(20))))[:53], 2019+rand.IntN(7), 1+rand.IntN(12), 1+rand.IntN(28))
+	hash := make([]byte, 40)
+	crand.Read(hash)
+	return fmt.Sprintf("(%d,'%s%d@example.net','$2y$10$%s','%d-%02d-%02d'),\n", i, strings.ToLower(randWord(4, 9)), rand.IntN(99),
+		strings.ReplaceAll(base64.StdEncoding.EncodeToString(hash), "+", ".")[:53], 2019+rand.IntN(7), 1+rand.IntN(12), 1+rand.IntN(28))
 }
 
 // deflateStored: unkomprimierter Deflate-Block. Es wird nichts aufgebläht, und es braucht keinen
-// Kompressor mit eigenem Speicher je Verbindung.
+// Kompressor mit eigenem Speicher je Verbindung. Der leere Block am Ende (wie Z_SYNC_FLUSH)
+// lässt Entpacker den Inhalt sofort zeigen.
 func deflateStored(p string) string {
 	n := len(p)
-	return string([]byte{0, byte(n), byte(n >> 8), ^byte(n), ^byte(n >> 8)}) + p
+	return string([]byte{0, byte(n), byte(n >> 8), ^byte(n), ^byte(n >> 8)}) + p + "\x00\x00\x00\xff\xff"
 }
 
 func tarHeader(name string, size int64) string {
@@ -471,6 +546,12 @@ func serveLootBackup(s *Session, p string, v lootValues) {
 	if s.WriteString(lootHead(s, 200, lootBackupType(p), size)+start) != nil {
 		return
 	}
+	// Erst nach dem HTTP-Handler tröpfeln: Dessen Lesepuffer und die Kopfzeilen der Anfrage blieben
+	// sonst stundenlang im Speicher.
+	s.after = func() { lootDrip(s, wrap) }
+}
+
+func lootDrip(s *Session, wrap func(string) string) {
 	leave, ok := s.enterTarpit()
 	if !ok {
 		return
@@ -480,7 +561,7 @@ func serveLootBackup(s *Session, p string, v lootValues) {
 	go func() {
 		defer close(gone)
 		s.Conn.SetReadDeadline(time.Time{})
-		buf := make([]byte, 512)
+		buf := make([]byte, 64)
 		for {
 			if _, err := s.Conn.Read(buf); err != nil {
 				return

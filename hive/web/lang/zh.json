@@ -361,7 +361,6 @@
   "Scan": "扫描",
   "Login ok": "登录成功",
   "Dauer-Brute-Force: sehr viele Logins über lange Zeit, meist mit demselben Client. Ab der Erkennung speichert der Hive fehlgeschlagene Logins und Verbindungen nur noch gesammelt; Zähler je Kombination, angenommene Logins und alles danach bleiben vollständig (Einstellungen → Honeypot → Dauer-Brute-Force).": "持续暴力破解：长时间内大量登录尝试，通常使用同一客户端。一经识别，Hive 只汇总保存失败的登录和连接；每个组合的计数、被接受的登录以及其后的一切仍完整保留（设置 → 蜜罐 → 持续暴力破解）。",
-  "Gehört vermutlich mit {0} weiteren IP{1} zusammen: {2}": "可能与另外 {0} 个 IP{1} 属于同一组：{2}",
   "Gruppe · {0} IPs": "组 · {0} 个 IP",
   "keine Drossel eingestellt": "未设置限速",
   "Die Drossel lässt sich unter Einstellungen → Honeypot → Dauer-Brute-Force einschalten.": "可在“设置 → 蜜罐 → 持续暴力破解”中开启限速。",
@@ -729,7 +728,6 @@
   "Noch keine festgehaltenen Verbindungen.": "还没有被困住的连接。",
   "Wie lange Scanner hängen bleiben": "扫描器被拖住多久",
   "Verteilung der Haltedauer. Ganz rechts: Programme ohne Zeitlimit.": "困住时长分布。最右侧：没有超时限制的程序。",
-  "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))": "color-mix(in oklab, var(--s7) {0}%, var(--surface-3))",
   "Im Tarpit-Modus bekommen Angreifer extrem langsam endlose Daten. Jede Sekunde hier ist Zeit, in der ihr Scanner nichts anderes angreift.": "在 Tarpit 模式下，攻击者会以极慢的速度收到无穷无尽的数据。这里的每一秒，都是他们的扫描器无法攻击别处的时间。",
   "Am längsten festgehalten": "被困最久",
   "Verb.": "连接",
@@ -894,7 +892,6 @@
   "Welche Sprache möchtest du?": "你想使用哪种语言？",
   "Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung.": "它适用于界面、通知和报告。你可以随时在“设置 → 外观”中更改。",
   "Passwort festlegen": "设置密码",
-  "Damit meldest du dich künftig an. Der Benutzername ist „admin“.": "以后用它登录。用户名是“admin”。",
   "Passwort (10 bis 72 Zeichen)": "密码（10 至 72 个字符）",
   "Passwort wiederholen": "重复密码",
   "Das Passwort braucht mindestens 10 Zeichen.": "密码至少需要 10 个字符。",
@@ -946,7 +943,6 @@
   "Angriffskette": "攻击链",
   "Keine Ereignisse.": "没有事件。",
   "Angriffskette als frei beweglicher Graph": "可自由拖动的攻击链图",
-  "translate({0},{1}) scale({2})": "translate({0},{1}) scale({2})",
   "Eine Bubble anklicken, um Einzelheiten und Verbindungen zu sehen.": "点击气泡可查看详情和关联。",
   "bis {0}": "至 {0}",
   "MITRE ATT&CK:": "MITRE ATT&CK：",
@@ -1058,7 +1054,6 @@
   "{0} harmlos oder unklar": "{0} 个无害或无法判定",
   "an URLhaus": "发给 URLhaus",
   "{0} wartet": "{0} 个等待中",
-  "{0} Probe": "{0} 个试运行",
   "gesendet": "已发送",
   "{0} abgelehnt": "{0} 个被拒绝",
   "keine Ablehnung": "无拒绝",
@@ -1218,11 +1213,9 @@
   "Hex-Ansicht (erste {0} Byte)": "十六进制视图（前 {0} 字节）",
   "Die Datei liegt nicht (mehr) vor; bekannt sind nur Hash und Herkunft.": "文件（已）不存在；仅知道哈希和来源。",
   "Ein Skript ({0})": "一个脚本（{0}）",
-  "Ein {0}": "一个 {0} 文件",
   "für {0}": "适用于 {0}",
   "gepackt mit {0}": "用 {0} 打包",
   "statisch gelinkt (läuft ohne Bibliotheken, typisch für Botnetze auf Routern)": "静态链接（无需库即可运行，路由器僵尸网络的典型特征）",
-  "Es enthält {0} weitere Adresse{1}; {2} davon hat der Hive geholt.": "其中还包含另外 {0} 个地址{1}；Hive 取回了其中 {2} 个。",
   "Mining-Pool bzw. Wallet deuten auf einen Krypto-Miner.": "矿池或钱包表明这是加密货币挖矿程序。",
   "Eingebettete IP-Adressen: {0}.": "内嵌的 IP 地址：{0}。",
   "Geladen von {0} in {1}.": "在{1}中被 {0}下载。",
@@ -1457,7 +1450,6 @@
   "ein Namensteil darf höchstens 63 Zeichen haben": "每一段名称最多 63 个字符",
   "kein Bindestrich am Anfang oder Ende": "开头或结尾不能是连字符",
   "und": "和",
-  "{0} {1} zuletzt ~{2} pro Woche": "{0} 最近每周{1}约 {2}",
   "Profil": "画像",
   "Hostname": "主机名",
   "So heißt kein echtes Gerät: {0}. Erlaubt sind Buchstaben, Ziffern und Bindestrich (je Teil höchstens 63 Zeichen, kein Bindestrich am Anfang oder Ende).": "没有真实设备叫这个名字：{0}。只允许字母、数字和连字符（每段最多 63 个字符，开头和结尾不能是连字符）。",
@@ -1833,7 +1825,6 @@
   "Verknüpfung mit dem Anmeldedienst lösen?": "解除与登录服务的关联？",
   "Danach meldest du dich nur noch mit Passwort an.": "之后你只能用密码登录。",
   "Verknüpfung lösen": "解除关联",
-  "verknüpfen": "关联",
   "Mit SSO verknüpfen": "与 SSO 关联",
   "Der Hive hat keine Adresse des Anbieters geliefert.": "Hive 没有提供服务商的地址。",
   "Dein Passwort": "你的密码",
@@ -2276,7 +2267,6 @@
   "Weitere Seiten": "更多页面",
   "Theme wechseln": "切换主题",
   "Benutzer {0}, Menü Mehr": "用户 {0}，“更多”菜单",
-  "{0}, viewport-fit=cover": "{0}, viewport-fit=cover",
   "Noch nichts im Zeitraum.": "该时间范围内暂无内容。",
   "Angriffe im Zeitraum nach Stufe": "时间范围内按等级划分的攻击",
   "Seit deinem letzten Besuch": "自你上次访问以来",
@@ -2386,7 +2376,6 @@
   "Terminal-Farbe": "终端颜色",
   "CRT-Effekt: feines Zeilenraster und leichtes Glühen": "CRT 效果：细扫描线和轻微辉光",
   "Auch über die Befehlszeile (/farbe, /crt) und die Tasten F und C. Gibt das System „Bewegung reduzieren“ vor, entfallen Blinken und Aufleuchten.": "也可通过命令行（/farbe、/crt）以及按键 F 和 C 设置。如果系统设置了“减少动态效果”，闪烁和高亮会取消。",
-  "{0} Tag{1}": "{0} 天{1}",
   "{0} Min": "{0} 分钟",
   "→ Alle Angriffe": "→ 全部攻击",
   "Live-Feed": "实时动态",
@@ -2427,7 +2416,6 @@
   "Bereich": "面板",
   "Seite, Land, IP oder Kartenausschnitt …": "页面、国家/地区、IP 或地图区域 …",
   "Suchen": "搜索",
-  "Nichts gefunden. Länder auf Deutsch oder als Kürzel (DE), IPs vollständig.": "没有结果。国家/地区请用德语名称或代码（DE），IP 需完整输入。",
   "Befehlspalette": "命令面板",
   "wählen": "选择",
   "Enter": "Enter",
@@ -2473,7 +2461,48 @@
   "Anordnung zurückgesetzt.": "布局已重置。",
   "{0}: {1} angedockt.": "{0}：已停靠到{1}。",
   "{0}: Platz {1} von {2}.": "{0}：第 {1} 位，共 {2} 位。",
-  "{0} {1} angedockt.": "{0} 已停靠到{1}。"
+  "{0} {1} angedockt.": "{0} 已停靠到{1}。",
+  "Gestohlene Köder": "被盗诱饵",
+  "Gehört vermutlich zu einer Gruppe von {0} IPs: {1}": "可能属于一个包含 {0} 个 IP 的团伙：{1}",
+  "Damit meldest du dich künftig an. Der Benutzername ist „{0}“.": "今后你将用它登录。用户名是“{0}”。",
+  "nein": "否",
+  "Probelauf": "试运行",
+  "{0} im Probelauf": "{0} 个试运行",
+  "Dateityp {0}": "文件类型 {0}",
+  "Es enthält {0}; {1} davon hat der Hive geholt.": "其中包含 {0}；Hive 已获取其中 {1} 个。",
+  "Wer eine Datei mit erfundenen Zugangsdaten geholt hat und wer sie später benutzt.": "谁取走了含有虚构凭据的文件，之后又是谁使用了它们。",
+  "SSH-Schlüssel": "SSH 密钥",
+  "Datensicherung": "备份",
+  "Anfrage oder Befehl": "请求或命令",
+  "Verwaltungsseite geöffnet": "已打开管理页面",
+  "SSH-Schlüssel angeboten": "出示了 SSH 密钥",
+  "Gestohlen {0}": "{0} 被盗",
+  "andere Adresse": "其他地址",
+  "{0} nach dem Diebstahl": "被盗后 {0}",
+  "Benutzt von": "使用者",
+  "Bisher nicht benutzt": "尚未被使用",
+  "Auswahl": "筛选",
+  "Nur benutzte": "仅已使用",
+  "Gestohlen": "被盗",
+  "Davon benutzt": "其中已使用",
+  "Zugangsdaten hier wieder aufgetaucht": "凭据再次出现在这里",
+  "Weitergegeben": "已转手",
+  "von einer anderen Adresse benutzt": "从其他地址使用",
+  "Datensicherungen": "备份",
+  "Abrufe, die nie fertig werden": "永远下载不完的请求",
+  "Noch hat niemand gestohlene Daten benutzt. Manche kommen erst nach Tagen oder Wochen zurück.": "还没有人使用被盗数据。有些要过几天或几周才会再次出现。",
+  "Noch hat niemand eine Köderdatei geholt. Zum Ausprobieren im Browser /.env am Honeypot-Port öffnen.": "还没有人取走诱饵文件。想试一试，可在浏览器中打开蜜罐端口上的 /.env。",
+  "Ältere anzeigen": "显示更早的",
+  "Der Honeypot gibt Bots, was sie suchen: Dateien wie .env mit erfundenen Zugangsdaten. Jeder Abruf bekommt eigene Werte. Tauchen sie später am Honeypot auf, siehst du hier, wer sie gestohlen und wer sie benutzt hat. Werden sie nur woanders ausprobiert, erfährt Hivornet davon nichts.": "蜜罐把机器人要找的东西交给它们：例如含有虚构凭据的 .env 文件。每次下载都会得到不同的值。如果这些值之后出现在蜜罐上，你就能在这里看到是谁偷走的、又是谁使用的。如果只在别处尝试，Hivornet 无从得知。",
+  "Köder einstellen": "设置诱饵",
+  "Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.": "你的蜜罐会摆出含有虚构凭据的文件。在这里可以看到谁取走了它们，之后又是谁使用了它们。",
+  "Zuletzt über {0}: ~{1} pro Woche": "最近通过 {0}：每周约 {1}",
+  "Nur gestohlene Zugangsdaten": "仅被盗凭据",
+  "Der Köder „Gestohlene Zugangsdaten“ liefert .env-Dateien mit verfolgbaren Werten, einen Ordner /backup/ mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite /admin. Er läuft außer bei Router, Kamera und Smart Home immer mit.": "“被盗凭据”诱饵提供含可追踪值的 .env 文件、每个文件夹需等待 7 到 12 秒的 /backup/ 目录、永远下载不完的备份，以及管理页面 /admin。除路由器、摄像头和智能家居配置外，它始终启用。",
+  "links": "左",
+  "oben": "上",
+  "rechts": "右",
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "未找到。国家可输入名称或代码（DE），IP 需输入完整。"
  },
  "plural": {
   "Ereignis|Ereignisse": {
@@ -2545,9 +2574,6 @@
   "Port bekommt keine Verbindungen|Ports bekommen keine Verbindungen": {
    "other": "个端口没有收到连接"
   },
-  "brachte|brachten": {
-   "other": "带来了"
-  },
   "Land|Ländern": {
    "other": "个国家/地区"
   },
@@ -2556,6 +2582,12 @@
   },
   "Monat|Monate": {
    "other": "个月"
+  },
+  "weitere Adresse|weitere Adressen": {
+   "other": "个其他地址"
+  },
+  "Abruf|Abrufe": {
+   "other": "次下载"
   }
  },
  "server": {
@@ -3718,6 +3750,11 @@
   "Muster": "模式",
   "Bekannte Lücken": "已知漏洞",
   "An AbuseIPDB gemeldet: {0}": "已上报 AbuseIPDB：{0}",
-  "Hivornet: Wochenbericht": "Hivornet：周报"
+  "Hivornet: Wochenbericht": "Hivornet：周报",
+  "Anmeldung ohne Verschlüsselung abgelehnt": "已拒绝未加密的登录",
+  "unerwartete Rückfrage bei der Anmeldung": "登录时出现意外的询问",
+  "Gestohlene Köderdaten benutzt": "被盗的诱饵数据已被使用",
+  "Gestohlen am {0} von {1} ({2})\nBenutzt an {3}, Port {4}, von {5}": "{0} 被 {1} 盗取（{2}）\n由 {5} 在 {3} 的端口 {4} 上使用",
+  "gestohlene Köder: {0}": "被盗诱饵：{0}"
  }
 }

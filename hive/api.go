@@ -270,6 +270,7 @@ func (h *Hive) sensorConfig(w http.ResponseWriter, r *http.Request) {
 	if b := boundSensor(r); b != "" {
 		name = b
 	}
+	w.Header().Set(baitKeyHeader, h.baitKey())
 	cfg, _ := h.SensorConfigFor(name)
 	if cfg == nil {
 		w.WriteHeader(http.StatusNoContent)

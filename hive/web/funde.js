@@ -16,7 +16,7 @@ const PROV = {
 // Stand einer Meldung: [Text, Klasse]
 const ST = {
   ok: [_("angenommen"), "ok"], known: [_("schon bekannt"), "known"], error: [_("Fehler"), "err"], wait: [_("wartet"), "wait"],
-  dry: [_("Probe"), "dry"], skipped: [_("nicht gemeldet"), "dry"], "": ["–", "none"],
+  dry: [_("Probelauf"), "dry"], skipped: [_("nicht gemeldet"), "dry"], "": ["–", "none"],
 };
 const stBadge = (s, text) => { const [t, c] = ST[s] || [s, "dry"]; return h("span", { class: "fd-st " + c }, h("i"), text || t); };
 const KIND = { ip: "IP-Adresse", url: _("Adresse"), wallet: _("Wallet"), pool: _("Mining-Pool"), tmpl: _("Vorlage") };
@@ -92,7 +92,7 @@ function funnel(d, go) {
     [_("zulässig"), f.allowed || 0, reasons.length ? _`${fmtNum((f.seen || 0) - (f.allowed || 0))} verworfen: ${reasons.slice(0, 2).map(([w]) => w.replace(/^Adresse nicht zulässig: /, "")).join(", ")}` : _("nichts verworfen"), "skip", ""],
     [_("geholt"), f.fetched || 0, [f.fetch_error ? _`${fmtNum(f.fetch_error)} Fehler` : "", f.not_tried ? _`${fmtNum(f.not_tried)} nicht versucht` : ""].filter(Boolean).join(" · ") || (f.allowed ? _("alle versucht") : "–"), "urls", "fetched"],
     [_("Schadsoftware"), f.malware || 0, f.fetched ? _`${fmtNum((f.fetched || 0) - (f.malware || 0))} harmlos oder unklar` : "–", "urls", "malware"],
-    [_("an URLhaus"), reported, [f.urlhaus_wait ? _`${fmtNum(f.urlhaus_wait)} wartet` : "", f.urlhaus_dry ? _`${fmtNum(f.urlhaus_dry)} Probe` : ""].filter(Boolean).join(" · ") || _("gesendet"), "urls", "reported"],
+    [_("an URLhaus"), reported, [f.urlhaus_wait ? _`${fmtNum(f.urlhaus_wait)} wartet` : "", f.urlhaus_dry ? _`${fmtNum(f.urlhaus_dry)} im Probelauf` : ""].filter(Boolean).join(" · ") || _("gesendet"), "urls", "reported"],
     [_("angenommen"), f.urlhaus_ok || 0, f.urlhaus_error ? _`${fmtNum(f.urlhaus_error)} abgelehnt` : _("keine Ablehnung"), "urls", f.urlhaus_error ? "rejected" : "accepted"],
   ];
   const top = Math.max(1, steps[0][1]);

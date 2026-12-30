@@ -236,27 +236,31 @@ func bulk(s string) string { return fmt.Sprintf("$%d\r\n%s\r\n", len(s), s) }
 
 // Werte pro Prozessstart variieren, damit nicht jeder Hivornet gleich aussieht.
 var (
-	redisUptime  = 86400*7 + rand.IntN(86400*60)
+	redisStart   = time.Now().Add(-time.Duration(86400*7+rand.IntN(86400*60)) * time.Second)
 	redisMemUsed = 900000 + rand.IntN(4000000)
 	redisKeys    = 2 + rand.IntN(40)
 )
 
+// redisUp: scheinbare Laufzeit in Sekunden (Redis und Elasticsearch).
+func redisUp() int { return int(time.Since(redisStart) / time.Second) }
+
 // redisInfo liefert INFO wie Redis 6.2: ohne Argument bzw. "default"/"all" alle
 // Abschnitte, sonst nur den genannten (unbekannt: leer).
-func redisInfo(p deviceProfile, section string) string {
+func redisInfo(p deviceProfile, section, keyspace string) string {
+	up := redisUp()
 	secs := [][2]string{
 		{"server", "# Server\r\nredis_version:" + p.RedisVersion + "\r\nredis_git_sha1:00000000\r\nredis_mode:standalone\r\nos:Linux " + p.Kernel + " " + p.Arch + "\r\n" + fmt.Sprintf("arch_bits:%d\r\n", p.archBits()) +
 			"multiplexing_api:epoll\r\ngcc_version:" + p.GCC + "\r\nprocess_id:1123\r\n" +
-			fmt.Sprintf("tcp_port:6379\r\nuptime_in_seconds:%d\r\nuptime_in_days:%d\r\n", redisUptime, redisUptime/86400) +
+			fmt.Sprintf("tcp_port:6379\r\nuptime_in_seconds:%d\r\nuptime_in_days:%d\r\n", up, up/86400) +
 			"hz:10\r\nexecutable:/usr/bin/redis-server\r\nconfig_file:/etc/redis/redis.conf\r\n"},
 		{"clients", "# Clients\r\nconnected_clients:1\r\nblocked_clients:0\r\n"},
 		{"memory", "# Memory\r\n" + fmt.Sprintf("used_memory:%d\r\nused_memory_human:%.2fM\r\n", redisMemUsed, float64(redisMemUsed)/1048576) +
 			"maxmemory:0\r\nmaxmemory_policy:noeviction\r\nmem_allocator:jemalloc-5.1.0\r\n"},
 		{"persistence", "# Persistence\r\nloading:0\r\nrdb_bgsave_in_progress:0\r\nrdb_last_bgsave_status:ok\r\naof_enabled:0\r\n"},
-		{"stats", fmt.Sprintf("# Stats\r\ntotal_connections_received:%d\r\ntotal_commands_processed:%d\r\nrejected_connections:0\r\n", redisUptime/97, redisUptime/11)},
+		{"stats", fmt.Sprintf("# Stats\r\ntotal_connections_received:%d\r\ntotal_commands_processed:%d\r\nrejected_connections:0\r\n", up/97, up/11)},
 		{"replication", "# Replication\r\nrole:master\r\nconnected_slaves:0\r\nmaster_repl_offset:0\r\n"},
-		{"cpu", fmt.Sprintf("# CPU\r\nused_cpu_sys:%.2f\r\nused_cpu_user:%.2f\r\n", float64(redisUptime)/2900, float64(redisUptime)/1700)},
-		{"keyspace", "# Keyspace\r\n" + fmt.Sprintf("db0:keys=%d,expires=0,avg_ttl=0\r\n", redisKeys)},
+		{"cpu", fmt.Sprintf("# CPU\r\nused_cpu_sys:%.2f\r\nused_cpu_user:%.2f\r\n", float64(up)/2900, float64(up)/1700)},
+		{"keyspace", "# Keyspace\r\n" + keyspace},
 	}
 	section = strings.ToLower(section)
 	var parts []string
@@ -278,7 +282,7 @@ var redisConfig = [][2]string{
 	{"slave-read-only", "yes"}, {"replica-read-only", "yes"}, {"dir", "/var/lib/redis"}, {"hz", "10"}, {"io-threads", "1"},
 }
 
-func redisConfigGet(patterns []string) string {
+func redisConfigGet(patterns []string, requirepass string) string {
 	var out []string
 	seen := map[string]bool{}
 	for _, p := range patterns {
@@ -286,7 +290,11 @@ func redisConfigGet(patterns []string) string {
 		for _, kv := range redisConfig {
 			if ok, _ := path.Match(p, kv[0]); ok && !seen[kv[0]] {
 				seen[kv[0]] = true
-				out = append(out, bulk(kv[0]), bulk(kv[1]))
+				v := kv[1]
+				if kv[0] == "requirepass" {
+					v = requirepass
+				}
+				out = append(out, bulk(kv[0]), bulk(v))
 			}
 		}
 	}
@@ -300,7 +308,8 @@ func handleRedis(s *Session) {
 		return
 	}
 	br := bufio.NewReader(s.Conn)
-	var db redisDB // redisdb.go
+	var db redisDBs // redisdb.go
+	requirepass := ""
 	for i := 0; i < 200; i++ {
 		s.ReadDeadline(120 * time.Second)
 		if kind, req := s.sniffForeign(br, true); kind != "" {
@@ -333,6 +342,19 @@ func handleRedis(s *Session) {
 				user, pass = args[1], args[2]
 			}
 			s.Login(user, pass, nil)
+			// Wer mit gestohlenen Zugangsdaten kommt, findet einen Server vor, der sie verlangt;
+			// für alle anderen ist wie bei einer frischen Installation kein Passwort gesetzt.
+			reply := "-ERR AUTH <password> called without any password configured for the default user. Are you sure your configuration is correct?\r\n"
+			if _, loot := lootDecode(pass); loot || isBaitPass(pass) {
+				requirepass, reply = clip(pass, 128), "+OK\r\n"
+			}
+			if len(args) < 2 {
+				reply = "-ERR wrong number of arguments for 'auth' command\r\n"
+			}
+			if s.WriteString(reply) != nil {
+				return
+			}
+			continue
 		} else {
 			var data map[string]any
 			if truncated {
@@ -357,7 +379,7 @@ func handleRedis(s *Session) {
 			if len(args) > 1 {
 				reply = bulk(args[1])
 			}
-		case "AUTH", "SELECT", "SAVE", "SLAVEOF", "REPLICAOF", "CLIENT":
+		case "SAVE", "SLAVEOF", "REPLICAOF", "CLIENT":
 			reply = "+OK\r\n"
 		case "BGSAVE":
 			reply = "+Background saving started\r\n"
@@ -366,10 +388,10 @@ func handleRedis(s *Session) {
 			if len(args) > 1 {
 				sec = args[1]
 			}
-			reply = bulk(redisInfo(s.m.prof(), sec))
+			reply = bulk(redisInfo(s.m.prof(), sec, db.keyspace()))
 		case "CONFIG":
 			if sub == "GET" && len(args) > 2 {
-				reply = redisConfigGet(args[2:])
+				reply = redisConfigGet(args[2:], requirepass)
 			} else if sub == "GET" {
 				reply = "-ERR wrong number of arguments for 'config|get' command\r\n"
 			} else {

@@ -207,16 +207,17 @@ func serveHTTP(s *Session, api *httpAPI) {
 		if req.ContentLength > maxHTTPBody || len(body) >= maxHTTPBody {
 			info["body_truncated"] = true
 		}
+		var must bool
 		var lr *lure // Köder für ein bekanntes Produkt (lures.go)
 		if api == nil {
 			if lr = s.lureFor(req); lr != nil {
 				info["lure"] = lr.name
 				if lr.name == "loot" {
-					lootInfo(s, req, info)
+					must = lootInfo(s, req, info)
 				}
 			}
 		}
-		s.Emit(Event{Type: "request", Data: info})
+		s.Emit(Event{Type: "request", Data: info, must: must})
 		if rawTarget != "" && (lr == nil || lr.name != "iis") { // nur der IIS-Köder nimmt solche Ziele an
 			writeHTTP(s, "GET", 400, "text/html", errorPage(400, s.m.prof().HTTPServer, ""), nil, nil, true)
 			return
@@ -511,7 +512,7 @@ var dockerIDs = func() []string {
 }()
 
 func dockerContainers(all bool) string {
-	created := time.Now().Add(-time.Duration(redisUptime) * time.Second).Unix()
+	created := time.Now().Add(-time.Duration(redisUp()) * time.Second).Unix()
 	type c struct {
 		Id, Image, Command, State, Status string
 		Names                             []string
@@ -519,9 +520,9 @@ func dockerContainers(all bool) string {
 		Ports                             []map[string]any
 	}
 	list := []c{
-		{dockerIDs[0], "nextcloud:27-apache", "/entrypoint.sh apache2-foreground", "running", fmt.Sprintf("Up %d days", redisUptime/86400), []string{"/nextcloud"}, created,
+		{dockerIDs[0], "nextcloud:27-apache", "/entrypoint.sh apache2-foreground", "running", fmt.Sprintf("Up %d days", redisUp()/86400), []string{"/nextcloud"}, created,
 			[]map[string]any{{"PrivatePort": 80, "PublicPort": 8081, "Type": "tcp", "IP": "0.0.0.0"}}},
-		{dockerIDs[1], "mariadb:10.11", "docker-entrypoint.sh mariadbd", "running", fmt.Sprintf("Up %d days", redisUptime/86400), []string{"/nextcloud-db"}, created,
+		{dockerIDs[1], "mariadb:10.11", "docker-entrypoint.sh mariadbd", "running", fmt.Sprintf("Up %d days", redisUp()/86400), []string{"/nextcloud-db"}, created,
 			[]map[string]any{{"PrivatePort": 3306, "Type": "tcp"}}},
 	}
 	if all {

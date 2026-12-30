@@ -48,7 +48,7 @@ export function einrichtung(app, st, { fertig, fuss }) {
       sprachKacheln(sprache, setzeSprache), // lädt neu und beginnt wieder hier
       h("p", { class: "muted" }, _("Sie gilt für die Oberfläche, Benachrichtigungen und Berichte. Ändern kannst du sie jederzeit unter Einstellungen → Darstellung."))] },
     { titel: _("Passwort festlegen"), knopf: _("Weiter"), inhalt: () => [
-      h("p", { class: "sub" }, _("Damit meldest du dich künftig an. Der Benutzername ist „admin“.")),
+      h("p", { class: "sub" }, _`Damit meldest du dich künftig an. Der Benutzername ist „${st.user || "admin"}“.`),
       h("label", null, _("Passwort (10 bis 72 Zeichen)"), p1),
       h("label", null, _("Passwort wiederholen"), p2)],
       pruefe: () => (p1.value.length < 10 ? _("Das Passwort braucht mindestens 10 Zeichen.") : p1.value !== p2.value ? _("Die beiden Passwörter stimmen nicht überein.") : "") },

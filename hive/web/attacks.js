@@ -1,9 +1,9 @@
 // Angriffe statt Ereignisse: Ereignisse einer IP werden zu Angriffen gebündelt
 // (Lücke unter 15 Minuten, siehe hive/attacks.go). Karte je Angriff mit Stufe,
 // vermuteter Art, Zusammenfassung und Zeitstreifen; kompakte Zeile fürs Dashboard.
-import { LOCALE, _ } from "./i18n.js";
+import { _ } from "./i18n.js";
 import { roh } from "./serverfelder.js";
-import { h, mount, api, fmtNum, fmtTime, fmtDur, toMs, relTime, flag, store, fmtClock, fmtClockDay, fmtSpan, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE, eingabe, fmtKomma, hinweis } from "./dom.js";
+import { h, mount, api, fmtNum, fmtTime, fmtDur, toMs, relTime, flag, store, fmtClock, fmtClockDay, fmtSpan, plural, credText, activeBadge, ACTIVE_MS, ACTIVE_TITLE, eingabe, fmtKomma, hinweis, lokal } from "./dom.js";
 import { svcName, svcColor, countryName } from "./charts.js";
 import { header, card, TYPE_NAME, rangePicker, rangeOK, liveActiveCount, liveStatFns } from "./app.js";
 import { briefBox, loadBriefs, aiSearch } from "./ai.js";
@@ -853,7 +853,7 @@ export function sharedBar(f, onChange, extra = null, allServices = []) {
 // Zeilen, die sich zur vollen Karte aufklappen. Bis 3 Angriffe bleibt die Liste wie bisher.
 export const HISTORY_FROM = 4;
 
-const fmtDayTime = (ms) => new Date(ms).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtDayTime = (ms) => lokal(ms, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const fmtGap = (ms) => (ms >= 48 * 3600e3 ? _`${Math.round(ms / 86400e3)} Tage` : fmtDur(ms).replace(/ \d+ s$/, ""));
 
 function historyTiles(hs) {

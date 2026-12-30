@@ -112,18 +112,25 @@ fi
 
 # Datenbank vorher sichern (wie update.sh im Docker-Betrieb); liegt dann unter /var/lib/hivornet/backups
 runuser -u hivornet-hive -- env HIVE_DB=/var/lib/hivornet/hive.db "$DEST/hive" backup >/dev/null 2>&1 || true
-systemctl stop hivornet-honeypot hivornet-hive || true
-cp -p "$DEST/VERSION" "$DEST/VERSION.alt" 2>/dev/null || rm -f "$DEST/VERSION.alt"
-for b in hive honeypot; do
-  cp -p "$DEST/$b" "$DEST/$b.alt" 2>/dev/null || true
-  cp "$tmp/x/$b" "$DEST/$b.neu" && mv "$DEST/$b.neu" "$DEST/$b"
+# Alles, was Platz braucht, zuerst und bei laufenden Diensten: Ist die Karte voll, bleibt der alte
+# Stand unberührt. Danach wird nur noch umbenannt.
+[ -f "$tmp/x/VERSION" ] || printf '%s\n' "$ver" >"$tmp/x/VERSION"
+platz() { rm -f "$DEST/hive.neu" "$DEST/honeypot.neu" "$DEST/VERSION.neu"; fail "$1 nicht nach $DEST kopierbar (Speicher voll?)"; }
+for b in hive honeypot VERSION; do
+  if [ -f "$DEST/$b" ]; then cp -p "$DEST/$b" "$DEST/$b.alt" || platz "Sicherung von $b"; else rm -f "$DEST/$b.alt"; fi
+  cp "$tmp/x/$b" "$DEST/$b.neu" || platz "$b"
 done
-[ -f "$tmp/x/VERSION" ] && cp "$tmp/x/VERSION" "$DEST/VERSION"
+systemctl stop hivornet-honeypot hivornet-hive || true
+getauscht=1
+for b in hive honeypot VERSION; do
+  mv "$DEST/$b.neu" "$DEST/$b" || getauscht=0
+done
 systemctl start hivornet-hive hivornet-honeypot || true
 sleep 15
 # Beide Dienste müssen laufen: Ein Honeypot, der nach dem Update abstürzt, zeichnet nichts auf,
 # und niemand merkt es. Wer ihn bewusst abgeschaltet hat, wird davon nicht aufgehalten.
 healthy() {
+  [ "$getauscht" = 1 ] || return 1
   systemctl is-active --quiet hivornet-hive || return 1
   ! systemctl is-enabled --quiet hivornet-honeypot || systemctl is-active --quiet hivornet-honeypot
 }

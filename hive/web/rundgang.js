@@ -14,6 +14,7 @@ function schritte(admin) {
     { seite: "#/attacks", ziel: nav("#/attacks"), titel: _("Angriffe"), text: _("Alles, was eine Adresse in einem Zug getan hat, wird zu einem Angriff gebündelt. Die Stufe zeigt, wie weit jemand kam: vom bloßen Abtasten bis zum Nachladen von Schadsoftware.") },
     { seite: "#/analysis", ziel: nav("#/analysis"), titel: _("Analyse und Erkenntnisse"), text: _("Die Analyse erkennt Muster, Werkzeuge und ausgenutzte Sicherheitslücken. Unter „Erkenntnisse“ siehst du, was neu oder ungewöhnlich ist.") },
     { seite: "#/funde", ziel: nav("#/funde"), titel: _("Funde"), text: _("Hier landet, was Angreifer nachladen wollten: Adressen und Dateien, untersucht, aber nie ausgeführt.") },
+    { seite: "#/koeder", ziel: nav("#/koeder"), titel: _("Gestohlene Köder"), text: _("Dein Honeypot legt Dateien mit erfundenen Zugangsdaten aus. Hier siehst du, wer sie geholt hat und wer sie später benutzt.") },
     { seite: "#/system", ziel: nav("#/system"), titel: _("System"), text: _("Läuft alles? Hier siehst du, ob der Honeypot verbunden ist, ob die Netzsperre greift und wie es Speicher und Datenbank geht. Warnungen erscheinen auch auf der Übersicht.") },
     { ziel: [".usermenu > button", ".usermenu"], titel: _("Benutzermenü"), text: admin
       ? _("Hier findest du Einstellungen, Darstellung und Hilfe. In den Einstellungen schaltest du Dienste ein, richtest Benachrichtigungen ein und legst Benutzer an.")

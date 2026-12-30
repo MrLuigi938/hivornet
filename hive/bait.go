@@ -1,7 +1,7 @@
 package main
 
 // Köder (Gegenstück zu honeypot/bait.go): Der HTTP-Honeypot verteilt in /.env,
-// /.git/config usw. erfundene Zugangsdaten, abgeleitet aus dem Sensor-Token. Der Hive
+// /.git/config usw. erfundene Zugangsdaten, abgeleitet aus dem Köderschlüssel. Der Hive
 // leitet dieselben Werte ab und erkennt ihre Verwendung: ein Login mit dem Köder-Passwort
 // (oder mit data.bait, das der Honeypot bei MySQL aus dem Hash erkennt) oder eine Anfrage
 // bzw. ein Befehl, der Passwort oder API-Schlüssel enthält. Das Muster "bait_used" hat
@@ -12,8 +12,10 @@ package main
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"log"
 	"strings"
 	"sync/atomic"
 )
@@ -47,26 +49,68 @@ func deriveBait(secret string) baitCreds {
 	}
 }
 
-var baitCur atomic.Pointer[baitCreds]
+var baitCur atomic.Pointer[[]baitCreds]
 
-func setBaitSecret(secret string) {
-	b := deriveBait(secret)
-	baitCur.Store(&b)
+// setBaitSecret: gültige Köder-Geheimnisse, der Köderschlüssel der Installation und das Sensor-Token.
+// Aus dem Token leiten Sensoren ab, solange sie den Schlüssel noch nicht haben (Version 0.9 und älter
+// oder kurz nach dem Start).
+func setBaitSecret(secrets ...string) {
+	var all []baitCreds
+	for _, s := range secrets {
+		all = append(all, deriveBait(s))
+	}
+	baitCur.Store(&all)
+}
+
+const (
+	baitKeyKV     = "bait_key"
+	baitKeyHeader = "X-Hivornet-Koeder"
+)
+
+// baitKey: Köderschlüssel der Installation. Alle Sensoren bekommen ihn mit ihrer Konfiguration, auch
+// solche mit eigenem Token. Er liegt in der Datenbank und damit in jeder Sicherung, sodass alte
+// Diebstähle auch nach einem Umzug oder Tokenwechsel erkannt werden. Ein übernommener Sensor gewinnt
+// damit nichts: Er könnte Ereignisse mit bekannter Kennung auch so melden, und fremde Kennungen kennt er nicht.
+func (h *Hive) baitKey() string {
+	h.baitKeyOnce.Do(func() {
+		k, ok := h.st.GetKV(baitKeyKV)
+		if !ok || len(k) != 64 {
+			b := make([]byte, 32)
+			rand.Read(b)
+			k = hex.EncodeToString(b)
+			if err := h.st.SetKV(baitKeyKV, k); err != nil {
+				log.Printf("Köderschlüssel nicht gespeichert: %v", err)
+			}
+		}
+		h.baitKeyVal = k
+	})
+	return h.baitKeyVal
 }
 
 // baitUsed: Das Ereignis verwendet Köder-Zugangsdaten.
 func baitUsed(e *Event) bool {
-	b := baitCur.Load()
-	if b == nil {
+	if baitRef(e) != "" { // verfolgbare Köderdaten (loot.go)
+		return true
+	}
+	if e.Type == "login" && dataBool(e.Data, "bait") {
+		return true
+	}
+	all := baitCur.Load()
+	if all == nil {
 		return false
 	}
-	switch e.Type {
-	case "login":
-		return dataBool(e.Data, "bait") || e.Password != "" && (e.Password == b.Pass || e.Password == b.APIKey)
-	case "request", "command", "payload":
-		// nicht in der Antwort des Honeypots, nur in dem, was der Angreifer schickt
-		s := string(e.Data)
-		return strings.Contains(s, b.Pass) || strings.Contains(s, b.APIKey)
+	for _, b := range *all {
+		switch e.Type {
+		case "login":
+			if e.Password != "" && (e.Password == b.Pass || e.Password == b.APIKey) {
+				return true
+			}
+		case "request", "command", "payload":
+			// nicht in der Antwort des Honeypots, nur in dem, was der Angreifer schickt
+			if s := string(e.Data); strings.Contains(s, b.Pass) || strings.Contains(s, b.APIKey) {
+				return true
+			}
+		}
 	}
 	return false
 }

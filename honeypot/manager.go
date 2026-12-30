@@ -375,6 +375,9 @@ func (m *Manager) handle(rl *runListener, c net.Conn) {
 	defer deadline.Stop()
 	if h := handlers[cfg.Service]; h != nil {
 		h(s)
+		if s.after != nil {
+			s.after()
+		}
 	}
 }
 

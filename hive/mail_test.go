@@ -64,13 +64,22 @@ func fakeSMTP(t *testing.T, direct, offerTLS bool) (addr string, pool *x509.Cert
 				if offerTLS && !secure {
 					say("250-test\r\n250 STARTTLS")
 				} else {
-					say("250-test\r\n250 AUTH PLAIN")
+					say("250-test\r\n250 AUTH " + map[bool]string{true: "LOGIN", false: "PLAIN LOGIN"}[direct])
 				}
 			case "STARTTLS":
 				say("220 ok")
 				c = tls.Server(c, cfg)
 				r, secure = bufio.NewReader(c), true
 			case "AUTH":
+				for _, q := range []string{"VXNlcm5hbWU6", "UGFzc3dvcmQ6"} {
+					if l != "AUTH LOGIN" {
+						break
+					}
+					say("334 " + q)
+					a, _ := r.ReadString('\n')
+					b, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(a))
+					lines = append(lines, "LOGIN "+string(b))
+				}
 				say("235 ok")
 			case "DATA":
 				say("354 los")
@@ -109,7 +118,11 @@ func TestSendMail(t *testing.T) {
 		}
 		lines := <-got
 		all := strings.Join(lines, "\n")
-		for _, want := range []string{"RCPT TO:<a@example.org>", "RCPT TO:<b@example.org>", "AUTH PLAIN " + base64.StdEncoding.EncodeToString([]byte("\x00nutzer\x00geheim"))} {
+		auth := "AUTH PLAIN " + base64.StdEncoding.EncodeToString([]byte("\x00nutzer\x00geheim"))
+		if mode == "tls" { // Server ohne PLAIN
+			auth = "LOGIN nutzer\nLOGIN geheim"
+		}
+		for _, want := range []string{"RCPT TO:<a@example.org>", "RCPT TO:<b@example.org>", auth} {
 			if !strings.Contains(all, want) {
 				t.Errorf("%s: fehlt %q in\n%s", mode, want, all)
 			}
