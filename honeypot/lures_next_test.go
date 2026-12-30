@@ -100,10 +100,21 @@ func TestNextWithoutLure(t *testing.T) {
 	}
 }
 
+// Eine Ausgabe, die mit "/" beginnt, darf aus "/${x}" keine fremde Adresse machen (Fund des Fuzzings).
+func TestNextRedirectStaysLocal(t *testing.T) {
+	for _, out := range []string{"/evil.example/x", "//evil.example"} {
+		loc, _, ok := nextRedirect("NEXT_REDIRECT;push;/${x};307;", out)
+		if !ok || strings.HasPrefix(loc, "//") || !strings.HasPrefix(loc, "/%2F") {
+			t.Errorf("%q: %q %v", out, loc, ok)
+		}
+	}
+}
+
 func FuzzNextPayload(f *testing.F) {
 	f.Add("multipart/form-data; boundary=x", []byte("--x\r\nA: b\r\n\r\n[\"$1:aa:aa\"]\r\n--x--"))
 	f.Add("multipart/form-data; boundary=x", []byte("--x\r\n\r\n"+nextExploit("throw `NEXT_REDIRECT;push;/a${x};`;pathname === '/x'")+"\r\n--x--"))
 	f.Add("", []byte("$1:__proto__:then"))
+	f.Add("", []byte("/NEXT_REDIRECT;;/${};0"))
 	f.Fuzz(func(t *testing.T, ct string, b []byte) {
 		if len(b) > maxHTTPBody {
 			return

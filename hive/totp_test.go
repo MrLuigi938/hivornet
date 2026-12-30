@@ -25,6 +25,7 @@ type totpEnv struct {
 	ui     http.Handler
 	cookie *http.Cookie
 	secret string
+	step   int64 // Zeitschritt der Einrichtung
 	codes  []string
 }
 
@@ -41,7 +42,7 @@ func totpSetup(t *testing.T) *totpEnv {
 	if w.Code != 200 || len(s.Secret) != 32 || len(s.QR) < 21 {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}
-	e.secret = s.Secret
+	e.secret, e.step = s.Secret, time.Now().Unix()/totpStep
 	w = e.do("POST", "/api/totp/confirm", `{"code":"`+e.code(0)+`"}`)
 	var c struct{ Codes []string }
 	json.Unmarshal(w.Body.Bytes(), &c)
@@ -54,8 +55,11 @@ func totpSetup(t *testing.T) *totpEnv {
 func (e *totpEnv) do(method, path, body string) *httptest.ResponseRecorder {
 	return lookReq(e.ui, method, path, []byte(body), e.cookie)
 }
+
+// code: gerechnet ab der Einrichtung, nicht ab jetzt. Sonst ist „derselbe Code noch einmal“ ein anderer,
+// wenn dazwischen ein neues 30-Sekunden-Fenster beginnt (so in der CI geschehen).
 func (e *totpEnv) code(d int64) string {
-	c, _ := totpAt(e.secret, time.Now().Unix()/totpStep+d)
+	c, _ := totpAt(e.secret, e.step+d)
 	return c
 }
 func (e *totpEnv) login(code string) *httptest.ResponseRecorder {

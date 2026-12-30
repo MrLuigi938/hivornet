@@ -275,7 +275,13 @@ func nextRedirect(code, out string) (loc, kind string, ok bool) {
 			b.Write([]byte{'%', hexd[c>>4], hexd[c&15]})
 		}
 	}
-	return b.String(), kind, true
+	// "/${x}" mit einer Ausgabe, die selbst mit "/" beginnt: "//wort" wäre für einen Browser eine
+	// fremde Adresse. Der Köder verweist nie nach außen.
+	loc = b.String()
+	if strings.HasPrefix(loc, "//") {
+		loc = "/%2F" + loc[2:]
+	}
+	return loc, kind, true
 }
 
 // nextShellPath: Pfad einer Webshell, die der Code in den Server einhängt (pathname === '/x').
