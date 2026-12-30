@@ -16,6 +16,9 @@ fail() { echo "FEHLER: $*" >&2; exit 1; }
 mkdir "$t/bin" "$t/chains"
 printf '#!/bin/sh\necho 0\n' >"$t/bin/id"
 printf '#!/bin/sh\nexit 0\n' >"$t/bin/ip"
+# Docker läuft erst, wenn $FW_STATE/docker existiert (auf dem CI-Rechner liefe sonst das echte)
+# shellcheck disable=SC2016  # $FW_STATE soll erst im Ersatzbefehl gelten
+printf '#!/bin/sh\n[ -e "$FW_STATE/docker" ]\n' >"$t/bin/docker"
 # Ersatz-iptables: je Kette eine Datei, je Regel eine Zeile. FW_FAIL=Text lässt den Aufruf
 # scheitern, dessen Argumente den Text enthalten. Nach jeder Änderung prüft "guard", ob die
 # Sperre steht, und schreibt Lücken nach $FW_STATE/gaps (nur wenn $FW_STATE/watch existiert).
@@ -175,7 +178,19 @@ if grep -q "HIVORNET-BRUTE" "$t/chains/DOCKER-USER"; then fail "Sprung der Dross
 BRUTE_LIMIT=1 must apply
 brute_on
 
-# 6. Entfernen
+# 6. Docker läuft, benutzt DOCKER-USER aber nicht: Fehler statt "aktiv", die Regeln stehen trotzdem
+: >"$t/docker"
+if run apply; then fail "nicht bemerkt, dass Docker die Kette DOCKER-USER nicht benutzt"; fi
+grep -q "DOCKER-USER nicht" "$t/out" || { cat "$t/out"; fail "keine Meldung zur unbenutzten Kette"; }
+active
+echo "-j DOCKER-USER" >"$t/chains/FORWARD"
+must apply
+active
+rm "$t/docker" "$t/chains/FORWARD"
+BRUTE_LIMIT=1 must apply
+nogap "Sperre war bei der Prüfung von Docker zeitweise offen"
+
+# 7. Entfernen
 rm "$t/watch"
 must remove
 if [ -e "$t/chains/HIVORNET-OUT" ] || [ -e "$t/chains/HIVORNET-HOST" ] || [ -e "$t/chains/HIVORNET-BRUTE" ]; then fail "Ketten nach remove noch da"; fi
