@@ -346,6 +346,20 @@ func num(m map[string]any, k string) float64 {
 	return 0
 }
 
+// cowrieDurationMs liest die Dauer einer Sitzung oder eines Mitschnitts. Cowrie
+// schreibt duration_ms, ältere Logs duration in Sekunden. Begrenzt wird vor der
+// Umwandlung: int64 aus einer zu großen Zahl hängt von der Plattform ab.
+func cowrieDurationMs(m map[string]any) int64 {
+	ms := num(m, "duration_ms")
+	if _, ok := m["duration_ms"]; !ok {
+		ms = num(m, "duration") * 1000
+	}
+	if !(ms > 0) { // auch NaN
+		return 0
+	}
+	return int64(min(ms, maxEventMs))
+}
+
 // Cowrie lauscht im Container auf 2222/2223; nach außen sind es SSH 22 und Telnet 23.
 func cowriePort(p int) int {
 	switch p {
@@ -455,10 +469,10 @@ func (c *CowrieTail) handle(line []byte) {
 		e.Type = "tty"
 		data["shasum"] = str(m, "shasum")
 		data["size"] = int64(num(m, "size"))
-		data["duration_s"] = num(m, "duration")
+		data["duration_s"] = float64(cowrieDurationMs(m)) / 1000
 	case "cowrie.session.closed":
 		e.Type = "disconnect"
-		e.DurationMs = int64(num(m, "duration") * 1000)
+		e.DurationMs = cowrieDurationMs(m)
 	default:
 		return
 	}

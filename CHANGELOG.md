@@ -25,6 +25,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Die nachgespielte Keycloak-Verwaltung antwortete immer mit „Realm does not exist“.
 - `update.sh` brach nach `git checkout <Version>` ab; das beschriebene Zurückrollen geht jetzt.
 - Das Update auf dem Raspberry Pi konnte bei voller Speicherkarte Erfolg melden, ohne das Programm zu tauschen. Es legt nun alles bereit, bevor es Dienste anhält, und prüft danach beide Dienste.
+- Die Dauer von SSH- und Telnet-Sitzungen und ihren Mitschnitten stand immer auf 0, weil Cowrie sie unter einem anderen Feldnamen schreibt. Bereits gespeicherte Ereignisse bleiben bei 0.
 
 ### Sicherheit
 - Zwei weitere Prüfungen des gesamten Projekts (Sicherheit und Plausibilität). Enger begrenzt sind unter anderem der Aufwand je Anfrage beim IIS-Köder, Verbindungen je IPv6-Netz, gleichzeitig festgehaltene Verbindungen und Ereignisse mit gefälschtem UDP-Absender.
