@@ -441,6 +441,45 @@ func TestParseTTYLog(t *testing.T) {
 	}
 }
 
+// Cowrie schreibt duration_ms; duration in Sekunden stammt aus älteren Logs.
+func TestCowrieDuration(t *testing.T) {
+	sum := strings.Repeat("ab", 32)
+	for _, tc := range []struct {
+		name, field string
+		ms          int64
+	}{
+		{"Millisekunden", `"duration_ms":2500`, 2500},
+		{"Sekunden (älter)", `"duration":2.5`, 2500},
+		{"beide: duration_ms gilt", `"duration_ms":2500,"duration":9`, 2500},
+		{"duration_ms 0 gilt auch", `"duration_ms":0,"duration":9`, 0},
+		{"fehlt", `"size":29`, 0},
+		{"negativ", `"duration_ms":-5`, 0},
+		{"keine Zahl", `"duration_ms":"NaN"`, 0},
+		{"zu groß", `"duration_ms":1e300`, maxEventMs},
+		{"zu groß, Sekunden", `"duration":1e300`, maxEventMs},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []*Event
+			c := NewCowrieTail("x", "s", testStore(t), func(e *Event) { got = append(got, e) })
+			for _, id := range []string{"cowrie.log.closed", "cowrie.session.closed"} {
+				c.handle([]byte(`{"eventid":"` + id + `","session":"d1","src_ip":"203.0.113.71","shasum":"` + sum + `",` + tc.field + `,"timestamp":"2026-12-30T10:00:00.000000Z"}`))
+			}
+			if len(got) != 2 {
+				t.Fatalf("%d Ereignisse", len(got))
+			}
+			var d struct {
+				S *float64 `json:"duration_s"`
+			}
+			if err := json.Unmarshal(got[0].Data, &d); err != nil || d.S == nil || *d.S != float64(tc.ms)/1000 {
+				t.Errorf("Mitschnitt: %s (%v)", got[0].Data, err)
+			}
+			if got[1].Type != "disconnect" || got[1].DurationMs != tc.ms {
+				t.Errorf("Sitzung: %s %d, erwartet %d", got[1].Type, got[1].DurationMs, tc.ms)
+			}
+		})
+	}
+}
+
 func TestCowrieTTYEventAndEndpoint(t *testing.T) {
 	h := testHive(t)
 	sum := strings.Repeat("ab", 32)

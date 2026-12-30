@@ -28,6 +28,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Die nachgespielte Keycloak-Verwaltung antwortete immer mit „Realm does not exist“.
 - `update.sh` brach nach `git checkout <Version>` ab; das beschriebene Zurückrollen geht jetzt.
 - Das Update auf dem Raspberry Pi konnte bei voller Speicherkarte Erfolg melden, ohne das Programm zu tauschen. Es legt nun alles bereit, bevor es Dienste anhält, und prüft danach beide Dienste.
+- Die Dauer von SSH- und Telnet-Sitzungen und ihren Mitschnitten stand immer auf 0, weil Cowrie sie unter einem anderen Feldnamen schreibt. Bereits gespeicherte Ereignisse bleiben bei 0.
 
 ### Sicherheit
 - **Cowrie 3.1.14** (bisher 3.1.6) mit vielen neuen Grenzen gegen Überlastung: Rechenzeit und Textmenge je Verbindung, entpackte SSH-Pakete, SFTP und Hänger in Befehlen wie `cut`. Auf dem Raspberry Pi gelten zusätzlich weiter höchstens 50.000 Schritte je Eingabezeile. Bestehende Pis wechseln nach dem Update im Hintergrund (braucht Internet und einige Minuten); bis dahin und bei einem Fehler läuft die bisherige Version weiter. **System** zeigt die installierte Cowrie-Version, den Stand der Aktualisierung und bei einem Fehler den Grund.
