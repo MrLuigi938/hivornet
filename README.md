@@ -42,6 +42,8 @@ Kein Docker, keine Konsole: aufspielen, einstecken, im Browser einrichten. Geeig
 
 **Cowrie (SSH und Telnet mit gefälschter Shell)** installiert der Pi nach dem ersten Start im Hintergrund nach. Das braucht Internet und dauert auf einem Pi 3 etwa 10 bis 20 Minuten; die übrigen Dienste laufen schon vorher. Klappt es nicht (z. B. ohne Internet), versucht der Pi es stündlich erneut. Den Stand (aktueller Schritt, fertig oder gescheitert) zeigt die Seite **System**, die Einzelheiten die Seite **Protokolle**.
 
+Eine neue Cowrie-Version kommt mit dem Hivornet-Update (**System → Updates**). Einen eigenen Knopf gibt es nicht, denn die Anpassungen von Hivornet passen immer nur zu einer bestimmten Cowrie-Version. Der Pi baut sie im Hintergrund neben der laufenden und tauscht sie erst nach der Prüfung. Fehlen Internet oder Speicherplatz, läuft die alte weiter; die Karte **Cowrie** unter **System** zeigt die installierte Version und den Grund. Schlüssel, Logs, Downloads und Einstellungen bleiben erhalten.
+
 Cowrie lässt Anmeldungen erst nach 2 bis 5 verschiedenen Versuchen je IP zu (zufällig); die erfolgreiche Kombination gilt für diese IP weiter. Ändern lässt sich das unter **Einstellungen → SSH und Telnet (Cowrie)**, ohne neues Image (Docker: `COWRIE_AUTH_CLASS` und `COWRIE_AUTH_PARAMS` in `.env`). Auf dem Pi gehören die Ports 22 und 23 Cowrie, 2222 dem SSH-Tarpit und 2323 dem Telnet-Honeypot. Die Netzsperre ist auf dem Pi schon eingerichtet. Die Datenbank ist auf 1 GB begrenzt, und der Pi schreibt gebündelt, um die SD-Karte zu schonen.
 
 ### Docker auf NAS oder Linux-Server

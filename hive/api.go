@@ -1119,8 +1119,15 @@ func (h *Hive) warnings() []warning {
 	if h.cowrie != nil {
 		found, last := h.cowrieLast()
 		ci := cowrieInstallStatus()
+		if ci.outdated() && ci.State == "failed" {
+			grund := ci.reasonText()
+			if grund == "" {
+				grund = N("Einzelheiten auf der Seite Protokolle")
+			}
+			add("warn", N("Cowrie konnte nicht auf Version %s aktualisiert werden: %s. Version %s läuft weiter, der Pi versucht es stündlich erneut."), ci.Target, fertig(grund), ci.Installed)
+		}
 		switch {
-		case found:
+		case found, ci.outdated() && ci.State == "failed":
 		case ci != nil && ci.State == "running":
 			add("warn", N("Cowrie wird gerade installiert: %s (seit %d Min.). Auf dem Raspberry Pi dauert das 10 bis 20 Minuten."), ci.Text, int(time.Since(ci.Since).Minutes()))
 		case ci != nil && ci.State == "failed":
@@ -1179,7 +1186,11 @@ func (h *Hive) system(w http.ResponseWriter, r *http.Request) {
 		found, last := h.cowrieLast()
 		cow["found"], cow["last_event"] = found, last
 		cow["volumes"] = h.cowrieVolumes()
-		cow["install"] = cowrieInstallStatus()
+		ci := cowrieInstallStatus()
+		cow["install"] = ci
+		if t := ci.reasonText(); t != "" {
+			cow["install_reason"] = S(t).in(anfrageSprache(r))
+		}
 		cow["ports"] = h.probe.Results()
 	}
 	evStored := int64(0)

@@ -467,8 +467,7 @@ func main() {
 	}
 	h.probe = newPortProbe(cowrieProbeTargets())
 	go h.probe.run(bgStop, func() bool { // erst prüfen, wenn Cowrie fertig installiert ist
-		ci := cowrieInstallStatus()
-		return h.cowrie != nil && (ci == nil || ci.State == "ok")
+		return h.cowrie != nil && cowrieInstallStatus().usable()
 	})
 
 	go func() {

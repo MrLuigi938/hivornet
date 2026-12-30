@@ -48,7 +48,20 @@ for u in service timer; do
   grep -qx "ConditionPathExists=!$VMARK" "$SRC/pi/rootfs/etc/systemd/system/hivornet-cowrie-install.$u" || fail "hivornet-cowrie-install.$u passt nicht zu Version $VER"
 done
 # Zustand wie mit einer älteren Version: startklar, aber ohne Merker dieser Version
-aelter() { rm -f "$VMARK"; touch $OPT/cowrie/ALT $OPT/cowrie-env/ALT; }
+aelter() { rm -f "$VMARK"; : >$OPT/cowrie-env/.hivornet-ok; touch $OPT/cowrie/ALT $OPT/cowrie-env/ALT; }
+# stand ZUSTAND VERSION GRUND: Statusdatei für die Web-UI (Zeilen 1, 4, 5, 6)
+stand() {
+  ist=$(sed -n '1p;4,6p' /var/lib/hivornet-status/cowrie-install | tr '\n' '|')
+  [ "$ist" = "$1|$2|$VER|$3|" ] || fail "Stand $ist statt $1|$2|$VER|$3|"
+}
+stand ok "$VER" ""
+# Was ein Wechsel nicht anfassen darf: Host-Schlüssel, Logs, Downloads, Einstellungen aus der Web-UI
+mkdir -p /var/lib/hivornet-cowrie/lib/downloads /var/lib/hivornet-cowrie/log
+echo geheim >/var/lib/hivornet-cowrie/lib/bleibt_key
+echo muster >/var/lib/hivornet-cowrie/lib/downloads/bleibt
+echo '{}' >/var/lib/hivornet-cowrie/log/bleibt.json
+echo '# aus der Web-UI' >>/etc/hivornet/cowrie.cfg
+vorher=$(cat /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/lib/downloads/bleibt /var/lib/hivornet-cowrie/log/bleibt.json /etc/hivornet/cowrie.cfg | sha256sum)
 ist_alt() {
   if [ ! -f $OPT/cowrie/ALT ] || [ ! -f $OPT/cowrie-env/ALT ] || [ ! -f $OPT/cowrie-env/.hivornet-ok ]; then fail "$1: alte Version nicht mehr vollständig"; fi
   for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "$1: $d übrig"; done
@@ -62,18 +75,38 @@ ist_alt "Aufruf aus dem Update"
 printf '#!/bin/sh\nexit 6\n' >/usr/local/bin/curl
 chmod 755 /usr/local/bin/curl
 if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "Wechsel ohne Internet meldet Erfolg"; fi
-[ "$(head -n 1 /var/lib/hivornet-status/cowrie-install)" = failed ] || fail "gescheiterter Wechsel nicht gemeldet"
+stand failed 3.1.6 netz
 ist_alt "ohne Internet"
 # Stromausfall zwischen den Umbenennungen: der nächste Lauf stellt die alte Version wieder her
 mv $OPT/cowrie $OPT/cowrie-alt
 mkdir $OPT/cowrie
 if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "Wechsel ohne Internet meldet Erfolg"; fi
 ist_alt "nach Stromausfall"
+# Verfälschter Download (die Erreichbarkeitsprüfung gelingt)
+cat >/usr/local/bin/curl <<'EOF'
+#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = -o ] && [ "$2" != /dev/null ] && echo falsch >"$2"; shift; done
+exit 0
+EOF
+if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "falsche Prüfsumme angenommen"; fi
+stand failed 3.1.6 pruefsumme
+ist_alt "falsche Prüfsumme"
 rm /usr/local/bin/curl
+# Volle Speicherkarte
+printf '#!/bin/sh\necho Kopf\necho "x 1 1 51200 1 /"\n' >/usr/local/bin/df
+chmod 755 /usr/local/bin/df
+if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "volle Karte nicht bemerkt"; fi
+stand failed 3.1.6 platz
+ist_alt "volle Karte"
+rm /usr/local/bin/df
 # Mit Internet: neue Version an ihrem Platz, keine Reste, kein Pfad des Bauordners in den Programmen
 : >/tmp/systemctl.log
 /usr/local/sbin/hivornet-cowrie-install installieren || fail "Wechsel gescheitert: $(cat /var/lib/hivornet-status/cowrie-install)"
 [ -f "$VMARK" ] || fail "Merker nach dem Wechsel fehlt"
+stand ok "$VER" ""
+nachher=$(cat /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/lib/downloads/bleibt /var/lib/hivornet-cowrie/log/bleibt.json /etc/hivornet/cowrie.cfg | sha256sum)
+[ "$vorher" = "$nachher" ] || fail "Wechsel hat Schlüssel, Logs, Downloads oder Einstellungen verändert"
+rm /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/lib/downloads/bleibt /var/lib/hivornet-cowrie/log/bleibt.json
 if [ -e $OPT/cowrie/ALT ] || [ -e $OPT/cowrie-env/ALT ]; then fail "alte Version noch da"; fi
 for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "nach dem Wechsel: $d übrig"; done
 if grep -rIlE '/opt/hivornet/cowrie(-env)?-neu' $OPT/cowrie-env/bin; then fail "Programme zeigen auf den Bauordner"; fi

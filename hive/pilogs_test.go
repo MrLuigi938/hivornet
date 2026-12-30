@@ -125,6 +125,35 @@ func TestCowrieInstallWarnings(t *testing.T) {
 	if got := text(); !strings.Contains(got, "Cowrie-Installation gescheitert: Schritt „Cowrie herunterladen“") {
 		t.Fatalf("gescheitert: %s", got)
 	}
+	// Aktualisierung einer vorhandenen Version: die alte läuft weiter, der Grund steht dabei
+	schreib := func(state, inst, ziel, grund string) {
+		os.WriteFile(p, fmt.Appendf(nil, "%s\n1\nSchritt X\n%s\n%s\n%s\n", state, inst, ziel, grund), 0o644)
+	}
+	for grund, want := range map[string]string{
+		"netz": "keine Verbindung ins Internet", "platz": "zu wenig freier Speicher",
+		"pruefsumme": "Prüfsumme des Downloads stimmt nicht", "": "Einzelheiten auf der Seite Protokolle", "quatsch": "Einzelheiten auf der Seite Protokolle",
+	} {
+		schreib("failed", "3.1.6", "3.1.14", grund)
+		want = "Cowrie konnte nicht auf Version 3.1.14 aktualisiert werden: " + want + ". Version 3.1.6 läuft weiter"
+		if got := text(); !strings.Contains(got, want) || strings.Contains(got, "Installation gescheitert") {
+			t.Fatalf("Grund %q: %s", grund, got)
+		}
+		if !cowrieInstallStatus().usable() {
+			t.Fatal("alte Version gilt nicht als startklar, die Ports würden nicht mehr geprüft")
+		}
+	}
+	schreib("running", "3.1.6", "3.1.14", "")
+	if ci := cowrieInstallStatus(); !ci.outdated() || !ci.usable() || strings.Contains(text(), "konnte nicht") {
+		t.Fatalf("laufende Aktualisierung: %+v", ci)
+	}
+	schreib("ok", "3.1.14", "3.1.14", "")
+	if ci := cowrieInstallStatus(); ci.outdated() || ci.Installed != "3.1.14" {
+		t.Fatalf("fertig: %+v", ci)
+	}
+	schreib("failed", "", "3.1.14", "netz") // Neuinstallation: noch nichts da
+	if ci := cowrieInstallStatus(); ci.outdated() || ci.usable() {
+		t.Fatalf("Neuinstallation: %+v", ci)
+	}
 	os.WriteFile(p, []byte("unsinn\n1\nx\n"), 0o644)
 	if cowrieInstallStatus() != nil {
 		t.Fatal("unbekannter Zustand angenommen")

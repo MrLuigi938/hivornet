@@ -6,7 +6,7 @@
 # Debian-Pakete, den Cowrie-Quelltext (Version und Prüfsumme fest) und die Python-Pakete.
 #
 # Ergebnis: /opt/hivornet/cowrie (Quelltext), /opt/hivornet/cowrie-env (Python-Umgebung) mit zwei
-# Merkern: .hivornet-ok (Cowrie ist startklar, Bedingung von hivornet-cowrie.service) und
+# Merkern: .hivornet-ok (Cowrie ist startklar, Bedingung von hivornet-cowrie.service; Inhalt: Version) und
 # .hivornet-ok-VERSION (diese Version ist installiert, Bedingung von Installationsdienst und Timer;
 # bei einer neuen Version auch dort ändern). Danach starten hivornet-cowrie.service (Ports 22 und
 # 23) und der tägliche Aufräum-Timer.
@@ -17,7 +17,8 @@
 # getauscht wird erst nach der Prüfung. Scheitert etwas, bleibt die alte Version.
 # Protokoll: journalctl -u hivornet-cowrie-install (in der Web-UI unter Protokolle).
 # Den Stand (läuft, fertig, gescheitert bei Schritt X) schreibt es nach
-# /var/lib/hivornet-status/cowrie-install; die Web-UI zeigt ihn unter System.
+# /var/lib/hivornet-status/cowrie-install, dazu die Version, die wirklich installiert ist, die
+# gewünschte und bei Fehlern den Grund; die Web-UI zeigt das unter System.
 set -eu
 
 VER=3.1.14
@@ -31,15 +32,23 @@ VMARK="$VENV/.hivornet-ok-$VER"
 STATUS_DIR=${HIVORNET_STATUS_DIR:-/var/lib/hivornet-status}
 mkdir -p "$STATUS_DIR"
 chmod 755 "$STATUS_DIR"
-# status ZUSTAND TEXT: Zeile 1 running|ok|failed, Zeile 2 Unix-Zeit, Zeile 3 Text
+# Die installierte Version steht im Merker; bis Hivornet 0.9.9 war er leer, das war immer 3.1.6.
+installed_version() {
+  [ -f "$MARK" ] || return 0
+  v=$(head -n 1 "$MARK")
+  printf '%s' "${v:-3.1.6}"
+}
+# status ZUSTAND TEXT [GRUND]: Zeile 1 running|ok|failed, 2 Unix-Zeit, 3 Text, 4 installierte Version
+# (leer: noch keine), 5 gewünschte Version, 6 Grund eines Fehlers (netz|platz|pruefsumme oder leer)
 status() {
-  printf '%s\n%s\n%s\n' "$1" "$(date +%s)" "$2" >"$STATUS_DIR/cowrie-install.neu"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$1" "$(date +%s)" "$2" "$(installed_version)" "$VER" "${3:-}" >"$STATUS_DIR/cowrie-install.neu"
   chmod 644 "$STATUS_DIR/cowrie-install.neu"
   mv "$STATUS_DIR/cowrie-install.neu" "$STATUS_DIR/cowrie-install"
 }
 STEP="Start"
 step() { STEP=$1; echo "== $1"; status running "$1"; }
 tmp=""
+GRUND=""
 done_ok=0
 upgrade=0
 ZIEL_DEST=$DEST
@@ -58,15 +67,21 @@ recover() {
     mv "$p-alt" "$p"
   done
 }
+# frei_mb: freier Platz in MB dort, wo Cowrie liegt
+frei_mb() { df -Pk "$(dirname "$ZIEL_DEST")" 2>/dev/null | awk 'NR==2 {print int($4/1024)}'; }
 finish() {
   rc=$?
+  frei=$(frei_mb)
+  if [ "${frei:-999}" -lt 20 ]; then GRUND=platz; fi
+  # "keine Verbindung" nur melden, wenn es stimmt (sonst nennt das Protokoll die Ursache)
+  if [ "$GRUND" = netz ] && curl -fsSI --max-time 15 -o /dev/null https://pypi.org/simple/ 2>/dev/null; then GRUND=""; fi
   [ -n "$tmp" ] && rm -rf "$tmp"
   if [ "$done_ok" != 1 ]; then
     recover || true
     rm -rf "$ZIEL_DEST-neu" "$ZIEL_VENV-neu"
     alt=""
     [ "$upgrade" = 1 ] && alt=" Die bisherige Version läuft weiter."
-    status failed "Schritt '$STEP' fehlgeschlagen (Exit-Code $rc).$alt Neuer Versuch stündlich; Details unter Protokolle."
+    status failed "Schritt '$STEP' fehlgeschlagen (Exit-Code $rc).$alt Neuer Versuch stündlich; Details unter Protokolle." "$GRUND"
   fi
 }
 trap finish EXIT
@@ -1282,6 +1297,18 @@ if [ -f "$VMARK" ]; then
 fi
 echo "Installiere Cowrie $VER ..."
 
+mkdir -p "$(dirname "$ZIEL_DEST")"
+step "Freien Speicher prüfen"
+# Umgebung und Quelltext brauchen etwa 50 MB, dazu kommen Zwischenspeicher von apt und pip
+frei=$(frei_mb)
+if [ "${frei:-999}" -lt 200 ]; then
+  GRUND=platz
+  echo "Nur $frei MB frei, für Cowrie $VER braucht es 200 MB" >&2
+  exit 1
+fi
+
+# Schlägt beim Laden etwas fehl, liegt es fast immer an der Verbindung (finish prüft das nach)
+GRUND=netz
 export DEBIAN_FRONTEND=noninteractive
 step "Paketlisten laden (apt-get update)"
 apt-get update -q
@@ -1292,8 +1319,10 @@ apt-get install -y -q --no-install-recommends python3-venv python3-dev build-ess
 step "Cowrie $VER herunterladen"
 tmp=$(mktemp -d)
 curl -fsSL --max-time 300 -o "$tmp/cowrie.tar.gz" "$URL"
+GRUND=pruefsumme
 echo "$SHA256  $tmp/cowrie.tar.gz" | sha256sum -c - >/dev/null || { echo "Prüfsumme des Cowrie-Quelltexts stimmt nicht" >&2; exit 1; }
 
+GRUND=""
 step "Cowrie entpacken"
 DEST="$ZIEL_DEST-neu"
 VENV="$ZIEL_VENV-neu"
@@ -1302,6 +1331,7 @@ mkdir -p "$DEST"
 tar -xzf "$tmp/cowrie.tar.gz" -C "$DEST" --strip-components=1 --no-same-owner
 step "Python-Pakete installieren"
 python3 -m venv "$VENV"
+GRUND=netz
 "$VENV/bin/pip" install -q --upgrade pip
 "$VENV/bin/pip" install -q -r "$DEST/requirements.txt"
 # Cowrie selbst als Paket eintragen: Erst dabei entsteht src/cowrie/_version.py. Ohne sie
@@ -1309,6 +1339,7 @@ python3 -m venv "$VENV"
 # GitHub hat kein .git, darum die Versionsnummer für setuptools_scm vorgeben.
 SETUPTOOLS_SCM_PRETEND_VERSION_FOR_COWRIE="$VER" "$VENV/bin/pip" install -q --no-deps -e "$DEST"
 
+GRUND=""
 step "Cowrie anpassen"
 apply_patches
 
@@ -1336,7 +1367,8 @@ grep -rlIF -e "$VENV" -e "$DEST" "$VENV/bin" "$VENV/pyvenv.cfg" "$VENV"/lib/pyth
   while IFS= read -r f; do
     [ -L "$f" ] || sed -i -e "s#$VENV#$ZIEL_VENV#g" -e "s#$DEST#$ZIEL_DEST#g" "$f"
   done
-touch "$VENV/.hivornet-ok" "$VENV/.hivornet-ok-$VER"
+echo "$VER" >"$VENV/.hivornet-ok"
+touch "$VENV/.hivornet-ok-$VER"
 sync
 if [ -d "$ZIEL_DEST" ]; then mv "$ZIEL_DEST" "$ZIEL_DEST-alt"; fi
 mv "$DEST" "$ZIEL_DEST"
