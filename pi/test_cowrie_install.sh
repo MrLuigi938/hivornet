@@ -64,7 +64,7 @@ echo '# aus der Web-UI' >>/etc/hivornet/cowrie.cfg
 vorher=$(cat /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/lib/downloads/bleibt /var/lib/hivornet-cowrie/log/bleibt.json /etc/hivornet/cowrie.cfg | sha256sum)
 ist_alt() {
   if [ ! -f $OPT/cowrie/ALT ] || [ ! -f $OPT/cowrie-env/ALT ] || [ ! -f $OPT/cowrie-env/.hivornet-ok ]; then fail "$1: alte Version nicht mehr vollständig"; fi
-  for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "$1: $d übrig"; done
+  for d in "$OPT"/*-neu "$OPT"/*-alt; do [ ! -e "$d" ] || fail "$1: $d übrig"; done
 }
 aelter
 : >/tmp/systemctl.log
@@ -108,7 +108,7 @@ nachher=$(cat /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/l
 [ "$vorher" = "$nachher" ] || fail "Wechsel hat Schlüssel, Logs, Downloads oder Einstellungen verändert"
 rm /var/lib/hivornet-cowrie/lib/bleibt_key /var/lib/hivornet-cowrie/lib/downloads/bleibt /var/lib/hivornet-cowrie/log/bleibt.json
 if [ -e $OPT/cowrie/ALT ] || [ -e $OPT/cowrie-env/ALT ]; then fail "alte Version noch da"; fi
-for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "nach dem Wechsel: $d übrig"; done
+for d in "$OPT"/*-neu "$OPT"/*-alt; do [ ! -e "$d" ] || fail "nach dem Wechsel: $d übrig"; done
 if grep -rIlE '/opt/hivornet/cowrie(-env)?-neu' $OPT/cowrie-env/bin; then fail "Programme zeigen auf den Bauordner"; fi
 grep -q "try-restart hivornet-cowrie.service" /tmp/systemctl.log || fail "Cowrie nach dem Wechsel nicht neu gestartet"
 if grep -q "enable --now hivornet-cowrie.service" /tmp/systemctl.log; then fail "Wechsel schaltet ein abgeschaltetes Cowrie wieder ein"; fi

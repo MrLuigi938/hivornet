@@ -15,7 +15,7 @@ WANT_LANG=${HIVE_LANG:-}
 if [ ! -f .env ] && [ -z "$WANT_LANG" ] && [ -t 0 ]; then
   printf 'Sprache / Language:\n  1) Deutsch   2) English   3) 简体中文   4) हिन्दी   5) Español   6) العربية   7) Français\n[1-7] '
   read -r answer
-  case "$answer" in 1) WANT_LANG=de ;; 2) WANT_LANG=en ;; 3) WANT_LANG=zh ;; 4) WANT_LANG=hi ;; 5) WANT_LANG=es ;; 6) WANT_LANG=ar ;; 7) WANT_LANG=fr ;; esac
+  case "$answer" in 1) WANT_LANG=de ;; 2) WANT_LANG=en ;; 3) WANT_LANG=zh ;; 4) WANT_LANG=hi ;; 5) WANT_LANG=es ;; 6) WANT_LANG="ar" ;; 7) WANT_LANG=fr ;; esac
 fi
 if [ -n "$WANT_LANG" ]; then [ "$WANT_LANG" = "de" ] && SCRIPT_LANG=de || SCRIPT_LANG=en; fi
 
