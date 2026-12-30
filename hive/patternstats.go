@@ -33,7 +33,7 @@ func (h *Hive) patternStats(w http.ResponseWriter, r *http.Request) {
 	hours := max(int64(d.Hours()), 1)
 	rows, err := h.rows(ctx, `SELECT key, hour, SUM(n) AS n FROM top_hourly WHERE field = 'tag' AND hour >= ? GROUP BY key, hour`, from)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	stats := map[string]*PatternStat{}

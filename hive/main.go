@@ -58,7 +58,7 @@ type Hive struct {
 	extras     extrasCache   // Einstellungen der Zusatzfunktionen (extras.go)
 	feed       feedCache     // Blockliste zum Abonnieren (feed.go)
 	mimicSt    mimicState    // Sprachmodell-Antworten (mimic.go)
-	insightsC  insightsCache // Erkenntnisse (insights.go)
+	results    resCache      // Erkenntnisse, Erstmals gesehen, Verweildauer (rescache.go)
 	notifier   *Notifier     // Benachrichtigungen (notify.go)
 	aiSem      chan struct{} // höchstens eine KI-Auswertung gleichzeitig
 	upd        updater       // Update-Prüfung (setup.go)

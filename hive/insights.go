@@ -24,7 +24,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -134,28 +133,15 @@ func jaccard(a, b map[string]bool) float64 {
 
 const familyThreshold = 0.5
 
-// familySim: Jaccard-Ähnlichkeit; steckt eine Befehlsfolge mit mindestens 8 Merkmalen
-// fast ganz (90 %) in der anderen, zählt das ebenfalls als Treffer (ein Bot, der einmal
-// abbricht und einmal weitermacht, bleibt eine Familie).
-func familySim(a, b map[string]bool) float64 {
-	j := jaccard(a, b)
-	if j >= familyThreshold {
-		return j
+// familySim: Jaccard-Ähnlichkeit zweier Mengen der Größen a und b mit in gemeinsamen Merkmalen;
+// steckt eine Befehlsfolge mit mindestens 8 Merkmalen fast ganz (90 %) in der anderen, zählt das
+// ebenfalls als Treffer (ein Bot, der einmal abbricht und einmal weitermacht, bleibt eine Familie).
+func familySim(a, b, in int) float64 {
+	if a == 0 || b == 0 {
+		return 0
 	}
-	small, big := a, b
-	if len(small) > len(big) {
-		small, big = big, small
-	}
-	if len(small) < 8 {
-		return j
-	}
-	in := 0
-	for k := range small {
-		if big[k] {
-			in++
-		}
-	}
-	if float64(in) >= 0.9*float64(len(small)) {
+	j := float64(in) / float64(a+b-in)
+	if small := min(a, b); j < familyThreshold && small >= 8 && float64(in) >= 0.9*float64(small) {
 		return familyThreshold
 	}
 	return j
@@ -208,7 +194,7 @@ const maxFamilies = 400
 
 func buildFamilies(ctx context.Context, list []*Attack, now time.Time) []Family {
 	type fam struct {
-		rep     map[string]bool
+		size    int // Zahl der Merkmale des ersten Mitglieds
 		members []*Attack
 	}
 	var fams []*fam
@@ -219,15 +205,34 @@ func buildFamilies(ctx context.Context, list []*Attack, now time.Time) []Family 
 		}
 	}
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].First < sorted[j].First })
+	// Verzeichnis Merkmal -> Familien: So zählt ein Durchlauf über die Merkmale des Angriffs die
+	// Überschneidung mit allen Familien zugleich, statt ihn mit jeder einzeln zu vergleichen
+	// (20.000 Angriffe: 26 Sekunden). Gleiche Befehlsfolgen werden nur einmal zerlegt.
+	index := map[string][]int{}
+	known := map[string]map[string]bool{}
+	var in []int
 	for i, a := range sorted {
 		if i%200 == 0 && ctx.Err() != nil {
 			break
 		}
-		toks := commandTokens(a.Commands)
+		ck := strings.Join(a.Commands, "\n")
+		toks, ok := known[ck]
+		if !ok {
+			toks = commandTokens(a.Commands)
+			if len(known) < 5000 {
+				known[ck] = toks
+			}
+		}
+		clear(in)
+		for k := range toks {
+			for _, fi := range index[k] {
+				in[fi]++
+			}
+		}
 		var best, closest *fam
 		bestSim, closestSim := familyThreshold, -1.0
-		for _, f := range fams {
-			s := familySim(toks, f.rep)
+		for fi, f := range fams {
+			s := familySim(len(toks), f.size, in[fi])
 			if s >= bestSim {
 				best, bestSim = f, s
 			}
@@ -239,8 +244,11 @@ func buildFamilies(ctx context.Context, list []*Attack, now time.Time) []Family 
 			best = closest
 		}
 		if best == nil {
-			best = &fam{rep: toks}
-			fams = append(fams, best)
+			best = &fam{size: len(toks)}
+			for k := range toks {
+				index[k] = append(index[k], len(fams))
+			}
+			fams, in = append(fams, best), append(in, 0)
 		}
 		best.members = append(best.members, a)
 	}
@@ -445,26 +453,6 @@ func buildHandoffs(list []*Attack) []Handoff {
 
 // ---------- Endpunkte ----------
 
-type insightsCache struct {
-	mu      sync.Mutex
-	compute sync.Mutex // immer nur eine Berechnung gleichzeitig
-	key     string
-	at      time.Time
-	val     map[string]any
-	fsKey   string
-	fsAt    time.Time
-	fsVal   map[string][]map[string]any
-}
-
-func (c *insightsCache) get(rng string) (map[string]any, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.key == rng && time.Since(c.at) < 5*time.Minute {
-		return c.val, true
-	}
-	return nil, false
-}
-
 // insightBuckets: Fächer für den Kalenderstreifen der Wiederkehrer: Stunden bis zwei Tage,
 // Tage bis 60 Tage, darüber Wochen.
 func insightBuckets(rng string) (int, time.Duration) {
@@ -484,25 +472,27 @@ func (h *Hive) insights(w http.ResponseWriter, r *http.Request) {
 	if d, ok := parseRange(rng); !ok || d < 24*time.Hour {
 		rng = "7d"
 	}
-	c := &h.insightsC
-	if v, ok := c.get(rng); ok {
-		writeJSON(w, v)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	c.compute.Lock()
-	defer c.compute.Unlock()
-	if v, ok := c.get(rng); ok { // inzwischen von einer anderen Anfrage berechnet
-		writeJSON(w, v)
+	v, err := h.results.get(ctx, "insights:"+rng, 5*time.Minute, func(ctx context.Context) (any, error) { return h.insightsCompute(ctx, rng) })
+	h.sendResult(w, v, err)
+}
+
+// sendResult: Antwort aus dem Zwischenspeicher (rescache.go).
+func (h *Hive) sendResult(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		failErr(w, err)
 		return
 	}
+	writeJSON(w, v)
+}
+
+func (h *Hive) insightsCompute(ctx context.Context, rng string) (any, error) {
 	// Für "neu" braucht es Vorgeschichte: mindestens 7 Tage laden.
 	d := max(rangeDur(rng, 7*24*time.Hour), 7*24*time.Hour)
 	list, truncated, err := h.attacksSince(ctx, time.Now().Add(-d))
 	if err != nil {
-		httpErr(w, 500, err.Error())
-		return
+		return nil, err
 	}
 	now := time.Now()
 	sinceT := now.Add(-rangeDur(rng, 7*24*time.Hour))
@@ -515,8 +505,7 @@ func (h *Hive) insights(w http.ResponseWriter, r *http.Request) {
 	}
 	fams := buildFamilies(ctx, list, now)
 	if ctx.Err() != nil {
-		httpErr(w, 503, "Berechnung dauerte zu lange")
-		return
+		return nil, errSlow
 	}
 	shown := []Family{}
 	for _, f := range fams {
@@ -532,12 +521,8 @@ func (h *Hive) insights(w http.ResponseWriter, r *http.Request) {
 	if ho == nil {
 		ho = []Handoff{}
 	}
-	v := map[string]any{"families": shown, "recurring": rec, "handoffs": ho, "spikes": h.pastSpikes(ctx, sinceT),
-		"buckets": nb, "bucket_ms": step.Milliseconds(), "from": since, "truncated": truncated}
-	c.mu.Lock()
-	c.key, c.at, c.val = rng, time.Now(), v
-	c.mu.Unlock()
-	writeJSON(w, v)
+	return map[string]any{"families": shown, "recurring": rec, "handoffs": ho, "spikes": h.pastSpikes(ctx, sinceT),
+		"buckets": nb, "bucket_ms": step.Milliseconds(), "from": since, "truncated": truncated}, nil
 }
 
 // Spike: eine Stunde mit ungewöhnlich vielen Verbindungen auf einen Dienst.
@@ -600,53 +585,43 @@ func (h *Hive) pastSpikes(ctx context.Context, since time.Time) []Spike {
 // firstSeenFields: Felder der Zähltabelle, für die "erstmals gesehen" etwas aussagt.
 var firstSeenFields = []string{"password", "cred", "command", "path", "hassh", "ja4", "url", "wallet", "port", "tag", "cve", "useragent"}
 
-// firstSeen: GET /api/firstseen – teuer auf großen Datenbanken (je Feld über die ganze
-// Zähltabelle), deshalb 10 Minuten zwischengespeichert und nie parallel berechnet.
+// firstSeen: GET /api/firstseen – 10 Minuten zwischengespeichert (rescache.go).
 func (h *Hive) firstSeen(w http.ResponseWriter, r *http.Request) {
 	rng := r.URL.Query().Get("range")
-	c := &h.insightsC
-	cached := func() (map[string][]map[string]any, bool) {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.fsKey == rng && time.Since(c.fsAt) < 10*time.Minute {
-			return c.fsVal, true
-		}
-		return nil, false
+	if _, ok := parseRange(rng); !ok {
+		rng = "24h"
 	}
-	if v, ok := cached(); ok {
-		writeJSON(w, v)
-		return
-	}
-	c.compute.Lock()
-	defer c.compute.Unlock()
-	if v, ok := cached(); ok {
-		writeJSON(w, v)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	since, _ := rangeSince(r)
-	from := since.UnixMilli() / 3600000
+	v, err := h.results.get(ctx, "firstseen:"+rng, 10*time.Minute, func(ctx context.Context) (any, error) {
+		release, err := acquireHeavy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		return h.firstSeenCompute(ctx, time.Now().Add(-rangeDur(rng, 24*time.Hour)).UnixMilli()/3600000)
+	})
+	h.sendResult(w, v, err)
+}
+
+// firstSeenCompute: Werte, die vor der Stunde from in keiner Stunde vorkamen. Die Zeilen selbst liest
+// die Abfrage nur im Zeitraum; für die Vorgeschichte genügt der Index top_field (field, hour, key).
+// Vorher gruppierte sie je Feld die ganze Tabelle (Live-Check: 11 Sekunden auf dem Pi).
+func (h *Hive) firstSeenCompute(ctx context.Context, from int64) (map[string][]map[string]any, error) {
 	out := map[string][]map[string]any{}
 	for _, f := range firstSeenFields {
-		rows, err := h.rows(ctx, `SELECT key, MAX(label) AS label, MIN(hour) AS first, SUM(n) AS n FROM top_hourly WHERE field = ?
-			GROUP BY key HAVING MIN(hour) >= ? ORDER BY n DESC LIMIT 15`, f, from)
+		rows, err := h.rows(ctx, `SELECT key, MAX(label) AS label, MIN(hour) AS first, SUM(n) AS n FROM top_hourly
+			WHERE field = ?1 AND hour >= ?2 AND key NOT IN (SELECT key FROM top_hourly WHERE field = ?1 AND hour < ?2)
+			GROUP BY key ORDER BY n DESC, key LIMIT 15`, f, from)
 		if err != nil {
-			httpErr(w, 500, err.Error())
-			return
+			return nil, err
 		}
 		for _, row := range rows {
 			row["first"] = toInt64(row["first"]) * 3600000
 		}
-		if rows == nil {
-			rows = []map[string]any{}
-		}
 		out[f] = rows
 	}
-	c.mu.Lock()
-	c.fsKey, c.fsAt, c.fsVal = rng, time.Now(), out
-	c.mu.Unlock()
-	writeJSON(w, out)
+	return out, nil
 }
 
 // ---------- Spitzen-Warnung ----------

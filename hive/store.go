@@ -257,7 +257,16 @@ var migrations = []string{
 	CREATE TABLE IF NOT EXISTS loot_uses (id TEXT NOT NULL, ip TEXT NOT NULL, service TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 0,
 	  what TEXT NOT NULL DEFAULT 'login', first INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 1,
 	  country TEXT NOT NULL DEFAULT '', as_org TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, ip, service));`,
+	// 11: kleine Teilindizes für angenommene Logins und festgehaltene Verbindungen. Beide sind selten;
+	// ohne Index mussten Verlauf, Verweildauer, Wochenbericht und Tarpit das JSON aller Logins lesen.
+	`CREATE INDEX IF NOT EXISTS ev_login_ok ON events(ts) WHERE type = 'login' AND ` + loginOK + `;
+	CREATE INDEX IF NOT EXISTS ev_tarpit ON events(ts) WHERE type = 'disconnect' AND tarpit = 1;`,
 }
+
+// loginOK: angenommener Login als SQL-Bedingung. Der Index ev_login_ok greift nur, wenn eine Abfrage
+// type = 'login' und genau diesen Ausdruck enthält, und nur mit INDEXED BY: Von selbst nimmt SQLite ev_type. json_valid: Eine kaputte Zeile darf das
+// Schreiben nicht verhindern.
+const loginOK = `CASE WHEN json_valid(data) THEN (json_extract(data, '$.success') = 1 OR json_extract(data, '$.accepted') = 1) ELSE 0 END`
 
 func OpenStore(path string) (*Store, error) {
 	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=auto_vacuum(INCREMENTAL)"

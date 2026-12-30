@@ -4,7 +4,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [1.0.0] – unveröffentlicht
 
-**Update:** Raspberry Pi per Knopf. Docker: `./update.sh`, danach `sudo sh tools/firewall.sh`. Daten, Konten und Einstellungen bleiben erhalten. Weitere Sensoren bitte ebenfalls aktualisieren, sonst liefern sie noch die alten Köderdateien ohne Verfolgung. Die Anpassungen an Cowrie (Shell-Prüfung, Persona, Antworten vom Sprachmodell) gibt es weiterhin nur auf dem Raspberry Pi; im Docker-Betrieb läuft das unveränderte Cowrie-Image.
+**Update:** Raspberry Pi per Knopf. Docker: `./update.sh`, danach `sudo sh tools/firewall.sh`. Daten, Konten und Einstellungen bleiben erhalten. Weitere Sensoren bitte ebenfalls aktualisieren, sonst liefern sie noch die alten Köderdateien ohne Verfolgung. Beim ersten Start legt der Hive zwei Indizes an; bei großen Datenbanken ist die Oberfläche dabei kurz nicht erreichbar. Die Anpassungen an Cowrie (Shell-Prüfung, Persona, Antworten vom Sprachmodell) gibt es weiterhin nur auf dem Raspberry Pi; im Docker-Betrieb läuft das unveränderte Cowrie-Image.
 
 ### Neu
 - **Gestohlene Köder:** Der Web-Honeypot gibt Bots, was sie suchen: `.env`, `wp-config.php.bak`, `.git/config`, `.aws/credentials`, SSH-Schlüssel und `docker-compose.yml` mit erfundenen Zugangsdaten, bei jedem Abruf andere. Tauchen sie später an irgendeinem Dienst auf, zeigt die neue Seite **Gestohlene Köder**, wer sie wann gestohlen und wer sie wann benutzt hat, und Hivornet meldet es. Dazu `/backup/` mit 7 bis 12 Sekunden Wartezeit je Ordner, Datensicherungen, deren Herunterladen nie fertig wird, und eine Verwaltungsseite unter `/admin`, die nur gestohlene Passwörter annimmt.
@@ -17,10 +17,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ### Geändert
 - **Weltkarte im Standard-Aussehen:** Länder sind gefüllt und haben Grenzen. Aus reinen Punkten waren sie kaum zu erkennen.
+- **Schneller bei großen Datenbanken:** Die Seite **Erkenntnisse** brauchte bei einer Million Ereignissen auf dem Raspberry Pi bis zu einer Minute. Ihre Abfragen sind jetzt um ein Vielfaches schneller, und „Erstmals gesehen“ lädt nach. Schneller sind auch Sitzungen, System, Tarpit und der Verlauf auf dem Dashboard. Während der Hive seine Wochenübersicht erneuert, bleibt die vorige sichtbar. Zeiträume über sieben Tage rechnet er im Hintergrund zu Ende, und die Seite wartet darauf, statt mit einem Fehler abzubrechen.
 - **Glaubwürdigerer Honeypot:** Redis merkt sich Schlüssel, Ablaufzeiten und Datenbanken der Sitzung, die Telnet-Shell ihre Dateien. Hostname, Zertifikat und Anlagennamen unterscheiden sich je Installation.
 - **Installation:** `install.sh` gibt dem SSH-Honeypot einen eigenen Hostnamen und richtet die Netzsperre auf Wunsch als Systemdienst ein, sodass sie Neustarts übersteht.
 
 ### Behoben
+- Die Seite einer IP brach mit „Cannot read properties of null (reading 'length')“ ab, wenn die Datenbank zu lange brauchte. Sie zeigt jetzt, was da ist, und sagt, dass etwas fehlt.
+- Auf der Seite Erkenntnisse liefen lange Befehle ohne Leerzeichen aus ihrer Karte und machten die ganze Seite breiter.
 - Köder-Zugangsdaten eines Sensors mit eigenem Token wurden im Hive nie als benutzt erkannt.
 - Die nachgespielte Keycloak-Verwaltung antwortete immer mit „Realm does not exist“.
 - `update.sh` brach nach `git checkout <Version>` ab; das beschriebene Zurückrollen geht jetzt.

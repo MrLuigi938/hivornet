@@ -8,7 +8,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -726,12 +725,8 @@ func (h *Hive) attacks(w http.ResponseWriter, r *http.Request) {
 	} else {
 		list, truncated, err = h.loadAttacks(ctx, since, ips)
 	}
-	if errors.Is(err, errBusy) {
-		httpErr(w, 503, err.Error())
-		return
-	}
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	if active {
@@ -879,7 +874,7 @@ func (h *Hive) series(w http.ResponseWriter, r *http.Request) {
 	}
 	rs, err := h.rows(ctx, `SELECT hour, type, SUM(cnt) AS n FROM hourly WHERE hour >= ? GROUP BY hour, type`, from)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	for _, row := range rs {
@@ -901,13 +896,13 @@ func (h *Hive) series(w http.ResponseWriter, r *http.Request) {
 		n, _ := row["n"].(int64)
 		get("fetch")[idx(hr)] += n
 	}
-	succ := `type = 'login' AND (json_extract(data, '$.success') = 1 OR json_extract(data, '$.accepted') = 1)`
+	succ := `type = 'login' AND ` + loginOK
 	// Summen jetzt und im Zeitraum davor
 	totals, prev := map[string]int64{}, map[string]int64{}
 	pfrom := since.Add(-d)
 	// angenommene Logins: selten, darum je Ereignis gelesen (eigene Tests heraus, ownnet.go)
 	var okNow, okPrev int64
-	rs, _ = h.rows(ctx, `SELECT ts, src_ip, service, username FROM events WHERE ts >= ? AND `+succ+` LIMIT 100000`, pfrom.UnixMilli())
+	rs, _ = h.rows(ctx, `SELECT ts, src_ip, service, username FROM events INDEXED BY ev_login_ok WHERE ts >= ? AND `+succ+` LIMIT 100000`, pfrom.UnixMilli())
 	for _, row := range rs {
 		ts, _ := row["ts"].(int64)
 		if ownHidden(fmt.Sprint(row["src_ip"])) {

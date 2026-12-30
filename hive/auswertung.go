@@ -57,19 +57,16 @@ func (h *Hive) credSummary(w http.ResponseWriter, r *http.Request) {
 	// Fehler (z. B. Zeitüberschreitung) melden statt Nullen zu liefern
 	fail := func(err error) { httpErr(w, 500, "Zugangsdaten-Übersicht: "+err.Error()) }
 	for _, f := range []string{"username", "password", "cred"} {
-		var distinct, total int64
-		if err := h.st.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(n),0) FROM (SELECT SUM(n) AS n FROM top_hourly WHERE field = ? AND hour >= ? GROUP BY key)`, f, hour).Scan(&distinct, &total); err != nil {
+		var distinct, total, once int64
+		if err := h.st.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(n),0), COALESCE(SUM(n = 1),0) FROM (SELECT SUM(n) AS n FROM top_hourly WHERE field = ? AND hour >= ? GROUP BY key)`, f, hour).Scan(&distinct, &total, &once); err != nil {
 			fail(err)
 			return
 		}
 		out[f+"_distinct"], out[f+"_total"] = distinct, total
+		if f == "password" {
+			out["password_once"] = once
+		}
 	}
-	var once int64
-	if err := h.st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT SUM(n) AS n FROM top_hourly WHERE field = 'password' AND hour >= ? GROUP BY key) WHERE n = 1`, hour).Scan(&once); err != nil {
-		fail(err)
-		return
-	}
-	out["password_once"] = once
 	// Anteil der Versuche aus der Mirai-Liste (über alle Kombinationen des Zeitraums)
 	var botnet int64
 	rows, err := h.st.db.QueryContext(ctx, `SELECT key, SUM(n) FROM top_hourly WHERE field = 'cred' AND hour >= ? GROUP BY key`, hour)
@@ -118,7 +115,7 @@ func (h *Hive) tarpitExtras(ctx context.Context, since time.Time, d time.Duratio
 	}
 	hist, _ := h.rows(ctx, `SELECT CASE WHEN tarpit_ms < 10000 THEN 0 WHEN tarpit_ms < 60000 THEN 1 WHEN tarpit_ms < 600000 THEN 2
 		WHEN tarpit_ms < 3600000 THEN 3 WHEN tarpit_ms < 21600000 THEN 4 ELSE 5 END AS b, COUNT(*) AS n
-		FROM events WHERE type='disconnect' AND tarpit=1 AND ts >= ? GROUP BY b ORDER BY b`, ms)
+		FROM events INDEXED BY ev_tarpit WHERE type='disconnect' AND tarpit=1 AND ts >= ? GROUP BY b ORDER BY b`, ms)
 	counts := make([]int64, 6)
 	for _, row := range hist {
 		if b := toInt64(row["b"]); b >= 0 && b < 6 {
@@ -135,7 +132,7 @@ func (h *Hive) tarpitExtras(ctx context.Context, since time.Time, d time.Duratio
 	}
 	segs := []map[string]any{}
 	if len(ips) > 0 {
-		segs, _ = h.rows(ctx, `SELECT src_ip, service, dst_port, ts, tarpit_ms FROM events WHERE type='disconnect' AND tarpit=1 AND ts >= ?
+		segs, _ = h.rows(ctx, `SELECT src_ip, service, dst_port, ts, tarpit_ms FROM events INDEXED BY ev_tarpit WHERE type='disconnect' AND tarpit=1 AND ts >= ?
 			AND src_ip IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ips)), ",")+`) ORDER BY tarpit_ms DESC LIMIT 1500`, append([]any{ms}, ips...)...)
 		if segs == nil {
 			segs = []map[string]any{}

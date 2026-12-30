@@ -382,7 +382,7 @@ func (h *Hive) chain(w http.ResponseWriter, r *http.Request) {
 	var args []any
 	switch {
 	case r.URL.Query().Get("session") != "":
-		where, args = "session = ?", []any{r.URL.Query().Get("session")}
+		where, args = "session = ? AND session != ''", []any{r.URL.Query().Get("session")}
 	case r.URL.Query().Get("ip") != "":
 		where, args = "src_ip = ?", []any{r.URL.Query().Get("ip")}
 	default:
@@ -391,7 +391,7 @@ func (h *Hive) chain(w http.ResponseWriter, r *http.Request) {
 	}
 	evs, err := h.loadEvents(ctx, where, args, "DESC", 5001)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	truncated := len(evs) > 5000

@@ -584,7 +584,7 @@ function newsItems(d, fs) {
   for (const [field, title] of FS_FIELDS) {
     const rows = (fs && fs[field]) || [];
     if (!rows.length) continue;
-    const top = rows.slice(0, 3).map((x) => ((field === "tag" || field === "cve") && x.label ? x.label : x.key));
+    const top = rows.slice(0, 3).map((x) => clipStr((field === "tag" || field === "cve") && x.label ? x.label : x.key, 60));
     items.push({ k: "first", t: Math.max(...rows.map((x) => x.first)), title: _`Erstmals gesehen: ${title}`,
       text: _`${fmtNum(rows.length)} neu, z. B. ${top.join(" · ")}`,
       links: rows.slice(0, 6).map((x) => ({ q: (field === "tag" || field === "cve") && x.label ? roh(x, "label") : x.key, label: (field === "tag" || field === "cve") && x.label ? x.label : x.key })) });
@@ -689,21 +689,26 @@ export async function viewInsights(el, ctx) {
     card(_("Wiederkehrer"), h("p", { class: "sub" }, _("IPs mit mindestens drei getrennten Angriffen im Zeitraum. Je Feld die Angriffe, Farbe nach höchster Stufe.")), recBody),
     card(_("Erkunden → Angreifen"), h("p", { class: "sub" }, _("Ein seltener Fingerabdruck taucht erst beim Abtasten einer IP auf und binnen 48 Stunden bei einem Angriff einer anderen: vermutlich Arbeitsteilung zwischen Scanner und Angreifer.")), handBody)));
 
-  let d, fs = null;
-  try {
-    [d, fs] = await Promise.all([api("insights?range=" + state.range), api("firstseen?range=" + state.range).catch(() => null)]);
-  } catch (e) { mount(newsBody, h("div", { class: "msg err" }, e.message)); return; }
+  // „Erstmals gesehen“ kommt nach, sobald es da ist: Auf großen Datenbanken dauert es länger als der Rest.
+  const erstmals = api("firstseen?range=" + state.range).catch(() => null);
+  let d;
+  try { d = await api("insights?range=" + state.range); } catch (e) { mount(newsBody, h("div", { class: "msg err" }, e.message)); return; }
   if (ctx && !ctx.current()) return;
   d.families = d.families || []; d.recurring = d.recurring || []; d.handoffs = d.handoffs || []; d.spikes = d.spikes || [];
-  const items = newsItems(d, fs);
-  const dayAgo = Date.now() - 86400000;
-  const newCount = items.filter((i) => (i.k === "fam" || i.k === "first") && i.t >= dayAgo).length;
-  tNew.set(fmtNum(newCount), _("neue Familien und Erstmaliges"));
+  const neues = (fs) => {
+    const items = newsItems(d, fs);
+    const dayAgo = Date.now() - 86400000;
+    const newCount = items.filter((i) => (i.k === "fam" || i.k === "first") && i.t >= dayAgo).length;
+    tNew.set(fmtNum(newCount), _("neue Familien und Erstmaliges"));
+    mount(newsBody, newsFeed(items));
+  };
+  let da = false;
+  erstmals.then((fs) => { da = true; if (!ctx || ctx.current()) neues(fs); });
   tFam.set(fmtNum(d.families.length), fmtNum(d.families.reduce((a, f) => a + f.attacks, 0)) + _(" Angriffe mit Befehlen"));
   tRec.set(fmtNum(d.recurring.length), _("IPs mit 3+ Angriffen"));
   tHand.set(fmtNum(d.handoffs.length), _("Scanner → Angreifer"));
   tSpike.set(fmtNum(d.spikes.length), d.spikes.length ? _`zuletzt ${relTime(d.spikes[0].hour)}` : _("keine im Zeitraum"));
-  mount(newsBody, newsFeed(items));
+  if (!da) neues(null);
   const famMax = Math.max(1, ...d.families.map((f) => f.attacks));
   mount(famBody, d.families.length ? moreList(d.families, 12, (list) => h("div", { class: "aw-famlist" }, list.map((f) => h("details", null,
     h("summary", null,

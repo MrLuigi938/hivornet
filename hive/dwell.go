@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"sort"
-	"sync"
 	"time"
 )
 
@@ -170,9 +169,9 @@ func dwellCompute(rows []dwellRow, now time.Time) []DwellStat {
 func (h *Hive) dwellRows(ctx context.Context, since time.Time) ([]dwellRow, bool, error) {
 	rs, err := h.st.db.QueryContext(ctx, `SELECT service, src_ip, session, type, ts,
 		COALESCE(json_extract(data,'$.success') = 1,0), COALESCE(CAST(json_extract(data,'$.input') AS TEXT),'')
-		FROM events WHERE ts >= ? AND session != '' AND country != 'LAN'
-		AND type IN ('login','command','disconnect','download')
-		AND (type != 'login' OR json_extract(data,'$.success') = 1) ORDER BY ts LIMIT ?`, since.UnixMilli(), dwellMaxRows+1)
+		FROM events WHERE ts >= ? AND session IN (SELECT session FROM events INDEXED BY ev_login_ok WHERE type = 'login' AND `+loginOK+` AND ts >= ?)
+		AND session != '' AND country != 'LAN' AND type IN ('login','command','disconnect','download')
+		AND (type != 'login' OR json_extract(data,'$.success') = 1) ORDER BY ts LIMIT ?`, since.UnixMilli(), since.UnixMilli(), dwellMaxRows+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -205,10 +204,12 @@ func (h *Hive) dwellRows(ctx context.Context, since time.Time) ([]dwellRow, bool
 func (h *Hive) dwellReturns(ctx context.Context, now time.Time) (map[string][2]int, error) {
 	to := now.Add(-dwellReturnWin).UnixMilli()
 	from := now.Add(-dwellReturnWin - dwellCohort).UnixMilli()
+	// +type und +service: sonst nimmt SQLite den Index nach Art und liest je Adresse alle Verbindungen
+	// des Zeitraums (Live-Check: über 60 Sekunden statt einer halben).
 	rs, err := h.st.db.QueryContext(ctx, `SELECT f.service, f.ip,
-		EXISTS(SELECT 1 FROM events c WHERE c.src_ip = f.ip AND c.service = f.service AND c.type = 'connect' AND c.ts > f.t AND c.ts <= f.t + ?)
-		FROM (SELECT service, src_ip AS ip, MIN(ts) AS t FROM events WHERE type = 'login' AND ts >= ? AND ts < ? AND country != 'LAN'
-		AND json_extract(data,'$.success') = 1 GROUP BY service, src_ip) f`, dwellReturnWin.Milliseconds(), from, to)
+		EXISTS(SELECT 1 FROM events c WHERE c.src_ip = f.ip AND +c.service = f.service AND +c.type = 'connect' AND c.ts > f.t AND c.ts <= f.t + ?)
+		FROM (SELECT service, src_ip AS ip, MIN(ts) AS t FROM events INDEXED BY ev_login_ok WHERE type = 'login' AND ts >= ? AND ts < ? AND country != 'LAN'
+		AND `+loginOK+` AND json_extract(data,'$.success') = 1 GROUP BY service, src_ip) f`, dwellReturnWin.Milliseconds(), from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -257,58 +258,36 @@ func dwellMerge(stats []DwellStat, ret map[string][2]int) ([]DwellStat, DwellSta
 	return rows, total
 }
 
-var dwellCache struct {
-	mu   sync.Mutex
-	h    *Hive
-	rng  string
-	at   time.Time
-	val  map[string]any
-	busy sync.Mutex // immer nur eine Berechnung gleichzeitig
-}
-
 func (h *Hive) dwell(w http.ResponseWriter, r *http.Request) {
 	rng := r.URL.Query().Get("range")
 	if d, ok := parseRange(rng); !ok || d < 24*time.Hour {
 		rng = "7d"
 	}
-	c := &dwellCache
-	get := func() (map[string]any, bool) {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.h == h && c.rng == rng && time.Since(c.at) < 5*time.Minute {
-			return c.val, true
-		}
-		return nil, false
-	}
-	if v, ok := get(); ok {
-		writeJSON(w, v)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	c.busy.Lock()
-	defer c.busy.Unlock()
-	if v, ok := get(); ok {
-		writeJSON(w, v)
-		return
-	}
+	v, err := h.results.get(ctx, "dwell:"+rng, 5*time.Minute, func(ctx context.Context) (any, error) {
+		release, err := acquireHeavy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		return h.dwellResult(ctx, rng)
+	})
+	h.sendResult(w, v, err)
+}
+
+func (h *Hive) dwellResult(ctx context.Context, rng string) (any, error) {
 	now := time.Now()
 	since := now.Add(-rangeDur(rng, 7*24*time.Hour))
 	rows, trunc, err := h.dwellRows(ctx, since)
 	if err != nil {
-		httpErr(w, 500, err.Error())
-		return
+		return nil, err
 	}
 	ret, err := h.dwellReturns(ctx, now)
 	if err != nil {
-		httpErr(w, 500, err.Error())
-		return
+		return nil, err
 	}
 	svcs, total := dwellMerge(dwellCompute(rows, now), ret)
-	v := map[string]any{"services": svcs, "total": total, "from": since.UnixMilli(), "truncated": trunc,
-		"return_cohort_days": int(dwellCohort / (24 * time.Hour))}
-	c.mu.Lock()
-	c.h, c.rng, c.at, c.val = h, rng, time.Now(), v
-	c.mu.Unlock()
-	writeJSON(w, v)
+	return map[string]any{"services": svcs, "total": total, "from": since.UnixMilli(), "truncated": trunc,
+		"return_cohort_days": int(dwellCohort / (24 * time.Hour))}, nil
 }

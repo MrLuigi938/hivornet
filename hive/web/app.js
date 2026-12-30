@@ -879,6 +879,7 @@ async function viewAttacker(el, ctx, ip) {
   renderList();
   const chain = chainCard({ ip });
   mount(el, h("div", { class: "stack" },
+    d.partial ? h("div", { class: "msg warn" }, _("Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.")) : null,
     h("section", { class: "card" },
       h("div", { class: "hero" },
         flag(i.country) || h("span", { class: "flag" }, "🏳"),

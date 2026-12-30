@@ -71,6 +71,8 @@ Regeln, die jeder Handler einhalten muss:
 |---|---|
 | `main.go` | Start, `Hive`-Struktur, `routes()` (alle HTTP-Routen), Server, sauberes Beenden (auch über `Hive.restart` nach einer Wiederherstellung), `applyRestore` (übernimmt `restore.db` beim Start, hebt die alte Datenbank unter `backups/vor-wiederherstellung-…` auf), Unterbefehle `healthcheck`, `backup`, `version` |
 | `store.go` | `Event`, `Sanitize`, `migrations`, `OpenStore`, `Writer` (ein Schreiber, Sammeltransaktionen, Duplikaterkennung über `eid`), `topKeys` (Zähltabelle), `Retention`, `Backup` |
+| `attacklong.go` | Angriffe über mehr als sieben Tage: Aufbau im Hintergrund, ältere Angriffe eine Stunde im Speicher, zusammengesetzt mit dem Schnappschuss (`attacksnap.go`) |
+| `rescache.go` | `resCache`: Zwischenspeicher für Erkenntnisse, Erstmals gesehen und Verweildauer; zeigt ein abgelaufenes Ergebnis sofort und erneuert es im Hintergrund |
 | `api.go` | Sensor-Endpunkte (`ingest`, `heartbeat`, `sensorConfig`), Statistik (auch `countryStats` für den Karten-Hover), Ereignisliste (`eventFilter`), Export, Einstellungen des Sensors, `warnings`, `system`, `metrics` |
 | `auth.go` | Admin-Konto, Login-Bremse, Sitzungen (nur Hash gespeichert), `Require` (Cookie + CSRF-Header), `RequireSensor` (Token), `uiGuard` (Sensor-Netz aussperren, Host-Prüfung) |
 | `sensors.go` | `SensorConfig.Validate`, `knownServices`, Konfiguration je Sensor, `Heartbeat`, `Sensors` |
@@ -184,6 +186,7 @@ SQLite über `modernc.org/sqlite` (ohne cgo), WAL, `auto_vacuum=INCREMENTAL`, h�
 | 8 | `login_images` |
 | 9 | Zweiter Faktor in `users` (`totp_secret`, `totp_last`, `totp_codes`) |
 | 10 | `loot_thefts`, `loot_uses` (gestohlene Köder und ihre Benutzung) |
+| 11 | Teilindizes `ev_login_ok` (angenommene Logins, Ausdruck `loginOK`) und `ev_tarpit`; Abfragen nennen sie mit `INDEXED BY` |
 
 | Tabelle | Schlüssel | Inhalt | Aufbewahrung |
 |---|---|---|---|

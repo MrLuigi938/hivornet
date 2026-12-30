@@ -2502,7 +2502,8 @@
   "links": "يسار",
   "oben": "أعلى",
   "rechts": "يمين",
-  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "لا توجد نتائج. اكتب الدول بالاسم أو بالرمز (DE) وعناوين IP كاملة."
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "لا توجد نتائج. اكتب الدول بالاسم أو بالرمز (DE) وعناوين IP كاملة.",
+  "Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.": "استغرقت قاعدة البيانات وقتًا طويلًا، ولذلك ينقص جزء من المعلومات. يرجى إعادة تحميل الصفحة بعد قليل."
  },
  "plural": {
   "Ereignis|Ereignisse": {

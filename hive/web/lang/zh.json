@@ -2502,7 +2502,8 @@
   "links": "左",
   "oben": "上",
   "rechts": "右",
-  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "未找到。国家可输入名称或代码（DE），IP 需输入完整。"
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "未找到。国家可输入名称或代码（DE），IP 需输入完整。",
+  "Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.": "数据库响应时间过长，部分信息缺失。请稍后重新加载此页面。"
  },
  "plural": {
   "Ereignis|Ereignisse": {

@@ -115,9 +115,7 @@ func TestPerfEndpoints(t *testing.T) {
 		{"/api/analysis/exploits?range=7d", func(rec *httptest.ResponseRecorder, p string) { h.exploitsAPI(rec, httptest.NewRequest("GET", p, nil)) }},
 		{"/api/attacks?range=24h", func(rec *httptest.ResponseRecorder, p string) { h.attacks(rec, httptest.NewRequest("GET", p, nil)) }},
 	} {
-		h.insightsC.mu.Lock()
-		h.insightsC.key = "" // Ergebnis-Zwischenspeicher der Erkenntnisse leeren: Rechenzeit messen
-		h.insightsC.mu.Unlock()
+		h.results.clear() // Ergebnis-Zwischenspeicher der Erkenntnisse leeren: Rechenzeit messen
 		for _, run := range []string{"erster", "zweiter"} {
 			rec := httptest.NewRecorder()
 			t0 := time.Now()

@@ -14,12 +14,14 @@ package main
 //     neu aufgebaut und ersetzen ihre Angriffe; alle anderen bleiben, wie sie sind.
 //   - Höchstens alle 20 Sekunden wird nach Neuem geschaut.
 //   - Speicher: etwa 4 KB je Angriff (Zugangsdaten, Pfade und Befehle bleiben vollständig für
-//     die Suche). Wird der Schnappschuss 20 Minuten nicht gebraucht, gibt der Hive ihn frei;
-//     vor einem vollen Neuaufbau ebenso, damit nie zwei Fassungen gleichzeitig im Speicher liegen.
+//     die Suche). Bis snapKeep Angriffe bleibt der Schnappschuss immer im Speicher, und während
+//     eines vollen Neuaufbaus zeigen die Seiten die alte Fassung. Vorher warteten sie dann jedes Mal
+//     (Live-Check vor 1.0.0: 20 Sekunden auf dem Pi). Größere gibt der Hive nach 20 Minuten ohne
+//     Zugriff und vor einem Neuaufbau frei, damit nie zwei Fassungen gleichzeitig im Speicher liegen.
 //
 // Die Angriffe im Schnappschuss sind nach dem Aufbau unveränderlich. Verbraucher bekommen
 // eine eigene Liste (attacksSince), dürfen die Angriffe selbst aber nicht verändern.
-// Zeiträume über sieben Tage lesen wie bisher direkt.
+// Zeiträume über sieben Tage: attacklong.go.
 
 import (
 	"context"
@@ -34,10 +36,13 @@ const (
 	snapCheckEvery = 20 * time.Second
 	snapMaxIPs     = 3000 // mehr IPs mit Neuem: lieber voll neu aufbauen
 	snapIdle       = 20 * time.Minute
+	snapKeep       = 15000            // bis zu so vielen Angriffen (rund 60 MB) bleibt er auch ungenutzt und während eines Neuaufbaus im Speicher
+	snapStale      = 15 * time.Minute // so alt darf die gezeigte Fassung sein, solange eine neue entsteht
 )
 
 type attackSnap struct {
 	build sync.Mutex // immer nur ein Aufbau
+	long  attackLong // Angriffe vor diesen sieben Tagen (attacklong.go)
 
 	mu        sync.Mutex
 	list      []*Attack // nach Last absteigend
@@ -95,6 +100,7 @@ func (s *attackSnap) invalidate() {
 	s.mu.Lock()
 	s.dirty = true
 	s.mu.Unlock()
+	s.long.clear()
 }
 
 func (s *attackSnap) get() ([]*Attack, time.Time, bool) {
@@ -107,7 +113,7 @@ func (s *attackSnap) get() ([]*Attack, time.Time, bool) {
 // Angriffe nicht). Angriffe, die vor since begannen, sind vollständig enthalten.
 func (h *Hive) attacksSince(ctx context.Context, since time.Time) ([]*Attack, bool, error) {
 	if time.Since(since) > snapWindow+time.Minute {
-		return h.loadAttacks(ctx, since, nil)
+		return h.attacksLong(ctx, since)
 	}
 	h.snap.mu.Lock()
 	h.snap.usedAt = time.Now()
@@ -145,6 +151,10 @@ func (h *Hive) snapWait(ctx context.Context) error {
 	s.mu.Lock()
 	if s.list != nil && !s.dirty && time.Since(s.checkAt) < snapCheckEvery {
 		s.mu.Unlock()
+		return nil
+	}
+	if s.list != nil && !s.dirty && !s.fullStart.IsZero() && time.Since(s.checkAt) < snapStale {
+		s.mu.Unlock() // voller Neuaufbau läuft: solange die alte Fassung zeigen
 		return nil
 	}
 	run := s.run
@@ -226,7 +236,9 @@ func (h *Hive) refreshSnap(ctx context.Context) error {
 	if full {
 		now, gen := time.Now(), analysisGen.Load()
 		s.mu.Lock()
-		s.list = nil // alte Fassung freigeben, bevor die neue entsteht
+		if len(s.list) > snapKeep {
+			s.list = nil // alte Fassung freigeben, bevor die neue entsteht
+		}
 		s.fullStart = now
 		s.mu.Unlock()
 		list, truncated, err := h.loadAttacks(ctx, now.Add(-snapWindow), nil)
@@ -302,7 +314,7 @@ func (h *Hive) warmSnap(stop <-chan struct{}) {
 	for {
 		s := &h.snap
 		s.mu.Lock()
-		idle := time.Since(s.usedAt) > snapIdle
+		idle := time.Since(s.usedAt) > snapIdle && len(s.list) > snapKeep
 		if idle {
 			s.list = nil
 		}

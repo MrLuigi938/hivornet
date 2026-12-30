@@ -56,7 +56,7 @@ func (h *Hive) reportFor(ctx context.Context, lang, ip, session string) (*Report
 	case ip != "" && net.ParseIP(ip) != nil:
 		where, arg, subject, key = "src_ip = ?", ip, "IP "+ip, "ip:"+ip
 	case session != "" && len(session) <= 64:
-		where, arg, subject, key = "session = ?", session, trans(lang, "Sitzung %s", session), "session:"+session
+		where, arg, subject, key = "session = ? AND session != ''", session, trans(lang, "Sitzung %s", session), "session:"+session
 	default:
 		return nil, "", fmt.Errorf("ip oder session angeben")
 	}

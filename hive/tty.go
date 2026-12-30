@@ -123,7 +123,7 @@ func (h *Hive) sessionTTY(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	var data string
-	err := h.st.db.QueryRowContext(ctx, `SELECT data FROM events WHERE session = ? AND type = 'tty' ORDER BY id DESC LIMIT 1`,
+	err := h.st.db.QueryRowContext(ctx, `SELECT data FROM events WHERE session = ? AND session != '' AND +type = 'tty' ORDER BY id DESC LIMIT 1`,
 		r.PathValue("id")).Scan(&data)
 	if err != nil {
 		httpErr(w, 404, "Für diese Sitzung gibt es keinen Mitschnitt.")

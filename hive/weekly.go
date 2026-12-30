@@ -94,8 +94,8 @@ func (h *Hive) weeklyStats(ctx context.Context, to time.Time) weeklyData {
 		}
 	}
 	h.st.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT key) FROM top_hourly WHERE field = 'ip' AND hour >= ? AND hour < ?`, from, toH).Scan(&d.IPs)
-	if rs, err := h.rows(ctx, `SELECT src_ip FROM events WHERE ts >= ? AND ts < ? AND type = 'login'
-		AND (json_extract(data, '$.success') = 1 OR json_extract(data, '$.accepted') = 1) LIMIT 100000`, d.From.UnixMilli(), to.UnixMilli()); err == nil {
+	if rs, err := h.rows(ctx, `SELECT src_ip FROM events INDEXED BY ev_login_ok WHERE ts >= ? AND ts < ? AND type = 'login'
+		AND `+loginOK+` LIMIT 100000`, d.From.UnixMilli(), to.UnixMilli()); err == nil {
 		for _, r := range rs {
 			if !ownHidden(fmt.Sprint(r["src_ip"])) {
 				d.Success++

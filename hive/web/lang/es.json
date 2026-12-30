@@ -2502,7 +2502,8 @@
   "links": "izquierda",
   "oben": "arriba",
   "rechts": "derecha",
-  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Sin resultados. Países por nombre o código (DE), IP completas."
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Sin resultados. Países por nombre o código (DE), IP completas.",
+  "Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.": "La base de datos ha tardado demasiado y falta parte de la información. Vuelve a cargar la página en un momento."
  },
  "plural": {
   "Ereignis|Ereignisse": {

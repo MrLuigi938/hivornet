@@ -2502,7 +2502,8 @@
   "links": "बाएँ",
   "oben": "ऊपर",
   "rechts": "दाएँ",
-  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "कुछ नहीं मिला। देश नाम या कोड (DE) से, IP पूरे लिखें।"
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "कुछ नहीं मिला। देश नाम या कोड (DE) से, IP पूरे लिखें।",
+  "Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.": "डेटाबेस ने बहुत अधिक समय लिया, इसलिए कुछ जानकारी नहीं दिख रही है। कृपया थोड़ी देर में पेज फिर से लोड करें।"
  },
  "plural": {
   "Ereignis|Ereignisse": {

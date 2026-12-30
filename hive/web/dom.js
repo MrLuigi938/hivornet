@@ -142,7 +142,13 @@ export async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
-  const r = await fetch("api/" + path, init);
+  let r = await fetch("api/" + path, init);
+  // 503 mit Retry-After: Der Hive rechnet noch (große Datenbank). Weiter warten, solange die Seite offen ist.
+  const ort = location.hash, bis = Date.now() + 5 * 60e3;
+  while (r.status === 503 && r.headers.get("Retry-After") && init.method === "GET" && location.hash === ort && Date.now() < bis) {
+    await new Promise((f) => setTimeout(f, 1000 * Math.min(10, Number(r.headers.get("Retry-After")) || 2)));
+    r = await fetch("api/" + path, init);
+  }
   let data = null;
   try { data = await r.json(); } catch { /* leer */ }
   if (r.status === 401 && !opts.noAuthRedirect) throw new AuthError(_("nicht angemeldet"));

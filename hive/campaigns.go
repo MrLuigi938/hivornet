@@ -259,7 +259,7 @@ func (h *Hive) campaigns(w http.ResponseWriter, r *http.Request) {
 	}
 	list, truncated, err := h.attacksSince(ctx, since)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	camps, tools := buildCampaigns(list)

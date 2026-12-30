@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -50,6 +51,20 @@ var heavySem = make(chan struct{}, 2)
 
 var errBusy = errors.New("zu viele aufwendige Abfragen gleichzeitig, bitte gleich noch einmal versuchen")
 
+// failErr meldet einen Fehler einer Abfrage. Läuft die Berechnung im Hintergrund weiter (errBusy,
+// errSlow), sagt Retry-After der Oberfläche, dass sie gleich noch einmal fragen soll (dom.js, api).
+func failErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errBusy) || errors.Is(err, errSlow):
+		w.Header().Set("Retry-After", "2")
+		httpErr(w, 503, err.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		httpErr(w, 503, errSlow.Error())
+	default:
+		httpErr(w, 500, err.Error())
+	}
+}
+
 // acquireHeavy wartet auf einen Platz, höchstens bis ctx abläuft.
 func acquireHeavy(ctx context.Context) (func(), error) {
 	select {
@@ -62,13 +77,13 @@ func acquireHeavy(ctx context.Context) (func(), error) {
 
 // rows liefert Ergebniszeilen als Liste von Maps (Spaltenname -> Wert).
 func (h *Hive) rows(ctx context.Context, q string, args ...any) ([]map[string]any, error) {
+	out := []map[string]any{} // nie nil: Im JSON stünde sonst null, und die Oberfläche bräche ab
 	rs, err := h.st.db.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	defer rs.Close()
 	cols, _ := rs.Columns()
-	out := []map[string]any{}
 	for rs.Next() {
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
@@ -76,7 +91,7 @@ func (h *Hive) rows(ctx context.Context, q string, args ...any) ([]map[string]an
 			ptrs[i] = &vals[i]
 		}
 		if err := rs.Scan(ptrs...); err != nil {
-			return nil, err
+			return out, err
 		}
 		m := make(map[string]any, len(cols))
 		for i, c := range cols {
@@ -101,7 +116,7 @@ func (h *Hive) sendRows(w http.ResponseWriter, r *http.Request, q string, args .
 	defer cancel()
 	res, err := h.rows(ctx, q, args...)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	writeJSON(w, res)
@@ -303,7 +318,7 @@ func (h *Hive) summary(w http.ResponseWriter, r *http.Request) {
 	res := map[string]any{"events": 0, "connect": 0, "login": 0, "command": 0, "download": 0, "request": 0, "tarpit_ms": 0}
 	rs, err := h.rows(ctx, `SELECT type, SUM(cnt) AS n, SUM(tarpit_ms) AS t FROM hourly WHERE hour >= ? GROUP BY type`, hour)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	var total, tms int64
@@ -338,7 +353,7 @@ func (h *Hive) timeline(w http.ResponseWriter, r *http.Request) {
 	rs, err := h.rows(ctx, `SELECT (hour / ?) * ? AS b, service, SUM(cnt) AS n FROM hourly
 		WHERE hour >= ? AND type = 'connect' GROUP BY b, service ORDER BY b`, bucket, bucket, since.UnixMilli()/3600000)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"bucket_hours": bucket, "from": since.UnixMilli(), "to": time.Now().UnixMilli(), "rows": rs})
@@ -396,12 +411,8 @@ func (h *Hive) top(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	b, err := h.topRes.get(ctx, topResKey{field, hour, limit, noBrute}, load)
-	if errors.Is(err, errBusy) {
-		httpErr(w, 503, err.Error())
-		return
-	}
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -424,7 +435,7 @@ func (h *Hive) countryStats(w http.ResponseWriter, r *http.Request) {
 	rs, err := h.rows(ctx, `SELECT country, SUM(cnt) AS total, SUM(CASE WHEN hour >= ? THEN cnt ELSE 0 END) AS today
 		FROM hourly WHERE type = 'connect' AND country NOT IN ('', 'LAN') GROUP BY country`, from/3600000)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	out := make(map[string]map[string]any, len(rs))
@@ -442,7 +453,7 @@ func (h *Hive) mapPoints(w http.ResponseWriter, r *http.Request) {
 	rs, err := h.rows(ctx, `SELECT key, MAX(label) AS label, SUM(n) AS n FROM top_hourly WHERE field = 'geo' AND hour >= ?
 		GROUP BY key ORDER BY n DESC LIMIT 600`, since.UnixMilli()/3600000)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	out := make([]map[string]any, 0, len(rs))
@@ -517,7 +528,7 @@ func (h *Hive) sendRowsNoOwn(w http.ResponseWriter, r *http.Request, where strin
 		a := append(append([]any{}, args...), cursor, limit*2)
 		rows, err := h.rows(ctx, `SELECT `+evCols+` FROM events WHERE `+where+` AND id < ? ORDER BY id DESC LIMIT ?`, a...)
 		if err != nil {
-			httpErr(w, 500, err.Error())
+			failErr(w, err)
 			return
 		}
 		for _, row := range rows {
@@ -568,12 +579,8 @@ func (h *Hive) events(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
 	attacks, err := h.matchingAttacks(ctx, r, f)
-	if errors.Is(err, errBusy) {
-		httpErr(w, 503, err.Error())
-		return
-	}
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	win := attackWindows(attacks)
@@ -593,7 +600,7 @@ func (h *Hive) events(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.rows(ctx, `SELECT `+evCols+` FROM events WHERE `+where+` AND src_ip IN (`+
 		strings.TrimSuffix(strings.Repeat("?,", len(ips)), ",")+`) ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	out := rows[:0]
@@ -615,7 +622,7 @@ func (h *Hive) attacker(w http.ResponseWriter, r *http.Request) {
 	ip := r.PathValue("ip")
 	info, err := h.rows(ctx, `SELECT * FROM attackers WHERE ip = ?`, ip)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	if len(info) == 0 {
@@ -626,13 +633,20 @@ func (h *Hive) attacker(w http.ResponseWriter, r *http.Request) {
 	// die Angriffskarte „SSH und Telnet“, die Liste aber nur Port 23 (SSH-Sitzungen ohne eigenes
 	// connect-Ereignis, etwa aus Cowrie nach einem Neustart). Gezählt werden Verbindungen, ersatzweise
 	// Sitzungen, mindestens eins.
-	ports, _ := h.rows(ctx, `SELECT dst_port, service, MAX(SUM(type = 'connect'), COUNT(DISTINCT NULLIF(session, '')), 1) AS n
+	// Die Ereignisse zuerst: Sie kommen direkt aus dem Index (src_ip, ts). Reicht die Zeit für den Rest
+	// nicht, fehlt nur der, und die Seite sagt es.
+	evs, err1 := h.rows(ctx, `SELECT `+evCols+` FROM events WHERE src_ip = ? ORDER BY ts DESC, id DESC LIMIT 300`, ip)
+	ports, err2 := h.rows(ctx, `SELECT dst_port, service, MAX(SUM(type = 'connect'), COUNT(DISTINCT NULLIF(session, '')), 1) AS n
 		FROM events WHERE src_ip = ? AND type != 'condensed' AND dst_port > 0 GROUP BY dst_port, service ORDER BY n DESC`, ip)
-	creds, _ := h.rows(ctx, `SELECT username, password, COUNT(*) AS n FROM events WHERE src_ip = ? AND type='login' GROUP BY username, password ORDER BY n DESC LIMIT 50`, ip)
+	// +type: sonst nimmt SQLite den Index nach Art und liest die Logins aller Angreifer
+	creds, err3 := h.rows(ctx, `SELECT username, password, COUNT(*) AS n FROM events WHERE src_ip = ? AND +type='login' GROUP BY username, password ORDER BY n DESC LIMIT 50`, ip)
 	ports, creds, condensed := h.mergeCondensed(ctx, ip, ports, creds) // Dauer-Brute-Force (bruteforce.go)
-	evs, _ := h.rows(ctx, `SELECT `+evCols+` FROM events WHERE src_ip = ? ORDER BY id DESC LIMIT 300`, ip)
 	out := map[string]any{"info": info[0], "ports": ports, "creds": creds, "events": evs, "condensed": condensed,
 		"brute_limit": h.bruteLimit(), "brute_bans": h.bruteBansFor([]string{ip})}
+	if err := errors.Join(err1, err2, err3); err != nil {
+		log.Printf("Angreifer-Profil unvollständig: %v", err)
+		out["partial"] = true
+	}
 	// Verlauf über alle Angriffe dieser IP (history.go); nur diese IP, über den Index
 	from := time.Now().AddDate(0, 0, -max(h.retentionDays(), 1))
 	if list, tr, err := h.loadAttacks(ctx, from, []string{ip}); err == nil {
@@ -660,6 +674,30 @@ func (h *Hive) attacker(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// recentSessions: die neuesten max Sitzungen mit Login, Befehl oder Download, vom jüngsten Ereignis
+// rückwärts gelesen. Vorher wurden alle Sitzungen des Zeitraums zusammengefasst und danach auf max
+// gekürzt; auf dem Pi reichte dafür bei einer Million Ereignissen die Frist nicht.
+func (h *Hive) recentSessions(ctx context.Context, since time.Time, max int) ([]any, error) {
+	rs, err := h.st.db.QueryContext(ctx, `SELECT session FROM events WHERE ts >= ? AND session != '' AND +type IN ('login','command','download') ORDER BY ts DESC`, since.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	seen := map[string]bool{}
+	var out []any
+	for rs.Next() && len(out) < max {
+		var s string
+		if err := rs.Scan(&s); err != nil {
+			return nil, err
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out, rs.Err()
+}
+
 func (h *Hive) sessionsList(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := qctx(r)
 	defer cancel()
@@ -670,12 +708,8 @@ func (h *Hive) sessionsList(w http.ResponseWriter, r *http.Request) {
 	// Gemeinsame Filter der Seite "Angriffe" (attackfilter.go); die Angriffe liefern auch Stufe und Art
 	f := parseAttackFilter(r, "aq")
 	attacks, err := h.matchingAttacks(ctx, r, f)
-	if errors.Is(err, errBusy) {
-		httpErr(w, 503, err.Error())
-		return
-	}
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	bySess := sessionAttacks(attacks)
@@ -684,15 +718,20 @@ func (h *Hive) sessionsList(w http.ResponseWriter, r *http.Request) {
 	if f.active {
 		scan = 5000
 	}
+	recent, err := h.recentSessions(ctx, since, scan)
+	if err != nil {
+		failErr(w, err)
+		return
+	}
 	rows, err := h.rows(ctx, `SELECT session, MIN(ts) AS start, MAX(ts) AS last, MAX(src_ip) AS src_ip, MAX(service) AS service,
 		MAX(dst_port) AS dst_port, MAX(country) AS country,
 		SUM(type='login') AS logins, SUM(type='command') AS commands, SUM(type='download') AS downloads,
 		MAX(CASE WHEN type='login' AND json_extract(data,'$.success') = 1 THEN 1 ELSE 0 END) AS success,
 		MAX(tarpit) AS tarpit
-		FROM events WHERE session IN (SELECT DISTINCT session FROM events WHERE ts >= ? AND session != '' AND type IN ('login','command','download'))
-		GROUP BY session ORDER BY last DESC LIMIT ?`, since.UnixMilli(), scan)
+		FROM events WHERE session != '' AND session IN (`+strings.TrimSuffix(strings.Repeat("?,", len(recent)), ",")+`)
+		GROUP BY session ORDER BY last DESC`, recent...)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	out := rows[:0]
@@ -716,7 +755,7 @@ func (h *Hive) sessionsList(w http.ResponseWriter, r *http.Request) {
 	// Befehle je Sitzung (die ersten 8), damit die Liste zeigt, was getippt wurde
 	if len(ids) > 0 {
 		cmds := map[string][]string{}
-		if rs, err := h.rows(ctx, `SELECT session, json_extract(data, '$.input') AS input FROM events WHERE type = 'command' AND session IN (`+
+		if rs, err := h.rows(ctx, `SELECT session, json_extract(data, '$.input') AS input FROM events WHERE +type = 'command' AND session != '' AND session IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY id`, ids...); err == nil {
 			for _, c := range rs {
 				id, in := fmt.Sprint(c["session"]), strings.TrimSpace(fmt.Sprint(c["input"]))
@@ -733,7 +772,7 @@ func (h *Hive) sessionsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hive) sessionDetail(w http.ResponseWriter, r *http.Request) {
-	h.sendRows(w, r, `SELECT `+evCols+` FROM events WHERE session = ? ORDER BY id LIMIT 2000`, r.PathValue("id"))
+	h.sendRows(w, r, `SELECT `+evCols+` FROM events WHERE session = ? AND session != '' ORDER BY id LIMIT 2000`, r.PathValue("id"))
 }
 
 func (h *Hive) tarpit(w http.ResponseWriter, r *http.Request) {
@@ -743,12 +782,12 @@ func (h *Hive) tarpit(w http.ResponseWriter, r *http.Request) {
 	ms := since.UnixMilli()
 	var total, count int64
 	h.st.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(tarpit_ms),0) FROM hourly WHERE hour >= ?`, ms/3600000).Scan(&total)
-	h.st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type='disconnect' AND tarpit=1 AND ts >= ?`, ms).Scan(&count)
-	longest, _ := h.rows(ctx, `SELECT ts, src_ip, service, dst_port, tarpit_ms, country FROM events
+	h.st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events INDEXED BY ev_tarpit WHERE type='disconnect' AND tarpit=1 AND ts >= ?`, ms).Scan(&count)
+	longest, _ := h.rows(ctx, `SELECT ts, src_ip, service, dst_port, tarpit_ms, country FROM events INDEXED BY ev_tarpit
 		WHERE type='disconnect' AND tarpit=1 AND ts >= ? ORDER BY tarpit_ms DESC LIMIT 15`, ms)
-	byIP, _ := h.rows(ctx, `SELECT src_ip, MAX(country) AS country, MAX(as_org) AS as_org, MAX(service) AS service, SUM(tarpit_ms) AS tarpit_ms, COUNT(*) AS n FROM events
+	byIP, _ := h.rows(ctx, `SELECT src_ip, MAX(country) AS country, MAX(as_org) AS as_org, MAX(service) AS service, SUM(tarpit_ms) AS tarpit_ms, COUNT(*) AS n FROM events INDEXED BY ev_tarpit
 		WHERE type='disconnect' AND tarpit=1 AND ts >= ? GROUP BY src_ip ORDER BY tarpit_ms DESC LIMIT 15`, ms)
-	byPort, _ := h.rows(ctx, `SELECT service, dst_port, SUM(tarpit_ms) AS tarpit_ms, COUNT(*) AS n FROM events
+	byPort, _ := h.rows(ctx, `SELECT service, dst_port, SUM(tarpit_ms) AS tarpit_ms, COUNT(*) AS n FROM events INDEXED BY ev_tarpit
 		WHERE type='disconnect' AND tarpit=1 AND ts >= ? GROUP BY service, dst_port ORDER BY tarpit_ms DESC`, ms)
 	// Wer gerade festgehalten wird: Herkunft aus der Angreifer-Tabelle ergänzen
 	held, complete := h.sensors.Held()
@@ -811,7 +850,7 @@ func (h *Hive) exportEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	rs, err := h.st.db.QueryContext(ctx, `SELECT `+evCols+` FROM events WHERE `+where+` ORDER BY id LIMIT 200000`, args...)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	defer rs.Close()
@@ -899,7 +938,7 @@ func (h *Hive) blocklist(w http.ResponseWriter, r *http.Request) {
 	untrusted := h.untrustedSensors()
 	list, _, err := h.loadAttacksSkip(ctx, since, nil, untrusted)
 	if err != nil {
-		httpErr(w, 500, err.Error())
+		failErr(w, err)
 		return
 	}
 	events := map[string]int{}
@@ -1170,7 +1209,8 @@ func (h *Hive) system(w http.ResponseWriter, r *http.Request) {
 	file, used := h.st.Size()
 	dl := h.dbLimitInfo()
 	var evMax, evMin sql.NullInt64
-	h.st.db.QueryRowContext(ctx, `SELECT MIN(id), MAX(id) FROM events`).Scan(&evMin, &evMax)
+	// Zwei Unterabfragen: Für MIN und MAX zusammen liest SQLite die ganze Tabelle.
+	h.st.db.QueryRowContext(ctx, `SELECT (SELECT MIN(id) FROM events), (SELECT MAX(id) FROM events)`).Scan(&evMin, &evMax)
 	var attackers int64
 	h.st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM attackers`).Scan(&attackers)
 	geoStatus, geoUpdated := h.geo.Status()

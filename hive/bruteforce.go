@@ -197,7 +197,7 @@ func condensedLine(d condensedData) satz {
 // mergeCondensed ergänzt Ports und Zugangsdaten der Angreiferseite (api.go) um die Sammelzeilen
 // der IP und liefert die Zahl der verdichteten Ereignisse.
 func (h *Hive) mergeCondensed(ctx context.Context, ip string, ports, creds []map[string]any) ([]map[string]any, []map[string]any, int) {
-	rs, err := h.st.db.QueryContext(ctx, `SELECT service, dst_port, data FROM events WHERE src_ip = ? AND type = 'condensed' ORDER BY id DESC LIMIT 5000`, ip)
+	rs, err := h.st.db.QueryContext(ctx, `SELECT service, dst_port, data FROM events WHERE src_ip = ? AND +type = 'condensed' ORDER BY ts DESC LIMIT 5000`, ip)
 	if err != nil {
 		return ports, creds, 0
 	}

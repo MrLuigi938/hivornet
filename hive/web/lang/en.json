@@ -2502,7 +2502,8 @@
   "links": "left",
   "oben": "top",
   "rechts": "right",
-  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Nothing found. Enter countries by name or code (DE) and IPs in full."
+  "Nichts gefunden. Länder mit Namen oder als Kürzel (DE), IPs vollständig.": "Nothing found. Enter countries by name or code (DE) and IPs in full.",
+  "Die Datenbank hat zu lange gebraucht, ein Teil der Angaben fehlt. Bitte die Seite gleich noch einmal laden.": "The database took too long, so some of the information is missing. Please reload the page in a moment."
  },
  "plural": {
   "Ereignis|Ereignisse": {
