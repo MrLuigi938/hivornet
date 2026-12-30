@@ -1059,7 +1059,7 @@ async function viewSystem(el, ctx) {
         [_("Letztes Ereignis"), relTime(d.cowrie.last_event)],
         vols.log !== undefined ? [_("Logs"), fmtBytes(vols.log)] : null,
         vols.lib !== undefined ? [_("Downloads und Mitschnitte"), fmtBytes(vols.lib)] : null,
-        d.cowrie.install ? [_("Installation"), installBadge(d.cowrie.install)] : null,
+        ...cowrieInstallRows(d.cowrie.install, d.cowrie.install_reason),
         ...(d.cowrie.ports || []).map((p) => [p.name === "ssh" ? _("SSH-Port") : _("Telnet-Port"),
           p.ok ? h("span", { class: "badge ok", title: _("geprüft ") + relTime(p.checked) }, _("lauscht"))
             : h("span", { class: "badge err", title: p.error || "" }, _("lauscht nicht") + (p.hint ? ": " + p.hint : ""))])]
@@ -1107,7 +1107,17 @@ function networkCard(n) {
       + _("der Pi baut dort selbst keine Verbindung auf. Honeypot und Internet laufen über den eingebauten Anschluss (Gastnetz).")));
 }
 
-// Stand der Cowrie-Installation auf dem Pi (Datei von hivornet-cowrie-install)
+// Cowrie auf dem Pi: die Version, die wirklich installiert ist, und der Stand der Installation oder
+// Aktualisierung (Datei von hivornet-cowrie-install). Bei Docker legt das Image die Version fest.
+function cowrieInstallRows(ci, reason) {
+  if (!ci) return [];
+  const old = ci.installed && ci.target && ci.installed !== ci.target;
+  return [
+    ci.installed ? [_("Version"), ci.installed] : null,
+    [old ? _`Aktualisierung auf ${ci.target}` : _("Installation"), installBadge(reason ? { ...ci, text: reason } : ci)],
+  ];
+}
+
 function installBadge(ci) {
   const cls = ci.state === "ok" ? "ok" : ci.state === "failed" ? "err" : "";
   const label = ci.state === "ok" ? _("fertig") : ci.state === "failed" ? _("gescheitert") : _("läuft");

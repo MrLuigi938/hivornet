@@ -161,11 +161,41 @@ func tailFile(p string, n int) (string, error) {
 }
 
 // statusFile ist der Stand eines root-Skripts auf dem Pi (Datei: Zustand, Unix-Zeit, Text),
-// geschrieben von hivornet-cowrie-install und hivornet-firewall.
+// geschrieben von hivornet-cowrie-install und hivornet-firewall. Die Cowrie-Installation hängt drei
+// Zeilen an: installierte Version, gewünschte Version, Grund eines Fehlers.
 type statusFile struct {
 	State string    `json:"state"` // running, ok, failed
 	Since time.Time `json:"since"`
 	Text  string    `json:"text"`
+
+	Installed string `json:"installed,omitempty"` // leer: noch kein Cowrie (oder älteres Skript)
+	Target    string `json:"target,omitempty"`
+	Reason    string `json:"reason,omitempty"` // netz, platz, pruefsumme
+}
+
+// outdated: Es läuft eine ältere Cowrie-Version als vorgesehen (die Aktualisierung läuft oder scheiterte).
+func (s *statusFile) outdated() bool {
+	return s != nil && s.Installed != "" && s.Target != "" && s.Installed != s.Target
+}
+
+// usable: Cowrie ist startklar, auch während oder nach einer gescheiterten Aktualisierung.
+func (s *statusFile) usable() bool {
+	return s == nil || s.State == "ok" || s.Installed != ""
+}
+
+// reasonText: Grund eines Fehlers in Worten (für den Katalog), leer ohne bekannten Grund.
+func (s *statusFile) reasonText() string {
+	if s != nil && s.State == "failed" {
+		switch s.Reason {
+		case "netz":
+			return N("keine Verbindung ins Internet")
+		case "platz":
+			return N("zu wenig freier Speicher")
+		case "pruefsumme":
+			return N("Prüfsumme des Downloads stimmt nicht")
+		}
+	}
+	return ""
 }
 
 func cowrieInstallStatus() *statusFile {
@@ -180,14 +210,16 @@ func readStatusFile(p string) *statusFile {
 	if err != nil || len(b) > 4096 {
 		return nil
 	}
-	f := strings.SplitN(strings.TrimRight(string(b), "\n"), "\n", 3)
+	f := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	if len(f) < 3 {
 		return nil
 	}
+	f = append(f, "", "", "") // Zeilen 4 bis 6 fehlen bei älteren Skripten und der Netzsperre
 	st := strings.TrimSpace(f[0])
 	if st != "running" && st != "ok" && st != "failed" {
 		return nil
 	}
 	sec, _ := strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
-	return &statusFile{State: st, Since: time.Unix(sec, 0), Text: clip(f[2], 300)}
+	return &statusFile{State: st, Since: time.Unix(sec, 0), Text: clip(f[2], 300),
+		Installed: clip(strings.TrimSpace(f[3]), 20), Target: clip(strings.TrimSpace(f[4]), 20), Reason: strings.TrimSpace(f[5])}
 }

@@ -247,8 +247,9 @@ func applySystem(changed []string, run func(string, ...string) error, w io.Write
 	}
 	// Geändertes Installationsskript (Anpassungen an Cowrie, Token für die KI-Antworten): Auf
 	// einem Gerät mit fertigem Cowrie startet hivornet-cowrie-install.service nie wieder
-	// (ConditionPathExists=!…/.hivornet-ok). Das Skript trägt im installierten Zustand nur
-	// fehlende Anpassungen und das Token nach, ohne Internet, und startet Cowrie selbst neu.
+	// (ConditionPathExists=!…/.hivornet-ok-VERSION). Das Skript trägt im installierten Zustand nur
+	// fehlende Anpassungen und das Token nach, ohne Internet, und startet Cowrie selbst neu. Bringt
+	// es eine neue Cowrie-Version mit, stößt es den Dienst dafür an und kehrt sofort zurück.
 	for _, c := range changed {
 		if c == "usr/local/sbin/hivornet-cowrie-install" {
 			if _, err := os.Stat(cowrieInstalledMark); err != nil {

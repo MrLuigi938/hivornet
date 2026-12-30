@@ -407,6 +407,15 @@ func TestApplySystemCowrieInstall(t *testing.T) {
 	if c := strings.Join(calls, "\n"); !strings.Contains(c, "systemctl disable --now hivornet-cowrie-install.timer") {
 		t.Fatalf("Timer nicht abgeschaltet:\n%s", c)
 	}
+	// Neue Cowrie-Version im Update: erst Timer und Dienst, dann das Skript, das beide wieder anstößt
+	calls = nil
+	applySystem([]string{"usr/local/sbin/hivornet-cowrie-install", "etc/systemd/system/hivornet-cowrie-install.service", "etc/systemd/system/hivornet-cowrie-install.timer"},
+		func(n string, a ...string) error { calls = append(calls, n+" "+strings.Join(a, " ")); return nil }, os.Stderr)
+	c := strings.Join(calls, "\n")
+	reload, aus, skript := strings.Index(c, "daemon-reload"), strings.Index(c, "disable --now hivornet-cowrie-install.timer"), strings.Index(c, "/usr/local/sbin/hivornet-cowrie-install")
+	if reload < 0 || aus < reload || skript < aus {
+		t.Fatalf("Reihenfolge beim Versionswechsel:\n%s", c)
+	}
 	os.Remove(mark)
 	calls = nil
 	applySystem([]string{"etc/systemd/system/hivornet-cowrie-install.timer"},

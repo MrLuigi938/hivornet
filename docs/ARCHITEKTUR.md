@@ -9,7 +9,7 @@ Zwei Betriebsarten mit denselben Programmen: **Docker** (NAS, Server; Abschnitte
 | Container | Sprache | Aufgabe | Netze | Limit RAM |
 |---|---|---|---|---|
 | `honeypot` | Go, ein Binary, distroless | Lauscht auf den Honeypot-Ports, spielt 12 Dienste nach, schickt Ereignisse an den Hive | `honeynet`, `ingest` | 192 MB |
-| `cowrie` | Python (Fremd-Image 3.1.6, per Digest) | SSH und Telnet mit gefälschter Shell; schreibt `cowrie.json` und TTY-Mitschnitte in Volumes | `honeynet` | 256 MB |
+| `cowrie` | Python (Fremd-Image 3.1.14, per Digest) | SSH und Telnet mit gefälschter Shell; schreibt `cowrie.json` und TTY-Mitschnitte in Volumes | `honeynet` | 256 MB |
 | `hive` | Go, ein Binary, distroless | Nimmt Ereignisse an, ergänzt GeoIP, speichert in SQLite, liefert API und Web-UI, analysiert und benachrichtigt | `admin`, `ingest` | 384 MB |
 | `janitor` | BusyBox | Löscht alte Cowrie-Dateien | keines | 16 MB |
 
@@ -400,7 +400,7 @@ Betrieb ohne Docker: zwei systemd-Dienste statt Container, sonst dieselben Progr
 | `pi/rootfs/.../hivornet-update{.path,.service,script}` | beobachtet die Update-Anforderung des Hive, lädt die Version von GitHub, prüft `SHA256SUMS`, tauscht die Programme, Rückfall auf die alte Version |
 | `pi/rootfs/etc/hivornet/honeypot.yml` | Startkonfiguration mit echten Ports; 22 und 23 gehören Cowrie |
 | `pi/rootfs/etc/hivornet/cowrie.cfg` | Cowrie-Einstellungen: absolute Pfade unter `/var/lib/hivornet-cowrie`, Ports 22/23, Download-Grenze |
-| `pi/rootfs/usr/local/sbin/hivornet-cowrie-install` | installiert Cowrie beim ersten Start mit Internet (Version und Prüfsumme fest), Wiederholung stündlich über `hivornet-cowrie-install.timer`; schreibt seinen Stand nach `/var/lib/hivornet-status/cowrie-install` (Zeile 1 `running`/`ok`/`failed`, Zeile 2 Unix-Zeit, Zeile 3 Schritt bzw. Fehler). In der CI getestet mit `pi/test_cowrie_install.sh` (Debian 13) |
+| `pi/rootfs/usr/local/sbin/hivornet-cowrie-install` | installiert Cowrie beim ersten Start mit Internet (Version und Prüfsumme fest; bei einer neuen Version auch den Merker `.hivornet-ok-VERSION` in Dienst und Timer ändern); eine neue Version baut es neben der laufenden und tauscht sie nach der Prüfung, sonst bleibt die alte; Wiederholung stündlich über `hivornet-cowrie-install.timer`; schreibt seinen Stand nach `/var/lib/hivornet-status/cowrie-install` (Zeile 1 `running`/`ok`/`failed`, Zeile 2 Unix-Zeit, Zeile 3 Schritt bzw. Fehler, Zeile 4 installierte Version, Zeile 5 gewünschte Version, Zeile 6 Fehlergrund `netz`/`platz`/`pruefsumme`). In der CI getestet mit `pi/test_cowrie_install.sh` (Debian 13) |
 | `pi/rootfs/.../hivornet-cowrie-keycheck` | `ExecStartPre` von `hivornet-cowrie.service` (Benutzer `hivornet-cowrie`): entfernt leere oder beschädigte SSH-Host-Schlüssel unter `state_path`, damit Cowrie sie neu erzeugt (sonst `BadKeyError`, Port 22 bleibt zu) |
 | `hivornet-cowrie.service`, `hivornet-cowrie-clean.timer` | Cowrie als Benutzer `hivornet-cowrie` mit `CAP_NET_BIND_SERVICE`, nur mit aktiver Netzsperre; tägliches Aufräumen nach 14 Tagen |
 | `pi/verify_image.py` | prüft ein fertiges Image (Bootpartition, Paketinhalt, Rechte, Prozessortyp je Architektur); läuft im Release-Workflow |

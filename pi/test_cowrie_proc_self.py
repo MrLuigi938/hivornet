@@ -1,4 +1,4 @@
-# Prüft, dass Cowrie (mit den Änderungen aus hivornet-cowrie-install) die Prüfreihe der Bots
+# Prüft, dass Cowrie (seit 3.1.14 ohne eigene Anpassung für /proc/self) die Prüfreihe der Bots
 # so beantwortet wie eine echte Shell. Die Reihe, mit der Bots nach dem Login testen, ob sie in
 # einem Honeypot sind (Marker "check_<hex>_…", Rechnen mit $((…)), $$, Subshell, Quoting,
 # set --, Funktion, exit 37, Lesen von /proc/self/stat und /proc/self/status), läuft als
@@ -125,7 +125,10 @@ class ProcSelfTests(unittest.TestCase):
         out, _ = run_cowrie("cat /proc/self/stat")
         fields = out.strip().split(" ")
         self.assertGreaterEqual(len(fields), 50)
-        self.assertEqual(fields[1], "(bash)")
+        # /proc/self ist der lesende Prozess: hier cat, bei "read … < /proc/self/stat" die Shell
+        self.assertEqual(fields[1], "(cat)")
+        out, _ = run_cowrie("read -r a b c < /proc/self/stat; echo $b")
+        self.assertEqual(out, "(bash)\n")
 
     def test_pruefreihe_wie_echte_shell(self) -> None:
         sh = shutil.which("sh")

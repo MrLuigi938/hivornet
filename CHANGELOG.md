@@ -30,6 +30,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - Das Update auf dem Raspberry Pi konnte bei voller Speicherkarte Erfolg melden, ohne das Programm zu tauschen. Es legt nun alles bereit, bevor es Dienste anhält, und prüft danach beide Dienste.
 
 ### Sicherheit
+- **Cowrie 3.1.14** (bisher 3.1.6) mit vielen neuen Grenzen gegen Überlastung: Rechenzeit und Textmenge je Verbindung, entpackte SSH-Pakete, SFTP und Hänger in Befehlen wie `cut`. Auf dem Raspberry Pi gelten zusätzlich weiter höchstens 50.000 Schritte je Eingabezeile. Bestehende Pis wechseln nach dem Update im Hintergrund (braucht Internet und einige Minuten); bis dahin und bei einem Fehler läuft die bisherige Version weiter. **System** zeigt die installierte Cowrie-Version, den Stand der Aktualisierung und bei einem Fehler den Grund.
 - Zwei weitere Prüfungen des gesamten Projekts (Sicherheit und Plausibilität). Enger begrenzt sind unter anderem der Aufwand je Anfrage beim IIS-Köder, Verbindungen je IPv6-Netz, gleichzeitig festgehaltene Verbindungen und Ereignisse mit gefälschtem UDP-Absender.
 - Prüfsummen der Docker-Images sind signiert, Werkzeuge und Python-Pakete für den Bau auf feste Versionen gesetzt.
 - Aktualisiert: `golang.org/x/crypto` 0.62.0, `modernc.org/sqlite` 1.64.0.
