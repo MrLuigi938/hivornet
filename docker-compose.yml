@@ -181,7 +181,7 @@ services:
   # SSH/Telnet-Honeypot mit gefälschter Shell (Version per Digest festgelegt).
   cowrie:
     <<: *hardening
-    image: cowrie/cowrie:3.1.6@sha256:99dc2531f317b0d1a44feccd1cdd2a5ec8fc456b31cb0ed59e7bed1a35dbd345
+    image: cowrie/cowrie:3.1.14@sha256:0e3237cd74b5f838b0e5ca7fbd12eb9667592b50ae66317f55d3a18227baea9e
     profiles: [cowrie]
     read_only: true
     # Wie beim Honeypot: Der Resolver von Docker reichte Namensanfragen sonst an der Netzsperre

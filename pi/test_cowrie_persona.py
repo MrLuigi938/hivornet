@@ -31,13 +31,14 @@ def processes() -> list:
         return json.load(f)["command"]["ps"]
 
 
-def run(cmd: str, ip: str) -> str:
+def run(cmd: str, ip: str, server: FakeServer | None = None) -> str:
     out = bytearray()
     transport = make_exec_transport(CaptureSink())
     transport.write = out.extend
     transport.session.conn.transport.transport.getPeer = lambda: SimpleNamespace(host=ip, port=2222)
-    server = FakeServer()
-    server.process = processes()
+    if server is None:
+        server = FakeServer()
+        server.process = processes()
     lsp = insults.LoggingServerProtocol(protocol.HoneyPotExecProtocol, FakeAvatar(server), cmd.encode())
     lsp.makeConnection(transport)
     return out.decode(errors="replace").replace("\r\n", "\n")
@@ -84,6 +85,16 @@ class PersonaTests(unittest.TestCase):
         later = [hivornet_persona(ip, t + k * HV_WEEK)["hostname"] for k in range(1, 6)]
         self.assertGreater(len(set(later + [hivornet_persona(ip, t)["hostname"]])), 2)
 
+    def test_zweiter_kanal_gleiche_prozessliste(self) -> None:
+        # Alle Kanäle einer Verbindung teilen sich das Gerät (CowrieServer): Dienste nur einmal
+        ip = "203.0.113.12"
+        server = FakeServer()
+        server.process = processes()
+        listen = [run("ps -ef", ip, server) for _ in range(3)]
+        for _user, cmd, *_ in hivornet_persona(ip)["daemons"]:
+            self.assertEqual([t.count(cmd) for t in listen], [listen[0].count(cmd)] * 3, cmd)
+        self.assertEqual(len({t.count("\n") for t in listen}), 1)
+
     def test_prozessliste(self) -> None:
         ip = "203.0.113.11"
         p = hivornet_persona(ip)
@@ -94,6 +105,10 @@ class PersonaTests(unittest.TestCase):
         self.assertIn(start, text)
         for _user, cmd, *_ in p["daemons"]:
             self.assertIn(cmd[:30], text)
+        # Dienste der Persona mit den vorgesehenen Werten in KiB (Cowries Liste zählt in Byte)
+        _user, cmd, vsz, rss, *_ = p["daemons"][0]
+        line = next(x for x in text.split("\n") if cmd in x)
+        self.assertEqual(line.split()[4:6], [str(vsz), str(rss)])
         # VSZ in KiB wie bei ps, nicht in Byte
         for line in text.split("\n")[1:]:
             fields = line.split()

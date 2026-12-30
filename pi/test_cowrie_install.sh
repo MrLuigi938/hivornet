@@ -10,6 +10,8 @@
 # 3. SSH (22) und Telnet (23) antworten, cowrie.json enthält die Verbindungen.
 # 4. Eine leere Host-Schlüsseldatei (Stromausfall beim ersten Start) räumt ExecStartPre
 #    (hivornet-cowrie-keycheck) weg; Cowrie erzeugt neue Schlüssel und SSH lauscht wieder.
+# 5. Bringt ein Update eine neue Cowrie-Version, wird sie neben der alten gebaut und erst fertig
+#    getauscht; ohne Internet und nach einem Stromausfall mitten im Tausch bleibt die alte.
 set -eu
 SRC=${SRC:-/src}
 UNIT="$SRC/pi/rootfs/etc/systemd/system/hivornet-cowrie.service"
@@ -35,7 +37,50 @@ grep -q "disable --now hivornet-cowrie-install.timer" /tmp/systemctl.log || fail
 # Zweiter Lauf: erkennt die fertige Installation
 /usr/local/sbin/hivornet-cowrie-install || fail "zweiter Lauf"
 
-echo "== Prüfreihe der Bots (Cowrie-Anpassung)"
+
+echo "== Wechsel von einer älteren Cowrie-Version"
+VER=$(sed -n 's/^VER=//p' /usr/local/sbin/hivornet-cowrie-install)
+OPT=/opt/hivornet
+VMARK=$OPT/cowrie-env/.hivornet-ok-$VER
+[ -f "$VMARK" ] || fail "Merker für $VER fehlt"
+# Dienst und Timer müssen auf die Version aus dem Skript achten, sonst liefe ein Wechsel nie an
+for u in service timer; do
+  grep -qx "ConditionPathExists=!$VMARK" "$SRC/pi/rootfs/etc/systemd/system/hivornet-cowrie-install.$u" || fail "hivornet-cowrie-install.$u passt nicht zu Version $VER"
+done
+# Zustand wie mit einer älteren Version: startklar, aber ohne Merker dieser Version
+aelter() { rm -f "$VMARK"; touch $OPT/cowrie/ALT $OPT/cowrie-env/ALT; }
+ist_alt() {
+  if [ ! -f $OPT/cowrie/ALT ] || [ ! -f $OPT/cowrie-env/ALT ] || [ ! -f $OPT/cowrie-env/.hivornet-ok ]; then fail "$1: alte Version nicht mehr vollständig"; fi
+  for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "$1: $d übrig"; done
+}
+aelter
+: >/tmp/systemctl.log
+/usr/local/sbin/hivornet-cowrie-install || fail "Übergabe an den Dienst"
+grep -q "start --no-block hivornet-cowrie-install.service" /tmp/systemctl.log || fail "Aufruf aus dem Update stößt den Dienst nicht an"
+ist_alt "Aufruf aus dem Update"
+# Ohne Internet: Fehler melden, alte Version behalten
+printf '#!/bin/sh\nexit 6\n' >/usr/local/bin/curl
+chmod 755 /usr/local/bin/curl
+if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "Wechsel ohne Internet meldet Erfolg"; fi
+[ "$(head -n 1 /var/lib/hivornet-status/cowrie-install)" = failed ] || fail "gescheiterter Wechsel nicht gemeldet"
+ist_alt "ohne Internet"
+# Stromausfall zwischen den Umbenennungen: der nächste Lauf stellt die alte Version wieder her
+mv $OPT/cowrie $OPT/cowrie-alt
+mkdir $OPT/cowrie
+if /usr/local/sbin/hivornet-cowrie-install installieren >/dev/null 2>&1; then fail "Wechsel ohne Internet meldet Erfolg"; fi
+ist_alt "nach Stromausfall"
+rm /usr/local/bin/curl
+# Mit Internet: neue Version an ihrem Platz, keine Reste, kein Pfad des Bauordners in den Programmen
+: >/tmp/systemctl.log
+/usr/local/sbin/hivornet-cowrie-install installieren || fail "Wechsel gescheitert: $(cat /var/lib/hivornet-status/cowrie-install)"
+[ -f "$VMARK" ] || fail "Merker nach dem Wechsel fehlt"
+if [ -e $OPT/cowrie/ALT ] || [ -e $OPT/cowrie-env/ALT ]; then fail "alte Version noch da"; fi
+for d in $OPT/*-neu $OPT/*-alt; do [ ! -e "$d" ] || fail "nach dem Wechsel: $d übrig"; done
+if grep -rIlE '/opt/hivornet/cowrie(-env)?-neu' $OPT/cowrie-env/bin; then fail "Programme zeigen auf den Bauordner"; fi
+grep -q "try-restart hivornet-cowrie.service" /tmp/systemctl.log || fail "Cowrie nach dem Wechsel nicht neu gestartet"
+if grep -q "enable --now hivornet-cowrie.service" /tmp/systemctl.log; then fail "Wechsel schaltet ein abgeschaltetes Cowrie wieder ein"; fi
+
+echo "== Prüfreihe der Bots"
 # Die Reihe, mit der Bots die Echtheit der Shell prüfen, muss wie in /bin/sh beantwortet werden
 # (Rechnen, $$, Subshell, Quoting, /proc/self/stat). Vergleich mit der echten sh dieses Containers.
 cp "$SRC/pi/test_cowrie_proc_self.py" "$SRC/pi/test_cowrie_persona.py" "$SRC/pi/test_cowrie_hiveai.py" "$SRC/pi/test_cowrie_auth.py" "$SRC/pi/test_cowrie_shellcheck.py" /tmp/

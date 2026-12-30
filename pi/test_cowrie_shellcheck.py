@@ -22,7 +22,8 @@ os.environ.setdefault("COWRIE_HONEYPOT_DOWNLOAD_PATH", tempfile.gettempdir())
 os.environ.setdefault("COWRIE_SHELL_FILESYSTEM", "src/cowrie/data/fs.pickle")
 
 from cowrie.insults import insults  # noqa: E402
-from cowrie.shell import hivornet_ai, protocol  # noqa: E402
+from cowrie.shell import hivornet_ai, honeypot, protocol  # noqa: E402
+from cowrie.shell.server import CpuAllowance, ExpansionAllowance  # noqa: E402
 from cowrie.test.eventcapture import CaptureSink, make_exec_transport  # noqa: E402
 from cowrie.test.fake_server import FakeAvatar, FakeServer  # noqa: E402
 
@@ -179,7 +180,7 @@ class BuiltinTests(unittest.TestCase):
         self.assertEqual(run_cowrie("f() { set -- x; return 0; }; set -- a b; f q; echo $1 $#")[0], "a 2\n")
         out, _ = run_cowrie("return 2; echo $?")
         self.assertIn("return: can only `return' from a function or sourced script", out)
-        self.assertTrue(out.endswith("1\n"), out)
+        self.assertTrue(out.endswith("\n2\n"), out)  # wie bash 5.2
 
     def test_shift_und_local(self) -> None:
         self.assertEqual(run_cowrie('set -- a b c; shift; echo "$1 $#"')[0], "b 2\n")
@@ -187,6 +188,8 @@ class BuiltinTests(unittest.TestCase):
         self.assertEqual(run_cowrie("set -- a; shift 3; echo $? $1")[0], "1 a\n")
         self.assertEqual(run_cowrie('f() { local a=1 b; echo "$a"; }; f; echo $?')[0], "1\n0\n")
         self.assertNotIn("command not found", run_cowrie("local x=1")[0])
+        self.assertEqual(run_cowrie("f() { x=a; (local x=b; echo $x); echo $x; }; f")[0], "b\na\n")
+        self.assertEqual(run_cowrie("sh -c 'set -- a; shift 3; echo $?'")[0], "sh: 1: shift: can't shift that many\n2\n")
 
     def test_command_type_which(self) -> None:
         self.assertEqual(run_cowrie("command -v uname")[0], "/usr/bin/uname\n")
@@ -257,6 +260,33 @@ class SafetyTests(unittest.TestCase):
         out, code = run_cowrie("sh -c 'f() { f; }; f'; echo weiter")
         self.assertTrue(out.endswith("weiter\n"), out)
         self.assertEqual(code, 0)
+
+    def test_grenzen_mindestens_so_streng(self) -> None:
+        # Neue Cowrie-Versionen dürfen die Grenzen gegen Endlosschleifen nicht lockern
+        self.assertLessEqual(honeypot.MAX_COMMANDS_PER_LINE, 50000)
+        self.assertLessEqual(honeypot.MAX_FUNCTION_DEPTH, 1000)
+        self.assertLessEqual(honeypot.MAX_WHILE_ITERATIONS, 1000)
+        self.assertLessEqual(honeypot.MAX_FOR_ITEMS, 10000)
+        self.assertLessEqual(honeypot.MAX_SECONDS_PER_TURN, 5)
+        self.assertTrue(0 < CpuAllowance.limit <= 30)
+        self.assertTrue(0 < ExpansionAllowance.limit <= 1 << 20)
+
+    def test_rekursion_ueber_untershells_endet(self) -> None:
+        # run_cowrie meldet einen Fehler, wenn die Sitzung hängen bleibt; hier stieß Python an seine
+        # Rekursionsgrenze, bevor die Grenze für Funktionen griff
+        for body in ["x=$(f)", "(f)", "f | f", "x=$(f | f)", "sh -c 'echo a' >/dev/null; (f)"]:
+            with self.subTest(body=body):
+                out, _ = run_cowrie(f"f() {{ {body}; }}; f")
+                self.assertNotIn("Traceback", out)
+        self.assertEqual(run_cowrie("f() { x=$(f); }; f; echo weiter")[0], "weiter\n")
+        # gewöhnliche Verschachtelung bleibt möglich
+        cmd = "f() { if [ $1 -gt 0 ]; then echo $(f $(($1-1)))x; fi; }; f 15"
+        self.assertEqual(run_cowrie(cmd)[0], "x" * 15 + "\n")
+
+    def test_seq_begrenzt(self) -> None:
+        out, _ = run_cowrie("seq 0." + "0" * 5000 + "1 1 3")
+        self.assertLess(len(out), 200)
+        self.assertLessEqual(int(run_cowrie("seq 1 100000000 | wc -l")[0]), 100000)
 
     def test_viele_ausrufezeichen(self) -> None:
         self.assertEqual(run_cowrie("! " * 200 + "true; echo $?")[0], "0\n")

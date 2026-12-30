@@ -92,7 +92,7 @@ Internet ──> Router-Portweiterleitung ──> NAS
 | Container | Aufgabe | RAM (gemessen / Limit) |
 |---|---|---|
 | `honeypot` | Go-Honeypot für alle Dienste außer SSH/Telnet; jeder Port kann aufzeichnen, ausbremsen oder beides | ca. 15 MB / 192 MB |
-| `cowrie` | SSH- und Telnet-Honeypot mit gefälschter Shell (Cowrie 3.1.6) | ca. 80–120 MB / 256 MB |
+| `cowrie` | SSH- und Telnet-Honeypot mit gefälschter Shell (Cowrie 3.1.14) | ca. 80–120 MB / 256 MB |
 | `hive` | sammelt alles, ergänzt Land/Stadt/Netzbetreiber, speichert in SQLite, erkennt Angriffsmuster, benachrichtigt und liefert die Web-UI | ca. 20–60 MB / 384 MB |
 | `janitor` | räumt alte Cowrie-Logs und Downloads auf (BusyBox, ohne Netzwerk) | < 2 MB / 16 MB |
 
