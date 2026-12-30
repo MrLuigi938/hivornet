@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
-## [1.0.0] – unveröffentlicht
+## [1.0.0-beta.1] – 2026-12-30
 
 **Update:** Raspberry Pi per Knopf. Docker: `./update.sh`, danach `sudo sh tools/firewall.sh`. Daten, Konten und Einstellungen bleiben erhalten. Weitere Sensoren bitte ebenfalls aktualisieren, sonst liefern sie noch die alten Köderdateien ohne Verfolgung. Beim ersten Start legt der Hive zwei Indizes an; bei großen Datenbanken ist die Oberfläche dabei kurz nicht erreichbar. Die Anpassungen an Cowrie (Shell-Prüfung, Persona, Antworten vom Sprachmodell) gibt es weiterhin nur auf dem Raspberry Pi; im Docker-Betrieb läuft das unveränderte Cowrie-Image.
 
